@@ -71,7 +71,26 @@
     "60c5aa3759",
     "a3f795d16c",
     "c0212b2cac",
-    "a8f500d176"
+    "a8f500d176",
+    "bb478ac7b0",
+    "9f50a7fbeb",
+    "62598cad61",
+    "56f631e429",
+    "4510621dd9",
+    "19cdc68774",
+    "cbe8940e40",
+    "195649229e",
+    "ac683b77d4",
+    "061d31301d",
+    "bf5e46b1f9",
+    "ed9f61f062",
+    "0e1757ea34",
+    "a47ff2eccf",
+    "463e48f0d5",
+    "a4ea85254a",
+    "950ac38f23",
+    "77ab3d65a2",
+    "57964f60b4"
   ],
   "words": [
     "nuance",
@@ -145,7 +164,25 @@
     "pivot",
     "scalable",
     "redundancy",
-    "inadvertently"
+    "inadvertently",
+    "backlog",
+    "double-check",
+    "turnaround",
+    "juggle",
+    "gut feeling",
+    "glitch",
+    "trigger",
+    "step up",
+    "take on",
+    "pick up",
+    "go-to",
+    "catch up",
+    "messy",
+    "sanity check",
+    "offset",
+    "stopgap",
+    "headroom",
+    "articulate"
   ],
   "seenTitles": [
     {
@@ -507,6 +544,101 @@
       "id": "a8f500d176",
       "title": "Test and verification technique effectiveness with GPT-6 Astra",
       "date": "2026-11-10"
+    },
+    {
+      "id": "bb478ac7b0",
+      "title": "September 29 Outage Incident Report: What we learnt",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "9f50a7fbeb",
+      "title": "Probing DNS at Cloudflare",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "62598cad61",
+      "title": "How Bee implemented Zero Operator Access for personal AI on AWS",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "56f631e429",
+      "title": "The Life of a Database Row: What Really Happens Behind the Scenes",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "4510621dd9",
+      "title": "Attackers Used Optimizely to A/B Test Malware on Top Websites",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "19cdc68774",
+      "title": "Credit card skimming scripts using WebRTC found on popular shopping sites",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "cbe8940e40",
+      "title": "Why you shouldn't do application-level sharding",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "195649229e",
+      "title": "Traffic mix matters",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "ac683b77d4",
+      "title": "Recent Outages Have Economic Causes",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "061d31301d",
+      "title": "Here's Why Data Breach Disclosure is so Hard: Lessons from Hundreds of Emails with Hacked Companies",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "bf5e46b1f9",
+      "title": "Petsem: Sometimes Dead Is Better",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "ed9f61f062",
+      "title": "Holding the Door for Agents",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "0e1757ea34",
+      "title": "TLAPS-Bench: Formally Proving Correctness Of Real-World System Specifications With TLA+ Proof System",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "a47ff2eccf",
+      "title": "GGUF LLM Models with Hidden Malware on Hugging Face Reached 2400 Victims",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "463e48f0d5",
+      "title": "When Can You Ship on Offline Evals Alone?",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "a4ea85254a",
+      "title": "Lessons from 12 Evals: Where They Break and What to Measure Instead",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "950ac38f23",
+      "title": "Understanding Positional Embeddings in Modern LLMs",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "77ab3d65a2",
+      "title": "Supercharging transformer residual connections",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "57964f60b4",
+      "title": "Durable execution for AI agents",
+      "date": "2026-11-29"
     }
   ]
 }

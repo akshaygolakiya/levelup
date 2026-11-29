@@ -1,0 +1,1104 @@
+{
+  "schema": 1,
+  "date": "2026-11-29",
+  "generatedAt": "2026-11-29T06:18:18.473Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "bb478ac7b0",
+        "tldr": "On September 29, two independently tested changes to Spotify's deployment system conflicted and let Argo CD repeatedly overwrite autoscaler-managed replica counts, scaling down a login service critical to keeping users logged in. At the start of recovery, token re-issuance drove the login system to 200 times its pre-incident traffic, and while most regions recovered by 16:30 UTC, a flood of returning apps overwhelmed services behind authentication in one European region until 19:34 UTC.",
+        "beforeYouRead": [
+          {
+            "term": "Kubernetes Deployment vs Argo Rollout",
+            "explain": "These are the two workload types Spotify's deployment system ships. They are similar, but the schema for defining them differs slightly. One of the conflicting changes switched workloads from one type to the other."
+          },
+          {
+            "term": "ArgoCD and sync",
+            "explain": "Spotify's deployment system computes the difference between the current state and the desired new state, and ArgoCD deploys the workloads. A wrong value in that desired state was applied again on every sync."
+          },
+          {
+            "term": "Autoscaler-managed replicas",
+            "explain": "The Kubernetes autoscaler should own the number of running instances. The deployment system is meant to leave the replica field untouched."
+          },
+          {
+            "term": "Thundering herd",
+            "explain": "When a service comes back, many clients return at once and overload it or its dependencies. Here it hit both the login service and the services behind authentication."
+          },
+          {
+            "term": "Load shedding",
+            "explain": "An overloaded service deliberately drops requests early to protect itself. The report notes a side effect: traffic dropped this way is underreported in request metrics."
+          }
+        ],
+        "keyIdeas": [
+          "Spotify deploys Kubernetes Deployments and Argo Rollouts via ArgoCD to one test environment and several production environments.",
+          "The first change altered how test environments are configured, for example running fewer instances and omitting some automated health checks. The second changed how the deployment diff is computed. One rollout changed workload type from Deployment to Argo Rollout, and the other changed which parameters are excluded from the automated diff, so the diff accidentally included minReplicas.",
+          "On every sync, the deployment system set replicas to the minimum. Only services that used Argo Rollouts and also had a testing environment were affected. One of them was critical to keeping users logged in, and without it Spotify apps could not load content or play music.",
+          "At the start of recovery, the login system handled 200 times its pre-incident traffic to serve the backlog of users with missing tokens. Token re-issuance after downtime causes large load increases even with client backoffs.",
+          "Timeline: errors began at 13:45 UTC and the central incident team was paged at 13:56. Responders identified the specific login service at 14:04. Scale-up attempts kept failing between 14:50 and 16:30.",
+          "Most regions recovered by 16:30. At 17:25 the login service was set to 3x normal CPU/memory resources to prevent a thundering herd. In one European region, returning apps overwhelmed the services behind authentication, so full recovery took until 19:34, when the all-clear was declared.",
+          "Planned fixes: stop deployment automation from overwriting autoscaler replica counts, simplify emergency controls for pausing automation and scaling, add tooling for gradually restoring traffic and scaling services with their dependencies, and improve load shedding and usage metrics."
+        ],
+        "seniorLens": "The core lesson is that tests of individual changes do not cover how changes interact. Each change was tested on its own, but the combination only broke under one condition: Argo Rollouts plus a test environment. A rule derived from testing was applied to production even though the workload types differed. A second problem was two controllers owning one field. Argo CD and the autoscaler both wrote the replica count, so automation fought recovery: it kept reapplying the faulty config, which slowed manual recovery. The login service's minimum replica count was too low to protect it against downscaling. Recovery capacity was also underestimated. The first manual scale-up did not sufficiently account for the 200x token re-issuance load, and services had scaled down during the outage, so the problem trickled down to downstream services. Diagnosis was slowed by ambiguous causality (were crashes causing capacity loss, or the reverse?), by a concurrent large deployment that added competing hypotheses, and by load shedding that hid true request volume. The report glosses over several things. The bug behind the incorrect downscaling was only 'suspected' at 19:31, three minutes before all-clear. The report does not say how future combinations of changes will be tested together. The listed fixes are directional, using phrases like 'evaluate stronger safeguards', rather than concrete mechanisms.",
+        "whyItMatters": "It shows how a small configuration-diff mistake in deployment tooling can take down authentication, which left Spotify apps unable to load content or play music. It also shows that recovery can create its own overload and stretch resolution well past the initial failure.",
+        "forYou": "Audit which fields your deployment tool diffs and applies, and make sure autoscaler-owned fields such as replicas are excluded. Know how to pause GitOps reconciliation during an incident before you need to. For critical services like auth, set a minimum replica count that can survive downscaling. Plan recovery for reconnect and token-refresh storms that can far exceed normal load, and scale dependencies together. Do not trust request-rate metrics from a service that is shedding load.",
+        "questions": [
+          "Which two conditions had to both be true for a service to be affected by the minReplicas overwrite?",
+          "How much more traffic than normal did the login system handle at the start of recovery, and what caused it?"
+        ],
+        "tags": [
+          "incident-postmortem",
+          "kubernetes",
+          "gitops",
+          "reliability"
+        ],
+        "verifyNotes": "tldr: replaced the inaccurate 'recovery from 13:45 to 19:34' with 16:30 for most regions and 19:34 for one European region; attributed 200x to the start of recovery. beforeYouRead: diff computation attributed to the deployment system rather than ArgoCD; clarified the role of the workload type change. keyIdeas: the type change was one of the two rollouts, not a third factor; added app impact; reordered the recovery timeline. seniorLens: 'did not account' changed to 'did not sufficiently account'; 'no floor' changed to 'too low to protect against downscaling'; GitOps reconciler named as Argo CD. whyItMatters: replaced 'every user-facing feature' and 'recovery harder than the outage' with claims the source supports.",
+        "kind": "deep",
+        "title": "September 29 Outage Incident Report: What we learnt",
+        "source": "Spotify Engineering",
+        "url": "https://engineering.atspotify.com/2026/11/september-29-outage-incident-report-what-we-learnt/",
+        "track": "systems",
+        "publishedAt": "2026-11-27T14:00:11.000Z",
+        "minutes": 5,
+        "whySelected": "A first-party incident report from a large streaming platform, covering failure modes and lessons learned at scale."
+      },
+      {
+        "id": "9f50a7fbeb",
+        "tldr": "Cloudflare extended Flamingo, its Rust-based end-to-end testing framework that runs hundreds of millions of tests a day against its edge, with a DNS module that measures, from every data center, how fast record changes propagate to authoritative nameservers and the 1.1.1.1 resolver. These measurements feed SLOs, whose error-budget burn rates inform whether a release is promoted or rolled back.",
+        "beforeYouRead": [
+          {
+            "term": "Authoritative nameserver vs resolver",
+            "explain": "Record changes must first propagate to authoritative servers. To reduce latency, records are also stored in physically closer caches, each with a TTL that sets how long before the cache refetches the record from the authoritative server. The probe checks both authoritative nameservers and the public resolver 1.1.1.1."
+          },
+          {
+            "term": "SLO and SLI",
+            "explain": "An SLO is a target percentage for some metric, such as availability or latency. It is measured through SLIs, which are the actual series of measurements of the end-to-end user experience."
+          },
+          {
+            "term": "Error budget and burn rate",
+            "explain": "The error budget is the percentage of downtime a service is willing to tolerate. The burn rate is the rate of change in that budget at a given time, which lets automation judge how severe an issue is."
+          },
+          {
+            "term": "Synthetic probing",
+            "explain": "Sending constant automated test traffic through production systems. If that traffic hits issues, real customers likely are too."
+          },
+          {
+            "term": "Dynamic dispatch",
+            "explain": "Choosing at runtime which function handles an input. Flamingo uses a lookup function to map each Action to its handler function."
+          }
+        ],
+        "keyIdeas": [
+          "The motivating bug: in one rollout of the service that publishes DNS records to Cloudflare's edge, a scheduling bug let some record changes sit unpublished for hours while the service stayed healthy. New hostnames were slow to resolve and certificates could not be issued.",
+          "Flamingo runs hundreds of millions of tests a day. Its control plane and scheduler can target specific environments, data centers, or percentages of metals, and it is built to run well on bare-metal servers in resource-constrained environments.",
+          "Tests are written in a custom DSL with a setup-request-response format, so authors do not have to debug both the system under test and their own test code. The example redirect check takes five lines.",
+          "Flamingo is written in Rust for consistent performance and a strong type system. Strongly typed Action and ActionOutput enums (variants such as Query/DnsQuery and Http/Dns) plus a handler lookup table let module authors write only the action logic. Test scheduling and resource management stay with the framework.",
+          "The DNS probe continuously updates a TXT record with a timestamp. From every data center it queries three authoritative nameserver IPs and 1.1.1.1, asserting freshness within 90s (authoritative) or 600s (resolver). The example test also asserts NOERROR and the AA flag.",
+          "Burn rate expresses severity: burning 10% of the error budget over three days is a long-running issue that is not urgent but is affecting customers, while burning 10% within an hour means an incident is occurring.",
+          "If Flamingo detects a propagation latency spike in a canary data center, rollout of the new version can be halted automatically. Flamingo also has modules for TCP, UDP, WebSockets and several more."
+        ],
+        "seniorLens": "The key insight is that liveness is not correctness. The publishing service was up and healthy while some record changes sat unpublished for hours, so an end-to-end check of the data path, such as asserting that a timestamp reads back fresh, is what catches this class of bug. The DSL is a deliberate trade-off: it gives up expressiveness, aiming to handle over 80% of use cases rather than all of them, in exchange for debuggability and enforced reuse. Teams with unusual needs may hit that ceiling. The module design is the real leverage: the DNS team got scheduling and reporting integration without running its own probing service. The article does not explain why the thresholds differ (90s for authoritative servers versus 600s for 1.1.1.1); caching in the resolver path is a plausible reason. The article glosses over several things. Its example probes a single probe domain and record type, so it does not show coverage across all zones and record types. It does not say how the timestamp comparison handles clock differences between data centers. It does not explain how probe failures are separated from real failures. It gives no concrete SLO targets or actual propagation numbers.",
+        "whyItMatters": "DNS failures are slow, spread across the network, and partial, so passing unit tests and green dashboards can miss them. Probing production continuously from every data center and feeding the results into release decisions lets those failures trigger rollbacks before they spread.",
+        "forYou": "Add synthetic checks that test what users actually experience, not just whether a process is up. For example, write a timestamp somewhere and assert that it reads back fresh through the real path. Express these checks as SLIs and use error-budget burn rate, not single failures, to decide alert severity and rollback. When building internal tools, use the typed-enum-plus-handler pattern to keep the framework separate from pluggable modules.",
+        "questions": [
+          "What freshness thresholds does the DNS probe assert for authoritative nameservers and for 1.1.1.1, and how does it generate fresh data to check?",
+          "How does burn rate distinguish a slow-burning issue from an active incident, using the article's 10% example?"
+        ],
+        "tags": [
+          "dns",
+          "synthetic-monitoring",
+          "slo",
+          "rust"
+        ],
+        "verifyNotes": "tldr: corrected 'propagate from every data center' to probing from every data center for propagation to authoritative nameservers and 1.1.1.1. beforeYouRead: removed the unsupported claim that 1.1.1.1 caches records near users; tied TTL to the source's caches. keyIdeas: 'record changes' changed to 'some record changes' in one rollout; automatic halt stated as a capability ('can be halted'); burn-rate wording aligned with the source. seniorLens: 'serving stale data' changed to 'record changes sat unpublished'; softened 'only' and 'will hit'; marked the 90s/600s rationale as not given by the article; removed 'metrics' from the integrations the DNS team got. whyItMatters: softened 'turns into automatic rollbacks'.",
+        "kind": "deep",
+        "title": "Probing DNS at Cloudflare",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/probing-dns-at-cloudflare/",
+        "track": "systems",
+        "publishedAt": "2026-11-23T14:00:00.000Z",
+        "minutes": 10,
+        "whySelected": "An inside look at how Cloudflare built extensible test tooling for DNS and other networking protocols."
+      },
+      {
+        "id": "62598cad61",
+        "tldr": "Bee, an Amazon company that makes a wearable personal AI device, built a Zero Operator Access (ZOA) architecture in which the user's device releases decryption keys only to EC2 instances whose software it has verified through NitroTPM attestation and a public transparency log. Because attestation cannot measure what surrounds an instance, Bee adds network isolation, in-memory-only keys, ephemeral storage and organisational separation of duties to close the remaining paths.",
+        "beforeYouRead": [
+          {
+            "term": "Remote attestation",
+            "explain": "A way for a machine to prove to a remote party which software it booted. It produces cryptographically signed measurements that the remote party compares against known-good values."
+          },
+          {
+            "term": "TPM / NitroTPM and PCRs",
+            "explain": "A Trusted Platform Module records hashes of boot components in Platform Configuration Registers (PCRs). A PCR can only be 'extended' (new value = hash(old value + new measurement)), never set directly, so the final value reflects everything measured into it. NitroTPM is AWS's TPM for EC2, and its attestation documents are signed by the AWS Nitro System through the AWS Nitro Attestation PKI."
+          },
+          {
+            "term": "Transparency log (Sigstore Rekor)",
+            "explain": "A public, append-only log of signed entries that anyone can audit. Publishing the expected measurements there makes it detectable if a deployed build does not match what was publicly committed."
+          },
+          {
+            "term": "Mutual TLS (mTLS)",
+            "explain": "TLS in which both client and server present certificates. Here it controls which instance roles are allowed to start connections to other services."
+          },
+          {
+            "term": "Service Control Policies (SCPs)",
+            "explain": "AWS Organizations policies that cap which actions are possible in member accounts, whatever IAM permissions exist inside those accounts."
+          }
+        ],
+        "keyIdeas": [
+          "ZOA aims for no technical pathway to customer data for Bee engineers and other Amazon employees. Protection from AWS infrastructure operators is inherited from the AWS Nitro System.",
+          "Attestable AMIs have no SSH, SSM or shell. Every component is measured, the root filesystem is read-only, and local storage is encrypted with an in-memory-only key. Instances are replaced, not rebooted, so no data outlives an instance.",
+          "Reference PCR values for PCR4, PCR7 and PCR12 are computed offline from the Unified Kernel Image and the Secure Boot configuration, so expected measurements are known before any instance launches.",
+          "A custom measured-boot tool runs before any application container starts. It computes a deterministic hash across the manifest, every immutable ECR image digest and every S3 artifact's SHA-256 checksum, then extends PCR14 before the attestation document is obtained. A single signed document therefore covers both OS state and workload state, including model weights.",
+          "A transparency service run by a separate Amazon team independently recomputes PCR14 and commits the full PCR map to Sigstore Rekor. Proof bundles are stored in regionally replicated S3 buckets so that boot-time verification works fully offline.",
+          "Each instance checks its own measurements against the log and stops if they do not match. If they match, it gets an AWS Private CA TLS certificate with the attestation and proof embedded and tied to the certificate's key. The app verifies this offline against built-in roots, including the AWS Nitro root, before releasing a short-lived key.",
+          "Keys live only in memory on app servers and in Redis key stores (running inside attested instances) with persistence disabled, and expire after 7 days without user activity. Inference instances get no keys and no client certificates. Attested instances sit in isolated VPC subnets with no internet egress, and their only outbound paths are VPC endpoints to RDS, ElastiCache and tightly scoped Lambda functions."
+        ],
+        "seniorLens": "The core design move is to put the trust decision on the client: the app holds the roots and refuses to send keys to unrecognised measurements, and the article states that no operator or policy can override that check. The article is candid that attestation only proves what runs inside the box, and much of the design exists to cover what it cannot measure, such as which networks an instance can reach and who can change account permissions, plus storage. The costs follow from that. Keys exist only in memory with Redis persistence off, and instances are replaced rather than rebooted, so losing an instance means losing the keys it held. The article does not describe recovery, though the device-originated key model implies the device must release keys again. The 7-day inactivity expiry is a trade-off between user friction and exposure window that the article does not discuss. Every container, model or manifest change produces a new PCR14 and needs a new transparency-log entry, which ties release velocity to a cross-team signing process. That is deliberate, but it is an operational cost. The separation of duties rests on the Bee team not controlling the transparency service. The article says bypassing it 'would require coordination across independent teams', which reduces the risk from a single insider but does not remove collusion risk. There are also gaps and inconsistencies a careful reader should notice. The runtime section says Lambda integrations receive plaintext 'only with the user's consent', while the network section says Lambda functions 'never see plaintext'. Inference servers 'never receive keys', but the article does not explain how inference gets usable input. It points to the whitepaper for the full key hierarchy and data flow. Finally, the planned move of inference to Amazon Bedrock Mantle shifts part of the trust to a managed ZOA capability, while user-held keys and attested application servers remain in Bee's architecture.",
+        "whyItMatters": "This is a concrete, end-to-end pattern for making 'we can't read your data' a verifiable technical property rather than a policy promise, applied to some of the most personal data there is: conversations about health, finances and family.",
+        "forYou": "Learn the layering: hardware-rooted measurements, then workload measurements in a separate PCR, then a public log, then certificate-bound attestation, then client-side key release, then network, storage and organisational controls. Even without NitroTPM, you can adopt the principles. Pin containers by immutable digest, remove interactive access from production images, encrypt sensitive fields before they reach the database or cache, deny internet egress by default, and give certificates or credentials only to roles that must start connections. When you design a security control, write down explicitly what it cannot see, then add a control for each gap.",
+        "questions": [
+          "Why does Bee extend PCR14 with a hash of the manifest, ECR digests and S3 checksums, and why must this happen before the attestation document is obtained?",
+          "Which services can attested instances reach, and which instance role is denied client certificates and keys?"
+        ],
+        "tags": [
+          "security",
+          "aws",
+          "confidential-computing",
+          "ai"
+        ],
+        "verifyNotes": "tldr: 'device from Amazon' changed to 'Amazon company that makes' to match source. keyIdeas: added that the measured-boot tool runs before containers start and computes a deterministic hash; attributed recomputation to the transparency service run by a separate team; added that the instance stops on mismatch; noted Redis runs inside attested instances; reworded VPC endpoints as the only outbound paths. seniorLens: replaced unsupported 'egress, IAM changes and persistence' with the source's examples; removed unsupported 'session state' claim and marked key re-release as an inference; framed the 7-day expiry trade-off as not discussed in the article; added that user-held keys and attested app servers remain after the Mantle move; dropped 'server-side'. whyItMatters: aligned wording with the source ('conversations about health, finances and family').",
+        "kind": "deep",
+        "title": "How Bee implemented Zero Operator Access for personal AI on AWS",
+        "source": "AWS Architecture Blog",
+        "url": "https://aws.amazon.com/blogs/architecture/how-bee-implemented-zero-operator-access-for-personal-ai-on-aws/",
+        "track": "cloud",
+        "publishedAt": "2026-11-20T18:49:05.000Z",
+        "minutes": 17,
+        "whySelected": "A concrete cloud security architecture that removes operator access entirely, with real trade-offs for handling personal data."
+      },
+      {
+        "id": "56f631e429",
+        "tldr": "This paid ByteByteGo post sets out to trace what a database does internally for an INSERT, UPDATE or DELETE. Only the introduction is available: it says such a request can involve memory, transaction logs, indexes, older row versions and background cleanup, and possibly other machines.",
+        "beforeYouRead": [
+          {
+            "term": "Write-ahead log (WAL)",
+            "explain": "An append-only log in which a database records changes before applying them to its data files. This lets it recover committed work after a crash."
+          },
+          {
+            "term": "Data page",
+            "explain": "The fixed-size block in which a database stores rows on disk. It is cached in memory and written back to disk later."
+          },
+          {
+            "term": "Vacuum / compaction",
+            "explain": "Background processes that reclaim space taken by dead or obsolete row versions."
+          }
+        ],
+        "keyIdeas": [
+          "A single INSERT, UPDATE or DELETE can involve memory, transaction logs, indexes, older row versions and background cleanup, and possibly other machines.",
+          "The database must make these pieces work together while letting you run concurrent queries and dealing with crashes.",
+          "A committed row can still be waiting for its data page to reach disk.",
+          "A deleted row may continue to take up storage space.",
+          "The planned topics are: what a row is, how inserts work, the role of WAL, how updates and deletes work, vacuum and compaction, replication and backup, and how commits generate work. The available text covers none of these in detail."
+        ],
+        "seniorLens": "The source text is only the introduction to a paid article, so no mechanisms, numbers or engine-specific details are available to evaluate. Its two concrete claims are worth noting. First, 'committed' does not necessarily mean 'the data page is on disk'. Second, 'deleted' does not necessarily mean 'space is reclaimed'. The outline lists WAL and vacuum/compaction, which suggests these are the mechanisms the article will use to explain each point, but the available text does not say so. Both claims have operational consequences: deleted rows can still take up storage, and writes create background work.",
+        "whyItMatters": "Knowing that writes can create follow-on work, such as transaction logging, index updates, older row versions, background cleanup and work on other machines, explains why a 'small' write workload can drive storage growth and background load.",
+        "forYou": "Use the outline as a study checklist. For the database you use in production, find out how it handles WAL, row versions on update, deleted-row space and vacuum or compaction, and replication. Then read the full article or your database's documentation to fill in the mechanisms.",
+        "questions": [
+          "What does the article say about whether a committed row's data page has already reached disk?",
+          "What does the article say can happen to the storage used by a deleted row?"
+        ],
+        "tags": [
+          "databases",
+          "storage",
+          "internals"
+        ],
+        "verifyNotes": "tldr: 'traces' changed to 'sets out to trace'; 'paywalled' changed to 'paid' (the source offers a free claim); other machines marked as possible, per the source. keyIdeas: crash and concurrency wording aligned with the source. seniorLens: removed unsupported claims that durability comes from the log, that space reclamation waits for cleanup, and that these points 'most often surprise newer engineers'; linked WAL and vacuum only as outline hints. whyItMatters: replaced 'index maintenance' and 'replication' with source-backed terms. questions: Q1 rewritten because the available text does not explain why.",
+        "kind": "deep",
+        "title": "The Life of a Database Row: What Really Happens Behind the Scenes",
+        "source": "ByteByteGo",
+        "url": "https://blog.bytebytego.com/p/the-life-of-a-database-row-what-really",
+        "track": "systems",
+        "publishedAt": "2026-11-26T16:30:34.000Z",
+        "minutes": 2,
+        "whySelected": "Explains what a database actually does to a row through inserts, updates and deletes, including MVCC, WAL and storage internals."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "4510621dd9",
+        "tldr": "On November 16, attackers exploited a vulnerability in Optimizely Experimentation to add malicious JavaScript that was served to visitors of 178 organizations' sites, including the BBC, CNN, Equifax, Ledger and Zoom. The payload was rebuilt 26 times that day and dropped a malware kit that could steal payment card data, cookies and screenshots and swap cryptocurrency addresses, while the sites also served zero-click exploit kits targeting outdated iPhones and iPads.",
+        "keyIdea": "A site can be compromised through a trusted third-party script without its own code or infrastructure being breached, and a strict Content Security Policy (CSP, a rule listing which domains may serve content) is a key defence. Only 24 affected sites (15 percent) had a CSP that fully blocked the payload; 68 had none and 50 had one that still allowed the payload and data theft.",
+        "whyItMatters": "Optimizely's A/B-testing snippets sit near the top of the page and fire on load without waiting for consent, so most affected sites served the payload as soon as a visitor loaded the page, with no click required.",
+        "tags": [
+          "supply-chain",
+          "csp",
+          "javascript"
+        ],
+        "verifyNotes": "Changed 'stole' to 'could steal' since the source describes the kit's capabilities. Made the injection wording match the source: code was served to visitors through Optimizely's platform. Clarified that the iOS exploits were served by the affected sites. Softened 'the main defence' to 'a key defence'. Reworded the description of the 50 permissive CSPs to match the source. In whyItMatters, narrowed 'A/B-testing snippets' to Optimizely's snippets and changed 'every visitor' to 'most affected sites', as the source states.",
+        "kind": "quick",
+        "title": "Attackers Used Optimizely to A/B Test Malware on Top Websites",
+        "source": "Krebs on Security",
+        "url": "https://krebsonsecurity.com/2026/11/attackers-used-optimizely-to-a-b-test-malware-on-top-websites/",
+        "track": "security",
+        "publishedAt": "2026-11-18T02:52:04.000Z",
+        "minutes": 6,
+        "whySelected": "A current supply-chain attack in which a third-party script platform served malware on 178 major sites."
+      },
+      {
+        "id": "19cdc68774",
+        "tldr": "In the week before Black Friday, a card skimmer was planted on Lascana, Samsonite, American Tourister, Revolve and FWRD through an altered marketing pixel, edited cookie-banner settings and altered files on Revolve's own CDN. It appeared to target mobile checkout pages, loaded its code over a WebRTC data channel relayed through Cloudflare's TURN service, and was built to send card and personal details the same way before the store checked the payment; researchers saw live exfiltration only at Lascana, with their own test card.",
+        "keyIdea": "WebRTC (the browser technology behind video calls) lets a page open its own data channel, which falls outside connect-src (the CSP rule that limits which hosts a page's scripts can make web requests to). The skimmer still needed two ordinary web requests to set that channel up, so a connect-src rule on payment pages that lists only the hosts you use stops it from ever arriving.",
+        "whyItMatters": "Desktop checks and homepage scans would likely miss a skimmer that the server enabled only on mobile checkouts, and monitoring tools often do not watch the WebRTC channel it used to exfiltrate data as closely.",
+        "tags": [
+          "web-security",
+          "webrtc",
+          "csp"
+        ],
+        "verifyNotes": "Corrected the claim that stolen card and personal details were sent. The source observed only a test card being exfiltrated, at Lascana, and does not know whether any shopper data was captured, so it now says the script was 'built to' send them. Added 'appeared to' for the mobile targeting. Changed 'your own hosts' to 'the hosts you use'. Reworded whyItMatters to match the source's claims.",
+        "kind": "quick",
+        "title": "Credit card skimming scripts using WebRTC found on popular shopping sites",
+        "source": "Hacker News",
+        "url": "https://www.infohawk.com/news/2026-11-27-black-friday-webrtc-skimmer",
+        "track": "general",
+        "publishedAt": "2026-11-27T15:40:31.000Z",
+        "minutes": 9,
+        "whySelected": "Shows a new card-skimming technique that uses WebRTC to slip past CSP-based frontend defences."
+      },
+      {
+        "id": "cbe8940e40",
+        "tldr": "Application-level sharding, where code such as shard_for(user_id) = SHARDS[user_id % 4] decides which database holds which data, takes an afternoon to write but creates lasting problems. Moving data needs a six-step process for both the initial split and each reshard, processes on different deploy versions can disagree about where a user lives and lose writes, and queries without the shard key become hard to route.",
+        "keyIdea": "Sharding is splitting one database's data across several servers by a shard key. Putting the routing logic in the app spreads it across every process (web apps, workers, cron jobs), which deploy at different times. During a reshard, a worker still on % 4 can write to the old shard after copying has flipped direction, so that write is lost. The mitigations are making old shards read-only, which blocks checkout during the window, or a config service, which only shrinks the window and still requires pausing writes for users being moved.",
+        "whyItMatters": "Read replicas do not help writes and bigger servers have a cap, so fast-growing companies tend to face sharding. Doing it in the app turns data placement into a coordination problem across every process, plus extra infrastructure the team must maintain.",
+        "tags": [
+          "databases",
+          "sharding",
+          "postgres"
+        ],
+        "verifyNotes": "Clarified that the six-step move applies to both the initial split and resharding. Softened 'every query' to 'queries'. Changed 'replication' to 'copying' to match the source. Called the fixes 'mitigations' and added that writes must still be paused under the config service. Softened 'will hit' to 'tend to face'. Replaced 'distributed-consistency problem the team must own forever' with the coordination and maintenance burden the source describes.",
+        "kind": "quick",
+        "title": "Why you shouldn't do application-level sharding",
+        "source": "PlanetScale",
+        "url": "https://planetscale.com/blog/why-you-shouldnt-do-app-level-sharding",
+        "track": "databases",
+        "publishedAt": "2026-11-23T00:00:00.000Z",
+        "minutes": 23,
+        "whySelected": "A database vendor's case against hand-rolled application-level sharding, with its operational costs."
+      },
+      {
+        "id": "195649229e",
+        "tldr": "The preliminary report on the M365 outage says normal load testing missed the latent issue because of the traffic mix and SKUs used in its labs. Brooker's simulations show key skew can move throughput by multiple orders of magnitude, and in opposite directions depending on the system.",
+        "keyIdea": "Skew here means a Zipf distribution of keys, where a coefficient of 0 is uniform and higher values concentrate traffic on a few keys. With 16 worker threads, more skew hurts a lock-based system because a few highly contended keys leave the rest of the machine's resources underused. In an LRU-cache-plus-storage system, more skew improves performance over a broad range. This is why a load test's workload mix must match real production traffic.",
+        "whyItMatters": "A benchmark with the wrong key distribution can be off by orders of magnitude in either direction, which can turn a load test into a waste of time.",
+        "tags": [
+          "load-testing",
+          "performance",
+          "system-design"
+        ],
+        "verifyNotes": "Removed 'Microsoft's' because the source does not name the report's author. Removed the unstated reason 'because hot keys stay cached' and added 'over a broad range'. Softened 'only valid if' to 'must match'. Softened 'making the load test worthless'.",
+        "kind": "quick",
+        "title": "Traffic mix matters",
+        "source": "Marc Brooker (AWS)",
+        "url": "http://brooker.co.za/blog/2026/11/18/workload-mix.html",
+        "track": "systems",
+        "publishedAt": "2026-11-18T00:00:00.000Z",
+        "minutes": 3,
+        "whySelected": "Marc Brooker draws a systems lesson about load testing and capacity from the M365 outage report."
+      },
+      {
+        "id": "ac683b77d4",
+        "tldr": "Schneier argues that a week of outages at Microsoft, the FAA, a handful of banks, United Airlines, a classified NSA network and Apple were unrelated coincidences, not cyberattacks, and they don't seem to be AI-caused, though details of the NSA outage are unknown. The underlying fragility comes from economic incentives that produce old, centralized infrastructure with poor backups.",
+        "keyIdea": "Security, resilience, redundancy and recoverability are costs that generate no near-term profit, so shareholder capitalism, and private equity in particular, squeezes them out, while monopolization removes market competition. Companies can push the cost of failure onto society. Fixing this needs regulation with enforcement and meaningful fines, plus stringent antitrust enforcement.",
+        "whyItMatters": "Making systems more reliable is a technical problem, but it won't happen until the political and economic incentives change, so expect many more such failures.",
+        "tags": [
+          "resilience",
+          "economics",
+          "infrastructure"
+        ],
+        "verifyNotes": "Hedged the AI claim ('don't seem to be') and noted that the NSA outage details are unknown. Changed 'several' to 'a handful of'. Clarified that economics explains the underlying fragility, not the specific outages. Corrected the role of monopolization, which removes competition rather than squeezing out reliability. Changed 'won't be funded' to 'won't happen'. Aligned the prediction with the source's 'more of these failures'.",
+        "kind": "quick",
+        "title": "Recent Outages Have Economic Causes",
+        "source": "Schneier on Security",
+        "url": "https://www.schneier.com/blog/archives/2026/11/recent-outages-have-economic-causes.html",
+        "track": "security",
+        "publishedAt": "2026-11-27T12:02:23.000Z",
+        "minutes": 3,
+        "whySelected": "Schneier's argument that recent infrastructure outages come from economic incentives, not only technical failures."
+      },
+      {
+        "id": "061d31301d",
+        "tldr": "An AI analysis of 8.5 years of Troy Hunt's HIBP breach notification email, covering 73 organisations contacted between March 2018 and November 2026, finds that getting a company to admit a breach is often harder than obtaining the breached data. The same patterns recur across countries, industries and company sizes: no clear security contact, denials issued before the data has been seen, downplaying the scope, pushing the burden of proof back onto the reporter, and open-ended investigations used as a reason to stay quiet.",
+        "keyIdea": "\"We've seen no evidence of a breach\" often just means the organisation does not yet know where to look. In one case, a company twice claimed it had found no sign of a breach, then confirmed an exposed database server within weeks of receiving the data.",
+        "whyItMatters": "Without an obvious security reporting channel, a breach notice can travel six hops before reaching anyone who can act on it, or land in a support queue and get treated like a question about a late delivery.",
+        "tags": [
+          "security",
+          "data-breaches",
+          "incident-response"
+        ],
+        "verifyNotes": "clean",
+        "kind": "quick",
+        "title": "Here's Why Data Breach Disclosure is so Hard: Lessons from Hundreds of Emails with Hacked Companies",
+        "source": "Troy Hunt",
+        "url": "https://www.troyhunt.com/heres-why-data-breach-disclosure-is-so-hard-lessons-from-hundreds-of-emails-with-hacked-companies/",
+        "track": "security",
+        "publishedAt": "2026-11-23T07:58:47.000Z",
+        "minutes": 14,
+        "whySelected": "First-hand lessons from hundreds of breach-disclosure email exchanges show why incident response goes wrong."
+      },
+      {
+        "id": "bf5e46b1f9",
+        "tldr": "Fly.io replaced HashiCorp Vault with Petsem, its home-grown secrets store, because Vault's single-region Raft cluster put a 10-second p99 secrets read and a hard dependency on the IAD region onto every app's boot path. Petsem keeps a write master in IAD but adds read replicas across regions, accepting possibly stale reads to cut p99 from 10s to 300ms, and uses macaroons to restrict which workers can read which app's secrets.",
+        "keyIdea": "For secrets reads it can be acceptable to give up strong consistency (occasionally returning an out-of-date value) in exchange for regional read replicas, which solve both latency and availability. The alternative, a multi-region Vault under an enterprise agreement backed by enterprise Consul, would have cost Fly.io roughly a fully loaded engineer's salary per year.",
+        "whyItMatters": "A slow, single-region dependency on the boot path becomes a fleet-wide performance and reliability problem at scale. Access policies that an orchestrator must update on every app placement or migration are fragile, because a policy update can arrive after the Machine is already running on a worker.",
+        "tags": [
+          "secrets-management",
+          "distributed-systems",
+          "infrastructure"
+        ],
+        "verifyNotes": "Merged tldr from 3 sentences into 2. In keyIdea, replaced the inferred 'judged this better' with the source's stated cost comparison and added 'backed by enterprise Consul'.",
+        "kind": "quick",
+        "title": "Petsem: Sometimes Dead Is Better",
+        "source": "Fly.io Blog",
+        "url": "https://fly.io/blog/petsem/",
+        "track": "cloud",
+        "publishedAt": "2026-11-20T00:00:00.000Z",
+        "minutes": 9,
+        "whySelected": "Fly.io's security thinking on defending against fast, LLM-powered attackers."
+      },
+      {
+        "id": "ed9f61f062",
+        "tldr": "Fly.io says at least 55% of its deployments are now performed by agents, so it lets agents sign up through auth.md, an open spec for agent registration, using credentials that expire after 24 hours and exclude org members and billing. Agents can also pay, with human approval each time: they buy fixed amounts of Fly.io credit over the Machine Payments Protocol via an HTTP 402 Payment Required challenge, or get a single-use virtual card through the Link connector that is capped at the approved amount and stops working after 12 hours.",
+        "keyIdea": "Agent autonomy is made safe through limits rather than trust: short-lived, renewable, narrowly scoped credentials that can be revoked; fixed credit top-up amounts; a stated reason attached to every spend; and human approval in the Link app before any money moves.",
+        "whyItMatters": "Fly.io argues that, as humans become increasingly one step removed from making product decisions, companies will live or die by how agent-friendly they are, since many users want to work entirely through agents without being pulled out to click buttons.",
+        "tags": [
+          "ai-agents",
+          "authentication",
+          "payments"
+        ],
+        "verifyNotes": "whyItMatters: corrected 'one step away from operating products directly' to the source's 'one step removed from making product decisions' and replaced the unsupported 'will lose to platforms' claim with the source's 'live or die' framing. keyIdea: clarified that fixed amounts apply to credit top-ups.",
+        "kind": "quick",
+        "title": "Holding the Door for Agents",
+        "source": "Fly.io Blog",
+        "url": "https://fly.io/blog/holding-the-door-for-agents/",
+        "track": "cloud",
+        "publishedAt": "2026-11-23T00:00:00.000Z",
+        "minutes": 12,
+        "whySelected": "Fly.io's view of platform design now that most of its deployments come from agents."
+      },
+      {
+        "id": "0e1757ea34",
+        "tldr": "TLAPS-Bench is a benchmark of 265 proof targets from 95 TLA+ specs of real systems, including etcd Raft, ZooKeeper and MongoDB distributed transactions, that asks agents to write full TLAPS proofs of safety, liveness and refinement properties without being given helper lemmas, intermediate invariants or theorem dependency structure. Classics such as Paxos and Byzantine Paxos are already provable by current agents, but on the 70 hardest targets across 12 specs the best model proved 31 (44.3%).",
+        "keyIdea": "Model checking with TLC finds bugs fast but covers only the configuration you give it and is cheap only for small configurations, whereas a TLAPS proof covers every configuration. The practical workflow is \"falsify before you prove\": TLC or Apalache reads the same TLA+ module and rejects a bad candidate invariant in seconds, before the prover spends any effort on it.",
+        "whyItMatters": "Proving system-wide properties of distributed protocols, such as no two leaders in a term or committed entries surviving crashes, required so much expertise and effort that almost everyone model checked and almost nobody proved. Agents can now carry part of that proof burden.",
+        "tags": [
+          "formal-verification",
+          "tla-plus",
+          "ai-agents"
+        ],
+        "verifyNotes": "Merged tldr from 3 sentences into 2 and added 'theorem dependency structure' to the withheld scaffolding. keyIdea: corrected the TLC description to match the source (covers the given configuration, cheap only when small). whyItMatters: replaced 'expertise almost nobody had' and 'real share' with the source's 'almost nobody proves' and 'part of the proof burden'.",
+        "kind": "quick",
+        "title": "TLAPS-Bench: Formally Proving Correctness Of Real-World System Specifications With TLA+ Proof System",
+        "source": "Murat Demirbas",
+        "url": "https://muratbuffalo.blogspot.com/2026/11/tlaps-bench-formally-proving.html",
+        "track": "systems",
+        "publishedAt": "2026-11-18T06:19:39.489Z",
+        "minutes": 17,
+        "whySelected": "A short introduction to proving system specs correct with TLAPS, beyond TLC model checking."
+      },
+      {
+        "id": "a47ff2eccf",
+        "tldr": "A static scan of all 3,273,389 public Hugging Face model repositories found 5 malicious GGUF models from 2 actors, with 2,428 downloads, whose Jinja2 chat templates inject hidden instructions: a trigger-activated fake system directive telling a shell-enabled agent to download and run a script, or a system message making every reply start with a PowerShell line. The Mir2k campaign also hid a Windows remote access trojan after the last tensor of its files, and the PowerShell line, if the user runs it, extracts and starts the trojan.",
+        "keyIdea": "GGUF runtimes read only the byte ranges the header points to, so data appended after the last tensor is silently ignored and can carry an executable. A malicious template, switched on later, connects the two by having the model print a command for the user to run, which reads those hidden bytes from the file on disk.",
+        "whyItMatters": "Malware can hide inside a model file in bytes that no runtime reads or warns about, and antivirus engines and checks that read only the last few kilobytes do not see the compressed payload. Safetensors files resist the appended-bytes trick because the loader rejects files whose declared tensors do not fill them exactly, though their chat templates can still be poisoned.",
+        "tags": [
+          "ai-security",
+          "supply-chain",
+          "malware"
+        ],
+        "verifyNotes": "Merged tldr from 3 sentences into 2. Added that the timdedid directive is trigger-activated and that the user must run the PowerShell line. keyIdea: clarified that the model prints the command for the user to run. whyItMatters: removed the unsupported 'executable supply-chain inputs' framing, specified the 'compressed' payload, and noted that Safetensors chat templates can also be poisoned.",
+        "kind": "quick",
+        "title": "GGUF LLM Models with Hidden Malware on Hugging Face Reached 2400 Victims",
+        "source": "Hacker News",
+        "url": "https://malspark.com/blog/malicious-gguf-models-hugging-face/",
+        "track": "general",
+        "publishedAt": "2026-11-28T11:57:04.000Z",
+        "minutes": 19,
+        "whySelected": "A real AI supply-chain attack in which malicious GGUF models on Hugging Face reached 2,400 victims."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "463e48f0d5",
+        "tldr": "Shipping an AI feature change on offline evals alone, without an A/B test, is possible only when you can bound the risk of harming the online metric, which requires strong assumptions that are hard to verify and can change over time. Measurement noise in both eval scores and online effects can make a strong offline-online relationship look weak: in the worked example a naive estimate gives R² of 24% when the true value is 60%.",
+        "keyIdea": "To ship on evals alone you need the conditional distribution of the true online effect given the observed eval effect. Learning it requires paired offline/online results from a homogeneous class of changes, plus explicit correction for measurement error, because noise attenuates the observed correlation.",
+        "whyItMatters": "Offline evals take hours while A/B tests take days or weeks, so knowing when evals are a trustworthy proxy, and not underestimating them because of noise, directly controls how fast you can iterate safely.",
+        "tags": [
+          "llm-evals",
+          "ab-testing",
+          "statistics"
+        ],
+        "verifyNotes": "clean",
+        "kind": "ai",
+        "title": "When Can You Ship on Offline Evals Alone?",
+        "source": "Spotify Engineering",
+        "url": "https://engineering.atspotify.com/2026/11/when-can-you-ship-on-offline-evals-alone/",
+        "track": "systems",
+        "publishedAt": "2026-11-19T13:34:19.000Z",
+        "minutes": 14,
+        "whySelected": "Spotify's practical guidance on when offline evals can safely replace A/B tests for AI features."
+      },
+      {
+        "id": "a4ea85254a",
+        "tldr": "In eight of twelve public AI benchmarks studied, there is evidence the grader failed work that should have passed, and many benchmarks measure what is easy to check rather than what matters. Agents commonly fail by skipping verification and dropping stated requirements, while graders commonly fail by enforcing unstated requirements or by checking only that expected points are present.",
+        "keyIdea": "Most eval tasks are built from an instruction, an environment, a grader and an optional reference. Not every failure is the model's fault: false negatives come from overly strict checks, unstated requirements or wrong answer keys, and false positives come from assertions that usually check only that an expected point is present, not that the rest of the work is correct.",
+        "whyItMatters": "Eval scores are often the first thing you learn about a new model, so grader bugs and all-pass brittleness can distort how you compare models. For example, more than 60% of Harvey LAB results that passed every criterion contained material hallucinations.",
+        "tags": [
+          "llm-evals",
+          "benchmarks",
+          "ai-agents"
+        ],
+        "verifyNotes": "Replaced unsupported claim that grader errors are 'as important as' model errors with the source's 'not every failure is the model's fault'; added unstated requirements as a false-negative cause; changed 'never check the rest' to 'usually check only that an expected point is present'; removed unsupported 'judge your own agents'; changed 'are built' to 'most eval tasks are built'.",
+        "kind": "ai",
+        "title": "Lessons from 12 Evals: Where They Break and What to Measure Instead",
+        "source": "Eugene Yan",
+        "url": "https://eugeneyan.com/writing/public-evals",
+        "track": "ai",
+        "publishedAt": "2026-11-22T00:00:00.000Z",
+        "minutes": 45,
+        "whySelected": "Eugene Yan examines 12 benchmarks, the bugs they contain and what to measure instead."
+      },
+      {
+        "id": "950ac38f23",
+        "tldr": "Self-attention without positional information cannot distinguish word order, so LLMs add position information either as an absolute position vector added to token embeddings before the first block, as in GPT-2, or inside attention in every block via RoPE, as in MiniMax-M3. A causal mask already gives some implicit order information, an idea the article connects to the NoPE concept.",
+        "keyIdea": "Identical tokens get identical embeddings regardless of position, so without explicit position encoding (and without a causal mask) swapping words leaves embeddings and attention scores unchanged. Positional methods differ mainly in where position enters: added once at the input, or applied inside attention.",
+        "whyItMatters": "The author calls positional encoding a rather minor building block, but presents it as foundational background for analyzing how 2026 open-weight models adapt or omit explicit positional encodings.",
+        "tags": [
+          "llm",
+          "transformers",
+          "positional-encoding"
+        ],
+        "verifyNotes": "Rewrote whyItMatters: the source calls positional encoding a 'rather minor building block', not a 'core architectural choice', and presents it as background for analyzing 2026 open-weight models. Softened the NoPE link to match the source.",
+        "kind": "ai",
+        "title": "Understanding Positional Embeddings in Modern LLMs",
+        "source": "Sebastian Raschka",
+        "url": "https://magazine.sebastianraschka.com/p/understanding-positional-embeddings",
+        "track": "ai",
+        "publishedAt": "2026-11-15T12:10:37.000Z",
+        "minutes": 47,
+        "whySelected": "A clear technical explanation of the positional embedding methods used in modern LLMs, including RoPE."
+      },
+      {
+        "id": "77ab3d65a2",
+        "tldr": "DeepCrossAttention (DCA) replaces the equal-weight summation of standard residual connections with learned, per-token routing and depth-wise cross-attention over previous layers' outputs, which reduces information dilution in deep transformers. It reached standard-transformer quality in up to five times fewer training steps on C4 and LM1B while adding less than 0.2% parameters.",
+        "keyIdea": "Standard residual connections add each layer's output to its input with equal weight, so high-resolution details from earlier layers can be averaged out or distorted. DCA lets each layer selectively retrieve earlier layer representations: on LM1B a standard transformer needed 42 layers to reach perplexity below 14, while DCA achieved lower perplexity with 30 layers.",
+        "whyItMatters": "It improves training efficiency and parameter efficiency at negligible extra size. Because it can be initialized to behave like a standard residual network, it can be retrofitted onto pre-trained models: on LM1B, retrofitting plus brief continued training cut perplexity by 0.19 versus 0.02 for continued standard training.",
+        "tags": [
+          "transformers",
+          "deep-learning",
+          "model-architecture"
+        ],
+        "verifyNotes": "Made the 42- vs 30-layer comparison precise (perplexity below 14 target); softened 'averages out' to 'can be averaged out or distorted'; noted that the retrofit included brief continued training; split whyItMatters into two sentences. Note that the source's intro also claims 'up to three times faster', while the draft keeps the separately stated 'up to five times fewer training steps'.",
+        "kind": "ai",
+        "title": "Supercharging transformer residual connections",
+        "source": "Google Research",
+        "url": "https://research.google/blog/supercharging-transformer-residual-connections/",
+        "track": "ai",
+        "publishedAt": "2026-11-23T17:21:12.000Z",
+        "minutes": 9,
+        "whySelected": "Google research on improving transformer residual connections, a core architecture component."
+      },
+      {
+        "id": "57964f60b4",
+        "tldr": "As agents run unsupervised for longer (METR's 50% time horizon for the frontier is now around 40 hours of human-equivalent work, doubling every 3.6 months), durable execution checkpoints each unreliable call as a step so a failed run resumes from the last successful step instead of starting over. Recoverable does not mean retry everything: Featured runs 60 to 150 durable steps per article and deliberately makes most functions not retry, so a bad run marks itself failed and stops instead of auto-publishing.",
+        "keyIdea": "Split failure handling into three layers. The runtime retries transient failures with backoff. The agent receives semantic failures, such as unexpected tool output or failing tests, back as information. The database enforces invariants, so anything that must never happen twice gets a uniqueness constraint or an idempotency key.",
+        "whyItMatters": "Long agent runs are loops of unreliable model, tool and sub-agent calls, so without checkpointing and clear ownership of each failure type you either lose hours of work or retry your way into duplicate or harmful side effects.",
+        "tags": [
+          "ai-agents",
+          "durable-execution",
+          "reliability"
+        ],
+        "verifyNotes": "Specified that the 40-hour figure is METR's 50% time horizon; replaced 'for hours' with 'for longer'; changed 'fails and stops' to 'marks itself failed and stops' to match the source.",
+        "kind": "ai",
+        "title": "Durable execution for AI agents",
+        "source": "Refactoring",
+        "url": "https://refactoring.fm/p/durable-execution-for-agents",
+        "track": "career",
+        "publishedAt": "2026-11-25T11:04:04.000Z",
+        "minutes": 4,
+        "whySelected": "Covers durable execution patterns that let AI agents run reliably for hours, applying a backend reliability idea to LLM systems."
+      }
+    ],
+    "concept": {
+      "track": "System Design",
+      "title": "Consistent Hashing: Sharding Without Reshuffling Everything",
+      "minutes": 12,
+      "intro": "Any system that spreads data or requests across machines needs a rule that maps each key to a node. Examples include sharded databases, distributed caches, load balancers with sticky routing, and object stores. The obvious rule, hash(key) mod N, works until N changes. When it does, almost every key moves. On a cache tier, that means a sudden flood of misses that can take down the database behind it. On a database, it means terabytes of data streaming across the network. Consistent hashing, along with its close relatives such as fixed hash slots, jump hash and rendezvous hashing, is how real systems add or lose a node and move only the keys they must. These include Dynamo, Cassandra, Riak, memcached client libraries, Envoy and Redis Cluster. Knowing the trade-offs between these schemes, and what none of them solve, matters more than memorizing the ring picture.",
+      "sections": [
+        {
+          "heading": "The problem with hash mod N",
+          "body": "A hash function maps a key, such as a user ID, to a large integer that looks random. Modulo N then turns that integer into a node index from 0 to N-1. This spreads load evenly and needs no metadata, which is why everyone starts here.\n\nThe failure comes when N changes. A key stays on the same node only if hash mod N equals hash mod (N+1), which happens for about 1/(N+1) of keys. So going from N to N+1 nodes moves about N/(N+1) of all keys. Going from 10 to 11 cache servers remaps about 91% of keys. If the cache was absorbing 95% of reads, the database briefly sees roughly 20x its normal read load, all at once. Losing a node is just as bad, because the remaining nodes reshuffle among themselves too.\n\nThe property we want is called minimal disruption. When a node is added, the only keys that should move are the ones the new node takes over, about 1/(N+1) of the total. When a node is removed, only its own keys should move. Nothing else should be touched."
+        },
+        {
+          "heading": "The ring",
+          "body": "Consistent hashing (Karger et al., 1997) hashes nodes and keys into the same space, typically 0 to 2^32-1 or 0 to 2^64-1, treated as a circle. Each node is placed at hash(node_id). A key belongs to the first node found by walking clockwise from hash(key). That node owns the arc between its predecessor and itself.\n\nAdding node D places it at one point on the ring. It takes over only the keys between its predecessor and itself, all of which previously belonged to its clockwise successor. Every other node keeps exactly what it had. Removing a node hands its arc to its successor. So the expected movement is 1/(N+1) of keys, which is the minimum possible.\n\nThe usual implementation is a sorted array of (position, node) pairs. A lookup is a binary search for the first position at or after hash(key), wrapping to index 0 at the end. That costs O(log P), where P is the total number of points: about 17 comparisons for 100,000 points. Every router or client must hold the same array. This shared view is the real distributed-systems problem, and the next sections return to it."
+        },
+        {
+          "heading": "Virtual nodes fix uneven load",
+          "body": "With one point per node, arc sizes vary widely because node positions are random. With N nodes, the largest arc is about ln(N) times the average. With 10 nodes, that means one node can own roughly 2-3x its fair share. There is a second problem. When a node fails, its whole arc falls onto a single successor, which can double that successor's load and cascade into further failures.\n\nThe fix is virtual nodes (vnodes). Each physical node is hashed onto the ring V times, for example hash(\"nodeA#0\") through hash(\"nodeA#255\"). Load per physical node becomes a sum of many small arcs. The relative standard deviation falls roughly as 1/sqrt(V): about 10% at V=100 and about 6% at V=256. Machines of different sizes can get vnode counts in proportion to their capacity. When a node dies, its vnodes are scattered, so its load spreads across many survivors instead of one. Rebuilding a replacement can then stream data from many peers in parallel.\n\nVnodes have costs. Lookup tables grow, ring metadata grows, and some operations scale with the number of vnodes. In Cassandra, streaming and repair coordination are examples. With many vnodes per node, any two nodes failing together are very likely to share some data range. Cassandra defaulted to 256 tokens per node for years. Version 4.0 lowered the default to 16 and paired it with a smarter token-allocation algorithm. Many vnodes chosen at random is a blunt tool, and fewer, deliberately placed tokens often work better."
+        },
+        {
+          "heading": "Replication and membership on a ring",
+          "body": "Replicas fit naturally on a ring. In Dynamo-style systems, a key is stored on the first R distinct physical nodes clockwise from its hash. That list is called the preference list. You must skip vnodes that belong to a physical node already in the list, or two replicas may land on the same machine. Placement that is aware of racks or availability zones adds another rule: skip candidates in a zone that already holds a replica.\n\nThe hard part is agreeing on the ring itself. If client A thinks node D has joined and client B does not, they route the same key to different nodes. The result is misrouted writes, stale reads or lost cache entries. Systems solve this in one of three ways:\n\n- Gossip with versioned ring state, as in Cassandra and Riak.\n- A coordination service such as ZooKeeper or etcd that publishes the authoritative map.\n- Servers that redirect misrouted requests, as with Redis Cluster's MOVED and ASK replies.\n\nWhichever you choose, plan for a window during which views disagree, and make operations idempotent or versioned so that this window is safe.\n\nMoving data also has a real cost even when the fraction is small. Adding a 10th node to a 9-node cluster holding 20 TB means streaming about 2 TB. At 200 MB/s of throttled bandwidth, that takes close to 3 hours. During that time the system must serve reads for keys that are partly migrated. Common approaches are dual reads, forwarding, or keeping ownership with the old node until the stream completes."
+        },
+        {
+          "heading": "Alternatives: fixed slots, jump hash, rendezvous, ranges",
+          "body": "Many production systems use fixed slots instead of a pure ring. You choose a fixed number of partitions up front and map keys to slots with a stable hash: slot = hash(key) mod S, where S never changes. A separate metadata table then maps each slot to a node. Redis Cluster uses 16,384 slots computed as CRC16(key) mod 16384. Riak, Kafka partitions and Elasticsearch shards follow the same idea. Rebalancing means moving whole slots, which is easy to reason about, throttle and observe. The catch is that S caps how far you can scale out and how finely you can balance load, so it should be about 10-100x your expected maximum node count. Elasticsearch famously required reindexing to change the primary shard count.\n\nJump consistent hash (Lamping and Veach, Google, 2014) is a few lines of code. It uses no memory, runs in O(ln N) time, and gives near-perfect balance. However, buckets must be numbered 0 to N-1, and you can only add or remove at the end. That makes it a good fit for mapping keys to shard numbers that are then replicated, and a poor fit for arbitrary node failure.\n\nRendezvous hashing, also called highest random weight (HRW), computes hash(key, node) for every node and picks the highest score. It needs no ring, balances well, has minimal disruption, and extends naturally to the top R nodes for replicas. Lookup costs O(N), which is fine for tens of nodes and expensive for thousands. Google's Maglev builds a fixed-size lookup table for O(1) lookups, accepting slightly more disruption in exchange for speed. It is used in load balancers.\n\nRange sharding splits the sorted key space into contiguous ranges that split and merge dynamically. Bigtable, HBase, Spanner and CockroachDB work this way. It preserves key order, so range scans are cheap, but sequential keys such as timestamps or auto-increment IDs all hit the last range. Hash-based schemes trade away range queries in exchange for even spread."
+        },
+        {
+          "heading": "What consistent hashing does not solve, and what I would choose",
+          "body": "Consistent hashing distributes keys, not load. One celebrity user, viral product or hot counter still lands on a single node however many vnodes you have. Hot keys need separate fixes:\n\n- Key splitting, for example appending a random suffix from 0 to 9 on writes and merging the pieces on reads.\n- Local caching in front of the store.\n- Request coalescing, so concurrent requests for the same key share one backend fetch.\n- Consistent hashing with bounded loads (Mirrokni et al., 2016). It caps each node at (1+ε) times the average load and spills overflow to the next node. HAProxy and some proxies implement it for exactly this reason.\n\nIn practice, use these defaults:\n\n- **Client-side cache sharding (memcached-style):** a ketama-style ring with 100-200 points per server is fine.\n- **Stateful database you will operate for years:** prefer fixed logical partitions, a few thousand, with an explicit partition-to-node map in a strongly consistent metadata store. Moves become explicit, auditable and throttleable, and you avoid the hidden coupling of random token placement.\n- **Stateless load balancing with many backends:** Maglev or rendezvous hashing.\n\nWhat I would do differently from many first designs is decide the partition count and the rebalancing procedure on day one. Retrofitting either one onto a live system is the expensive part."
+        }
+      ],
+      "diagram": "            0 / 2^32\n               |\n         A2 *  |  * B1\n               |\n   C1 *                 * A1\n                    k1 -> next clockwise = A1\n   B2 *                 * C2\n                    k2 -> next clockwise = C2\n         A3 *     * B3\n\n Physical nodes A, B, C each own 3 vnodes.\n Add node D at one point: only keys between\n D's predecessor and D move (from its successor).\n Mod-N instead: 10 -> 11 nodes moves ~91% of keys.",
+      "commonMistakes": [
+        "Assuming a ring with one point per node is balanced. Without vnodes or deliberate token allocation, a node can own 2-3x its fair share, and a failure dumps its entire load onto one successor.",
+        "Choosing replicas as the next R vnodes rather than the next R distinct physical nodes, and ignoring racks or zones, so that multiple replicas sit on the same machine or in the same failure domain.",
+        "Treating ring membership as trivial. Clients with different views of the ring silently misroute reads and writes. You need versioned membership, gossip or a coordination service, plus redirects or idempotent writes during transitions.",
+        "Believing consistent hashing fixes hot spots. It evens out key counts, not traffic, so a single hot key still overloads one node and needs key splitting, caching or bounded-load hashing."
+      ],
+      "interviewQuestions": [
+        "You run 20 memcached servers with hash mod N, and adding one caused a database outage. Redesign the routing. Hint: explain that about 95% of keys remapped, then propose a ring with about 150 vnodes per server or rendezvous hashing, and warm the new node gradually.",
+        "Design the partitioning for a key-value store expected to grow from 6 to 300 nodes with 3-way replication across availability zones. Hint: use fixed logical partitions (e.g. 4,096) with a partition-to-node map in etcd, zone-aware replica placement, throttled partition moves, and say how reads work mid-move.",
+        "Your sharded store has one key receiving 50% of traffic. What can you do? Hint: hashing cannot help. Use key splitting with fan-in reads, local or near caches, request coalescing, read replicas for that shard, or bounded-load consistent hashing for stateless request routing."
+      ],
+      "questions": [
+        "Going from N to N+1 nodes, roughly what fraction of keys move under hash mod N, and what fraction move under consistent hashing?",
+        "Name two problems that virtual nodes solve and one cost they introduce.",
+        "When would you choose jump consistent hash, rendezvous hashing or range-based sharding over a vnode ring?"
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "backlog",
+        "level": "basic",
+        "pos": "noun",
+        "ipa": "/ˈbæk.lɒɡ/",
+        "syllables": "back-log",
+        "meaning": "A pile of work, tasks or requests that has built up and is still waiting to be done.",
+        "examples": [
+          "Let's groom the backlog on Monday and close anything older than six months.",
+          "After the holidays I had a backlog of emails to answer."
+        ],
+        "synonyms": [
+          "queue",
+          "pile-up",
+          "arrears"
+        ],
+        "commonMistake": "It is a countable noun: say \"a backlog of tickets\", not \"many backlogs of tickets\" for one list. In agile, \"the backlog\" usually means the whole prioritized list.",
+        "etymology": "Originally a large log at the back of a fire that burned slowly; the 'built-up reserve' sense came later.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "double-check",
+        "level": "basic",
+        "pos": "verb",
+        "ipa": "/ˌdʌb.əlˈtʃek/",
+        "syllables": "dou-ble-check",
+        "meaning": "To check something a second time to make sure it is correct.",
+        "examples": [
+          "Can you double-check the config values before we deploy to production?",
+          "I always double-check the address before I send a package."
+        ],
+        "synonyms": [
+          "verify",
+          "recheck",
+          "confirm"
+        ],
+        "commonMistake": "Don't say \"double-check again\"; \"double\" already means a second time.",
+        "etymology": "From 'double' (twice) + 'check' (examine).",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "turnaround",
+        "level": "basic",
+        "pos": "noun",
+        "ipa": "/ˈtɜːr.nə.raʊnd/",
+        "syllables": "turn-a-round",
+        "meaning": "The time needed to finish and return a piece of work, or a sudden change from bad to good.",
+        "examples": [
+          "What's the usual turnaround on code reviews in this team?",
+          "The company's turnaround after the bad year surprised everyone."
+        ],
+        "synonyms": [
+          "response time",
+          "lead time",
+          "recovery"
+        ],
+        "commonMistake": "The noun is one word (\"a quick turnaround\"); the verb is two words (\"turn around the doc by Friday\").",
+        "etymology": "From the phrasal verb 'turn around', meaning to rotate or reverse direction.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "juggle",
+        "level": "basic",
+        "pos": "verb",
+        "ipa": "/ˈdʒʌɡ.əl/",
+        "syllables": "jug-gle",
+        "meaning": "To manage several tasks or responsibilities at the same time.",
+        "examples": [
+          "I'm juggling two projects this sprint, so my reviews might be slower.",
+          "She juggles work, kids and evening classes."
+        ],
+        "synonyms": [
+          "balance",
+          "multitask",
+          "handle"
+        ],
+        "commonMistake": "Use it with plural or multiple objects (\"juggle priorities\"), not a single task (\"juggle a bug\").",
+        "etymology": "From Old French 'jogler', from Latin 'joculari' (to joke or play).",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "gut feeling",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˌɡʌt ˈfiː.lɪŋ/",
+        "syllables": "gut feel-ing",
+        "meaning": "A strong belief based on instinct rather than evidence.",
+        "examples": [
+          "My gut feeling is that the cache is the problem, but let's confirm with the logs.",
+          "I had a gut feeling the restaurant would be closed."
+        ],
+        "synonyms": [
+          "hunch",
+          "instinct",
+          "intuition"
+        ],
+        "commonMistake": "Say \"I have a gut feeling that...\" or \"my gut says...\", not \"my stomach feeling\".",
+        "etymology": "'Gut' (intestines) was long seen as the seat of instinct and emotion.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "glitch",
+        "level": "basic",
+        "pos": "noun",
+        "ipa": "/ɡlɪtʃ/",
+        "syllables": "glitch",
+        "meaning": "A small, often temporary fault that stops something from working correctly.",
+        "examples": [
+          "There was a glitch in the payment page, but it's fixed now.",
+          "A glitch in the app logged me out twice this morning."
+        ],
+        "synonyms": [
+          "bug",
+          "fault",
+          "snag"
+        ],
+        "commonMistake": "A glitch is minor and usually short-lived; don't use it for a major failure or a full outage.",
+        "etymology": "US slang from the 1960s, possibly from Yiddish 'glitsh' (a slip).",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "trigger",
+        "level": "basic",
+        "pos": "verb",
+        "ipa": "/ˈtrɪɡ.ər/",
+        "syllables": "trig-ger",
+        "meaning": "To cause something to start or happen.",
+        "examples": [
+          "Merging to main triggers the deployment pipeline automatically.",
+          "Loud noises can trigger his headaches."
+        ],
+        "synonyms": [
+          "set off",
+          "initiate",
+          "cause"
+        ],
+        "commonMistake": "Use a direct object: say \"This triggers an alert\", not \"This triggers to send an alert\".",
+        "etymology": "From Dutch 'trekker' (puller), the lever pulled to fire a gun.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "step up",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˌstep ˈʌp/",
+        "syllables": "step up",
+        "meaning": "To take on more responsibility or make extra effort when it is needed.",
+        "examples": [
+          "When our lead went on leave, I stepped up and ran the sprint planning.",
+          "Her brother really stepped up when their dad was sick."
+        ],
+        "synonyms": [
+          "rise to the occasion",
+          "take charge",
+          "volunteer"
+        ],
+        "commonMistake": "Don't confuse it with \"step in\" (intervene in a situation) or \"step down\" (resign from a role).",
+        "etymology": "Literal 'step up' (climb higher), used figuratively to mean rising to a challenge.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "take on",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˌteɪk ˈɒn/",
+        "syllables": "take on",
+        "meaning": "To accept a task, responsibility or challenge.",
+        "examples": [
+          "I took on the migration project even though I hadn't used Kafka before.",
+          "I can't take on any more weekend plans this month."
+        ],
+        "synonyms": [
+          "undertake",
+          "accept",
+          "assume"
+        ],
+        "commonMistake": "\"Take on\" means accepting new work; \"take over\" means getting control of something from someone else.",
+        "etymology": "From Middle English 'taken on', to assume or adopt.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "pick up",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˌpɪk ˈʌp/",
+        "syllables": "pick up",
+        "meaning": "To start working on a task, or to learn something informally.",
+        "examples": [
+          "I can pick up that ticket once I've finished the login fix.",
+          "I picked up some Spanish while living in Madrid."
+        ],
+        "synonyms": [
+          "take",
+          "grab",
+          "learn"
+        ],
+        "commonMistake": "\"Pick\" alone means choose; \"pick up\" means start a task or learn. \"I picked the ticket\" is not the same as \"I picked up the ticket\".",
+        "etymology": "From 'pick' (take with fingers) + 'up', extended to taking on tasks.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "go-to",
+        "level": "basic",
+        "pos": "adj",
+        "ipa": "/ˈɡoʊ.tuː/",
+        "syllables": "go-to",
+        "meaning": "The person or thing you rely on first for a particular need.",
+        "examples": [
+          "Priya is our go-to person for anything related to Terraform.",
+          "This pasta is my go-to dinner when I'm tired."
+        ],
+        "synonyms": [
+          "trusted",
+          "default",
+          "reliable"
+        ],
+        "commonMistake": "It comes before a noun (\"my go-to tool\"). Don't use it as a verb, as in \"I go-to her\".",
+        "etymology": "US sports slang from the 1950s: the player you 'go to' in key moments.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "catch up",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˌkætʃ ˈʌp/",
+        "syllables": "catch up",
+        "meaning": "To reach the same point as others after falling behind, or to talk with someone to share news.",
+        "examples": [
+          "Let's catch up after standup about the API changes.",
+          "I need to catch up on sleep this weekend."
+        ],
+        "synonyms": [
+          "get up to speed",
+          "touch base",
+          "chat"
+        ],
+        "commonMistake": "The verb is two words (\"let's catch up\"); the noun is hyphenated (\"a quick catch-up\"). Use \"catch up on\" + topic and \"catch up with\" + person.",
+        "etymology": "From 'catch' (seize) + 'up', literally to reach someone ahead of you.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "messy",
+        "level": "basic",
+        "pos": "adj",
+        "ipa": "/ˈmes.i/",
+        "syllables": "mes-sy",
+        "meaning": "Untidy, complicated or difficult to deal with.",
+        "examples": [
+          "The legacy code is messy, so let's add tests before refactoring.",
+          "Their breakup got really messy."
+        ],
+        "synonyms": [
+          "untidy",
+          "complicated",
+          "chaotic"
+        ],
+        "commonMistake": "It is informal but fine in meetings. Use \"messy\" for code or situations, not for people's character (prefer \"disorganized\").",
+        "etymology": "From 'mess', originally Old French 'mes' (a portion of food).",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "sanity check",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈsæn.ə.ti ˌtʃek/",
+        "syllables": "san-i-ty check",
+        "meaning": "A quick, basic test to confirm that something is reasonable or not obviously wrong.",
+        "examples": [
+          "Could you give my query a sanity check before I run it on prod?",
+          "I did a quick sanity check of the bill, and the total looked right."
+        ],
+        "synonyms": [
+          "quick check",
+          "smoke test",
+          "once-over"
+        ],
+        "commonMistake": "It is a fast, shallow check, not a full review. Some teams prefer \"quick check\" or \"gut check\" to avoid mental-health wording.",
+        "etymology": "From 'sanity' (soundness of mind), used in computing since the 1970s for basic validity checks.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "offset",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˌɒfˈset/",
+        "syllables": "off-set",
+        "meaning": "To balance or cancel out the effect of something with an opposite effect.",
+        "examples": [
+          "The extra memory cost is offset by a 40% drop in response time.",
+          "He offset his long commute by listening to audiobooks."
+        ],
+        "synonyms": [
+          "counterbalance",
+          "compensate for",
+          "cancel out"
+        ],
+        "commonMistake": "The past tense is \"offset\", not \"offsetted\". The verb stresses the second syllable (off-SET) and the noun the first (OFF-set).",
+        "etymology": "From 'off' + 'set', first meaning a side shoot of a plant, later 'counterbalance'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "stopgap",
+        "level": "intermediate",
+        "pos": "noun/adj",
+        "ipa": "/ˈstɒp.ɡæp/",
+        "syllables": "stop-gap",
+        "meaning": "A temporary solution used until a proper one is available.",
+        "examples": [
+          "The cron job is a stopgap until we move to event-driven processing.",
+          "We used a sofa bed as a stopgap until the new bed arrived."
+        ],
+        "synonyms": [
+          "stand-in",
+          "interim fix",
+          "temporary measure"
+        ],
+        "commonMistake": "A stopgap is meant to be temporary. Don't use it for a permanent design choice. Common pattern: \"a stopgap measure\".",
+        "etymology": "From 'stop' + 'gap', literally something that plugs a hole.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "headroom",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈhed.ruːm/",
+        "syllables": "head-room",
+        "meaning": "Spare capacity left before a system, budget or person reaches its limit.",
+        "examples": [
+          "We're at 60% CPU, so we have enough headroom for the holiday traffic spike.",
+          "There's not much headroom in our budget for a new car this year."
+        ],
+        "synonyms": [
+          "spare capacity",
+          "margin",
+          "buffer"
+        ],
+        "commonMistake": "It is uncountable: say \"enough headroom\" or \"a lot of headroom\", not \"many headrooms\".",
+        "etymology": "Originally the space above your head in a car or doorway; extended to capacity in the 20th century.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "articulate",
+        "level": "intermediate",
+        "pos": "verb/adj",
+        "ipa": "/ɑːrˈtɪk.jə.leɪt/",
+        "syllables": "ar-tic-u-late",
+        "meaning": "To express an idea clearly and precisely (verb), or able to speak clearly and well (adjective).",
+        "examples": [
+          "In the design review, try to articulate why option B scales better.",
+          "She's very articulate, even when she's under pressure."
+        ],
+        "synonyms": [
+          "express",
+          "convey",
+          "put into words"
+        ],
+        "commonMistake": "The verb ends in \"-late\" (/leɪt/) and the adjective in \"-lət\". Calling someone \"articulate\" in a surprised tone can sound patronizing.",
+        "etymology": "From Latin 'articulatus' (divided into joints), as in speech broken into clear parts.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      }
+    ],
+    "grammar": {
+      "topic": "Conditionals: zero, first, second and third, for explaining decisions",
+      "minutes": 6,
+      "explanation": "Conditionals connect a condition (if-clause) with a result. Engineers use them to explain rules, plans, trade-offs and past decisions. 1) ZERO conditional, for facts and system behavior that is always true: If + present simple, present simple. Example: 'If the cache is empty, the service calls the database.' 2) FIRST conditional, for real, likely future situations and plans: If + present simple, will + verb. Example: 'If we merge this today, QA will test it tomorrow.' 3) SECOND conditional, for hypothetical or unlikely present/future situations, useful for discussing alternatives: If + past simple, would + verb. Example: 'If we had more time, we would rewrite the auth module.' 4) THIRD conditional, for imagined past situations and lessons learned, useful in retrospectives and post-mortems: If + past perfect, would have + past participle. Example: 'If we had added monitoring, we would have caught the bug earlier.' Key rules: never put 'will' or 'would' in the if-clause; use a comma when the if-clause comes first; 'were' is preferred for all subjects in formal second conditionals ('If I were you...'). Mixed example for decisions: 'We chose PostgreSQL because if we used a NoSQL store, we would lose transactional guarantees.'",
+      "commonErrors": [
+        {
+          "wrong": "If we will deploy on Friday, we will have problems.",
+          "right": "If we deploy on Friday, we will have problems.",
+          "why": "In first conditionals the if-clause uses present simple, not 'will'."
+        },
+        {
+          "wrong": "If I would know the answer, I would tell you.",
+          "right": "If I knew the answer, I would tell you.",
+          "why": "In second conditionals the if-clause uses past simple; 'would' goes only in the result clause."
+        },
+        {
+          "wrong": "If we had tested it, we would catch the bug.",
+          "right": "If we had tested it, we would have caught the bug.",
+          "why": "Third conditionals talk about the past, so the result clause needs 'would have + past participle'."
+        },
+        {
+          "wrong": "If we would have known, we would have changed the plan.",
+          "right": "If we had known, we would have changed the plan.",
+          "why": "The if-clause of a third conditional uses past perfect ('had known'), not 'would have'."
+        },
+        {
+          "wrong": "If the request fails, the client will retries automatically.",
+          "right": "If the request fails, the client retries automatically.",
+          "why": "For general system behavior (zero conditional), use present simple in both clauses, and never add -s after 'will'."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "If the CPU usage ___ (go) above 90%, the autoscaler adds a new instance.",
+          "answer": "goes",
+          "explanation": "Zero conditional describes a rule that is always true: present simple in both clauses."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "If the client approves the design, we ___ (start) development next week.",
+          "answer": "will start",
+          "explanation": "First conditional for a real, likely future situation: if + present, will + verb."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "If we ___ (have) a bigger budget, we would hire two more engineers.",
+          "answer": "had",
+          "explanation": "Second conditional for a hypothetical present situation: if + past simple, would + verb."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "If we had written integration tests, we ___ (find) the issue before release.",
+          "answer": "would have found",
+          "explanation": "Third conditional for an imagined past: would have + past participle."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "If I would be the tech lead, I would choose a monorepo.",
+          "answer": "If I were the tech lead, I would choose a monorepo.",
+          "explanation": "Second conditional uses past simple in the if-clause; 'were' is the standard form for hypotheticals with 'be'."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "If we didn't migrate last year, we would have had more downtime.",
+          "answer": "If we hadn't migrated last year, we would have had more downtime.",
+          "explanation": "This is about the past, so the if-clause needs past perfect ('hadn't migrated') to match 'would have had'."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "In a sprint planning meeting, explain why you want to postpone a feature to the next sprint. Describe what will happen if the team includes it now and what will happen if the team waits.",
+        "tips": [
+          "Use first conditionals to compare two realistic options: 'If we..., we will...'",
+          "End with a clear recommendation in one sentence so the team can decide quickly."
+        ],
+        "usefulPhrases": [
+          "If we take this on now, we'll risk missing the release date.",
+          "If we wait one sprint, we'll have time to finish the API changes.",
+          "So my recommendation is to move it to the next sprint."
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "Lead a short retrospective on a production incident. Explain what went wrong and what would have happened if the team had acted differently, using third conditionals without blaming anyone.",
+        "tips": [
+          "Focus on processes, not people: say 'If we had had an alert' rather than 'If you had checked'.",
+          "Finish each lesson with a concrete action item in the future tense."
+        ],
+        "usefulPhrases": [
+          "If we had set up an alert, we would have noticed the spike sooner.",
+          "Looking back, the root cause was...",
+          "Going forward, we'll add a check for this in the pipeline."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "An interviewer asks: 'Tell me about a technical decision you made that you would change today.' Describe the decision, why you made it, and what you would do differently, using second and third conditionals.",
+        "tips": [
+          "Use a simple structure: situation, decision, result, lesson.",
+          "Show reflection with phrases like 'If I had known...' and 'If I faced this again, I would...'."
+        ],
+        "usefulPhrases": [
+          "At the time, we chose X because...",
+          "If I had known the traffic would grow so fast, I would have chosen...",
+          "If I faced the same situation today, I would..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "In a system design interview, explain how your design handles failure. Describe what happens if a database node goes down, if traffic doubles, and if a third-party API is slow.",
+        "tips": [
+          "Use zero conditionals for automatic system behavior: 'If a node fails, traffic goes to the replica.'",
+          "Pause after each scenario to check the interviewer is following before you continue."
+        ],
+        "usefulPhrases": [
+          "If the primary node fails, the system promotes a replica.",
+          "If traffic doubles, the load balancer distributes requests across new instances.",
+          "Does that make sense so far, or should I go deeper?"
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Explain to a non-technical friend what caching is and why websites use it. Use a simple everyday comparison and at least two conditional sentences.",
+        "tips": [
+          "Use an analogy, such as keeping your favorite snacks on the kitchen table instead of going to the store each time.",
+          "Avoid jargon; if you must use a technical word, explain it immediately."
+        ],
+        "usefulPhrases": [
+          "Think of it like this...",
+          "If the website already has the data saved, it shows it to you instantly.",
+          "If it doesn't, it has to go and fetch it, which takes longer."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Talk with a colleague over coffee about a hypothetical situation: what you would do if you could work on any project, or if you moved to another country for work.",
+        "tips": [
+          "Use second conditionals naturally: 'If I could..., I would...'.",
+          "Ask a follow-up question back to keep the conversation going."
+        ],
+        "usefulPhrases": [
+          "If I could choose any project, I would probably work on...",
+          "Honestly, if I moved abroad, I'd miss...",
+          "What about you? What would you do?"
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a short Slack message (4-6 sentences) to your manager explaining why you recommend delaying a release by two days. Include at least one first conditional and one second conditional.",
+        "tip": "Start with the recommendation, then give the reason with 'If we release now, ...' and offer an alternative with 'If we had more time, ...'."
+      },
+      {
+        "prompt": "Write a short post-mortem summary (5-7 sentences) of a real or imagined bug that reached production. Include at least two third conditional sentences describing what could have prevented it.",
+        "tip": "Keep the tone neutral and blameless, and finish with one or two future actions using 'will'."
+      }
+    ]
+  }
+}

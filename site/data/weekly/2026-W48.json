@@ -1,0 +1,520 @@
+{
+  "schema": 1,
+  "week": "2026-W48",
+  "from": "2026-11-29",
+  "to": "2026-11-29",
+  "days": [
+    "2026-11-29"
+  ],
+  "generatedAt": "2026-11-29T06:18:44.996Z",
+  "promptsVersion": "1.0.0",
+  "takeaways": {
+    "engineering": [
+      {
+        "text": "At Spotify, two separately tested deployment changes combined so that the Argo CD diff included minReplicas, and every sync then scaled an autoscaled login service down to its minimum, which stopped apps from loading content or playing music.",
+        "itemId": "bb478ac7b0",
+        "title": "September 29 Outage Incident Report: What we learnt",
+        "url": "https://engineering.atspotify.com/2026/11/september-29-outage-incident-report-what-we-learnt/"
+      },
+      {
+        "text": "Recovery can cause its own overload: re-issuing tokens pushed Spotify's login system to 200 times its pre-incident traffic, and one European region did not fully recover until 19:34 UTC.",
+        "itemId": "bb478ac7b0",
+        "title": "September 29 Outage Incident Report: What we learnt",
+        "url": "https://engineering.atspotify.com/2026/11/september-29-outage-incident-report-what-we-learnt/"
+      },
+      {
+        "text": "Cloudflare's Flamingo DNS module probes record propagation from every data center and feeds SLO burn rates into release decisions, so a latency spike in a canary data center can halt a rollout automatically.",
+        "itemId": "9f50a7fbeb",
+        "title": "Probing DNS at Cloudflare",
+        "url": "https://blog.cloudflare.com/probing-dns-at-cloudflare/"
+      },
+      {
+        "text": "Bee's devices release decryption keys only to EC2 instances whose NitroTPM attestation matches a public transparency log, and network isolation, in-memory-only keys, ephemeral storage and separation of duties cover the paths that attestation cannot measure.",
+        "itemId": "62598cad61",
+        "title": "How Bee implemented Zero Operator Access for personal AI on AWS",
+        "url": "https://aws.amazon.com/blogs/architecture/how-bee-implemented-zero-operator-access-for-personal-ai-on-aws/"
+      },
+      {
+        "text": "A trusted third-party script such as Optimizely can compromise a site without any breach of the site's own code, and a strict Content Security Policy fully blocked the payload on only 24 of the affected sites.",
+        "itemId": "4510621dd9",
+        "title": "Attackers Used Optimizely to A/B Test Malware on Top Websites",
+        "url": "https://krebsonsecurity.com/2026/11/attackers-used-optimizely-to-a-b-test-malware-on-top-websites/"
+      },
+      {
+        "text": "A WebRTC data channel falls outside connect-src, but the skimmer still needed two ordinary web requests to set that channel up, so a tight connect-src rule on payment pages stops it from loading.",
+        "itemId": "19cdc68774",
+        "title": "Credit card skimming scripts using WebRTC found on popular shopping sites",
+        "url": "https://www.infohawk.com/news/2026-11-27-black-friday-webrtc-skimmer"
+      },
+      {
+        "text": "Application-level sharding spreads routing logic across processes that deploy at different times, so during a reshard a worker still using % 4 can write to the old shard and that write is lost.",
+        "itemId": "cbe8940e40",
+        "title": "Why you shouldn't do application-level sharding",
+        "url": "https://planetscale.com/blog/why-you-shouldnt-do-app-level-sharding"
+      },
+      {
+        "text": "Fly.io's Petsem accepts possibly stale secrets reads from regional replicas, which cut p99 boot-path latency from 10s to 300ms and removed the hard dependency on IAD.",
+        "itemId": "bf5e46b1f9",
+        "title": "Petsem: Sometimes Dead Is Better",
+        "url": "https://fly.io/blog/petsem/"
+      }
+    ],
+    "ai": [
+      {
+        "text": "You can ship on offline evals alone only if you can bound the risk to the online metric, and measurement noise can make a strong offline-online relationship look weak, as when a naive R² of 24% hides a true value of 60%.",
+        "itemId": "463e48f0d5",
+        "title": "When Can You Ship on Offline Evals Alone?",
+        "url": "https://engineering.atspotify.com/2026/11/when-can-you-ship-on-offline-evals-alone/"
+      },
+      {
+        "text": "In eight of twelve public benchmarks studied there is evidence that graders failed work that should have passed, and all-pass results can still hide errors: more than 60% of Harvey LAB results that passed every criterion contained material hallucinations.",
+        "itemId": "a4ea85254a",
+        "title": "Lessons from 12 Evals: Where They Break and What to Measure Instead",
+        "url": "https://eugeneyan.com/writing/public-evals"
+      },
+      {
+        "text": "Positional methods differ mainly in where position enters the model: an absolute vector is added once at the input in GPT-2, while RoPE applies position inside attention in every block in MiniMax-M3.",
+        "itemId": "950ac38f23",
+        "title": "Understanding Positional Embeddings in Modern LLMs",
+        "url": "https://magazine.sebastianraschka.com/p/understanding-positional-embeddings"
+      },
+      {
+        "text": "DeepCrossAttention replaces equal-weight residual sums with learned per-token routing over earlier layers' outputs and reached standard-transformer quality in up to five times fewer training steps while adding less than 0.2% parameters.",
+        "itemId": "77ab3d65a2",
+        "title": "Supercharging transformer residual connections",
+        "url": "https://research.google/blog/supercharging-transformer-residual-connections/"
+      },
+      {
+        "text": "Durable execution for agents splits failure handling into three layers: the runtime retries transient failures, the agent receives semantic failures as information, and the database enforces never-twice invariants through uniqueness constraints or idempotency keys.",
+        "itemId": "57964f60b4",
+        "title": "Durable execution for AI agents",
+        "url": "https://refactoring.fm/p/durable-execution-for-agents"
+      }
+    ]
+  },
+  "concepts": [
+    {
+      "date": "2026-11-29",
+      "title": "Consistent Hashing: Sharding Without Reshuffling Everything",
+      "recap": "With hash(key) mod N, going from N to N+1 nodes moves about N/(N+1) of keys, which floods a cache tier with misses or streams terabytes between database nodes. Consistent hashing places nodes and keys on the same ring and gives each key to the first node clockwise from it, so only about 1/(N+1) of keys move. Virtual nodes even out arc sizes and spread a failed node's load across many survivors, at the cost of larger lookup tables and ring metadata."
+    }
+  ],
+  "mustRemember": [
+    {
+      "text": "Spotify's login system handled 200x its pre-incident traffic at the start of recovery, and the all-clear came at 19:34 UTC.",
+      "itemId": "bb478ac7b0",
+      "url": "https://engineering.atspotify.com/2026/11/september-29-outage-incident-report-what-we-learnt/"
+    },
+    {
+      "text": "Flamingo's DNS probe asserts freshness within 90s for authoritative nameservers and within 600s for 1.1.1.1.",
+      "itemId": "9f50a7fbeb",
+      "url": "https://blog.cloudflare.com/probing-dns-at-cloudflare/"
+    },
+    {
+      "text": "Bee extends PCR14 with the workload hash, and keys expire after 7 days without user activity.",
+      "itemId": "62598cad61",
+      "url": "https://aws.amazon.com/blogs/architecture/how-bee-implemented-zero-operator-access-for-personal-ai-on-aws/"
+    },
+    {
+      "text": "The Optimizely attack hit 178 organizations, and the payload was rebuilt 26 times on November 16.",
+      "itemId": "4510621dd9",
+      "url": "https://krebsonsecurity.com/2026/11/attackers-used-optimizely-to-a-b-test-malware-on-top-websites/"
+    },
+    {
+      "text": "Petsem cut secrets-read p99 from 10s to 300ms.",
+      "itemId": "bf5e46b1f9",
+      "url": "https://fly.io/blog/petsem/"
+    },
+    {
+      "text": "At least 55% of Fly.io deployments are performed by agents, whose credentials expire after 24 hours.",
+      "itemId": "ed9f61f062",
+      "url": "https://fly.io/blog/holding-the-door-for-agents/"
+    },
+    {
+      "text": "TLAPS-Bench has 265 proof targets from 95 specs, and the best model proved 31 of the 70 hardest targets (44.3%).",
+      "itemId": "0e1757ea34",
+      "url": "https://muratbuffalo.blogspot.com/2026/11/tlaps-bench-formally-proving.html"
+    },
+    {
+      "text": "The scan found 5 malicious GGUF models from 2 actors with 2,428 downloads.",
+      "itemId": "a47ff2eccf",
+      "url": "https://malspark.com/blog/malicious-gguf-models-hugging-face/"
+    },
+    {
+      "text": "Going from 10 to 11 nodes under mod N remaps about 91% of keys, and Cassandra 4.0 lowered its default vnode count from 256 to 16.",
+      "itemId": null,
+      "url": null
+    }
+  ],
+  "words": [
+    {
+      "word": "backlog",
+      "pos": "noun",
+      "level": "basic",
+      "meaning": "A pile of work, tasks or requests that has built up and is still waiting to be done.",
+      "date": "2026-11-29"
+    },
+    {
+      "word": "double-check",
+      "pos": "verb",
+      "level": "basic",
+      "meaning": "To check something a second time to make sure it is correct.",
+      "date": "2026-11-29"
+    },
+    {
+      "word": "turnaround",
+      "pos": "noun",
+      "level": "basic",
+      "meaning": "The time needed to finish and return a piece of work, or a sudden change from bad to good.",
+      "date": "2026-11-29"
+    },
+    {
+      "word": "juggle",
+      "pos": "verb",
+      "level": "basic",
+      "meaning": "To manage several tasks or responsibilities at the same time.",
+      "date": "2026-11-29"
+    },
+    {
+      "word": "gut feeling",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "A strong belief based on instinct rather than evidence.",
+      "date": "2026-11-29"
+    },
+    {
+      "word": "glitch",
+      "pos": "noun",
+      "level": "basic",
+      "meaning": "A small, often temporary fault that stops something from working correctly.",
+      "date": "2026-11-29"
+    },
+    {
+      "word": "trigger",
+      "pos": "verb",
+      "level": "basic",
+      "meaning": "To cause something to start or happen.",
+      "date": "2026-11-29"
+    },
+    {
+      "word": "step up",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "To take on more responsibility or make extra effort when it is needed.",
+      "date": "2026-11-29"
+    },
+    {
+      "word": "take on",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "To accept a task, responsibility or challenge.",
+      "date": "2026-11-29"
+    },
+    {
+      "word": "pick up",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "To start working on a task, or to learn something informally.",
+      "date": "2026-11-29"
+    },
+    {
+      "word": "go-to",
+      "pos": "adj",
+      "level": "basic",
+      "meaning": "The person or thing you rely on first for a particular need.",
+      "date": "2026-11-29"
+    },
+    {
+      "word": "catch up",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "To reach the same point as others after falling behind, or to talk with someone to share news.",
+      "date": "2026-11-29"
+    },
+    {
+      "word": "messy",
+      "pos": "adj",
+      "level": "basic",
+      "meaning": "Untidy, complicated or difficult to deal with.",
+      "date": "2026-11-29"
+    },
+    {
+      "word": "sanity check",
+      "pos": "noun",
+      "level": "intermediate",
+      "meaning": "A quick, basic test to confirm that something is reasonable or not obviously wrong.",
+      "date": "2026-11-29"
+    },
+    {
+      "word": "offset",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To balance or cancel out the effect of something with an opposite effect.",
+      "date": "2026-11-29"
+    },
+    {
+      "word": "stopgap",
+      "pos": "noun/adj",
+      "level": "intermediate",
+      "meaning": "A temporary solution used until a proper one is available.",
+      "date": "2026-11-29"
+    },
+    {
+      "word": "headroom",
+      "pos": "noun",
+      "level": "intermediate",
+      "meaning": "Spare capacity left before a system, budget or person reaches its limit.",
+      "date": "2026-11-29"
+    },
+    {
+      "word": "articulate",
+      "pos": "verb/adj",
+      "level": "intermediate",
+      "meaning": "To express an idea clearly and precisely (verb), or able to speak clearly and well (adjective).",
+      "date": "2026-11-29"
+    }
+  ],
+  "grammar": [
+    {
+      "date": "2026-11-29",
+      "topic": "Conditionals: zero, first, second and third, for explaining decisions",
+      "rule": "Use the zero conditional (If + present simple, present simple) for system behaviour that is always true, the first conditional (If + present simple, will + verb) for likely future plans, and the second conditional (If + past simple) for hypothetical alternatives."
+    }
+  ],
+  "quiz": [
+    {
+      "ref": "Q1",
+      "question": "Which two conditions had to both be true for a service to be affected by the minReplicas overwrite?",
+      "answer": "The service had to use Argo Rollouts and also have a testing environment.",
+      "itemId": "bb478ac7b0",
+      "title": "September 29 Outage Incident Report: What we learnt",
+      "url": "https://engineering.atspotify.com/2026/11/september-29-outage-incident-report-what-we-learnt/"
+    },
+    {
+      "ref": "Q2",
+      "question": "How much more traffic than normal did the login system handle at the start of recovery, and what caused it?",
+      "answer": "It handled 200 times its pre-incident traffic, caused by token re-issuance for the backlog of users with missing tokens.",
+      "itemId": "bb478ac7b0",
+      "title": "September 29 Outage Incident Report: What we learnt",
+      "url": "https://engineering.atspotify.com/2026/11/september-29-outage-incident-report-what-we-learnt/"
+    },
+    {
+      "ref": "Q3",
+      "question": "What freshness thresholds does the DNS probe assert for authoritative nameservers and for 1.1.1.1, and how does it generate fresh data to check?",
+      "answer": "The thresholds are 90s for authoritative nameservers and 600s for 1.1.1.1, and the probe generates fresh data by continuously updating a TXT record with a timestamp.",
+      "itemId": "9f50a7fbeb",
+      "title": "Probing DNS at Cloudflare",
+      "url": "https://blog.cloudflare.com/probing-dns-at-cloudflare/"
+    },
+    {
+      "ref": "Q4",
+      "question": "How does burn rate distinguish a slow-burning issue from an active incident, using the article's 10% example?",
+      "answer": "Burning 10% of the error budget over three days is a long-running issue that is not urgent but affects customers, while burning 10% within an hour means an incident is occurring.",
+      "itemId": "9f50a7fbeb",
+      "title": "Probing DNS at Cloudflare",
+      "url": "https://blog.cloudflare.com/probing-dns-at-cloudflare/"
+    },
+    {
+      "ref": "Q5",
+      "question": "Why does Bee extend PCR14 with a hash of the manifest, ECR digests and S3 checksums, and why must this happen before the attestation document is obtained?",
+      "answer": "The hash lets a single signed attestation document cover both OS state and workload state, including model weights, and it must be extended first so that the document includes it.",
+      "itemId": "62598cad61",
+      "title": "How Bee implemented Zero Operator Access for personal AI on AWS",
+      "url": "https://aws.amazon.com/blogs/architecture/how-bee-implemented-zero-operator-access-for-personal-ai-on-aws/"
+    },
+    {
+      "ref": "Q6",
+      "question": "Which services can attested instances reach, and which instance role is denied client certificates and keys?",
+      "answer": "Attested instances can reach only RDS, ElastiCache and tightly scoped Lambda functions through VPC endpoints, and inference instances get no keys and no client certificates.",
+      "itemId": "62598cad61",
+      "title": "How Bee implemented Zero Operator Access for personal AI on AWS",
+      "url": "https://aws.amazon.com/blogs/architecture/how-bee-implemented-zero-operator-access-for-personal-ai-on-aws/"
+    },
+    {
+      "ref": "Q7",
+      "question": "What does the article say about whether a committed row's data page has already reached disk?",
+      "answer": "A committed row can still be waiting for its data page to reach disk.",
+      "itemId": "56f631e429",
+      "title": "The Life of a Database Row: What Really Happens Behind the Scenes",
+      "url": "https://blog.bytebytego.com/p/the-life-of-a-database-row-what-really"
+    },
+    {
+      "ref": "Q8",
+      "question": "What does the article say can happen to the storage used by a deleted row?",
+      "answer": "A deleted row may continue to take up storage space.",
+      "itemId": "56f631e429",
+      "title": "The Life of a Database Row: What Really Happens Behind the Scenes",
+      "url": "https://blog.bytebytego.com/p/the-life-of-a-database-row-what-really"
+    },
+    {
+      "ref": "Q9",
+      "question": "Going from N to N+1 nodes, roughly what fraction of keys move under hash mod N, and what fraction move under consistent hashing?",
+      "answer": "About N/(N+1) of keys move under mod N, compared with about 1/(N+1) under consistent hashing.",
+      "itemId": null,
+      "title": "Concept: Consistent Hashing: Sharding Without Reshuffling Everything",
+      "url": null
+    },
+    {
+      "ref": "Q10",
+      "question": "Name two problems that virtual nodes solve and one cost they introduce.",
+      "answer": "Vnodes fix uneven arc sizes and stop a failed node's whole arc from landing on a single successor, but they make lookup tables and ring metadata grow.",
+      "itemId": null,
+      "title": "Concept: Consistent Hashing: Sharding Without Reshuffling Everything",
+      "url": null
+    }
+  ],
+  "links": [
+    {
+      "id": "bb478ac7b0",
+      "title": "September 29 Outage Incident Report: What we learnt",
+      "source": "Spotify Engineering",
+      "url": "https://engineering.atspotify.com/2026/11/september-29-outage-incident-report-what-we-learnt/",
+      "kind": "deep",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "9f50a7fbeb",
+      "title": "Probing DNS at Cloudflare",
+      "source": "Cloudflare Blog",
+      "url": "https://blog.cloudflare.com/probing-dns-at-cloudflare/",
+      "kind": "deep",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "62598cad61",
+      "title": "How Bee implemented Zero Operator Access for personal AI on AWS",
+      "source": "AWS Architecture Blog",
+      "url": "https://aws.amazon.com/blogs/architecture/how-bee-implemented-zero-operator-access-for-personal-ai-on-aws/",
+      "kind": "deep",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "56f631e429",
+      "title": "The Life of a Database Row: What Really Happens Behind the Scenes",
+      "source": "ByteByteGo",
+      "url": "https://blog.bytebytego.com/p/the-life-of-a-database-row-what-really",
+      "kind": "deep",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "4510621dd9",
+      "title": "Attackers Used Optimizely to A/B Test Malware on Top Websites",
+      "source": "Krebs on Security",
+      "url": "https://krebsonsecurity.com/2026/11/attackers-used-optimizely-to-a-b-test-malware-on-top-websites/",
+      "kind": "quick",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "19cdc68774",
+      "title": "Credit card skimming scripts using WebRTC found on popular shopping sites",
+      "source": "Hacker News",
+      "url": "https://www.infohawk.com/news/2026-11-27-black-friday-webrtc-skimmer",
+      "kind": "quick",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "cbe8940e40",
+      "title": "Why you shouldn't do application-level sharding",
+      "source": "PlanetScale",
+      "url": "https://planetscale.com/blog/why-you-shouldnt-do-app-level-sharding",
+      "kind": "quick",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "195649229e",
+      "title": "Traffic mix matters",
+      "source": "Marc Brooker (AWS)",
+      "url": "http://brooker.co.za/blog/2026/11/18/workload-mix.html",
+      "kind": "quick",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "ac683b77d4",
+      "title": "Recent Outages Have Economic Causes",
+      "source": "Schneier on Security",
+      "url": "https://www.schneier.com/blog/archives/2026/11/recent-outages-have-economic-causes.html",
+      "kind": "quick",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "061d31301d",
+      "title": "Here's Why Data Breach Disclosure is so Hard: Lessons from Hundreds of Emails with Hacked Companies",
+      "source": "Troy Hunt",
+      "url": "https://www.troyhunt.com/heres-why-data-breach-disclosure-is-so-hard-lessons-from-hundreds-of-emails-with-hacked-companies/",
+      "kind": "quick",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "bf5e46b1f9",
+      "title": "Petsem: Sometimes Dead Is Better",
+      "source": "Fly.io Blog",
+      "url": "https://fly.io/blog/petsem/",
+      "kind": "quick",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "ed9f61f062",
+      "title": "Holding the Door for Agents",
+      "source": "Fly.io Blog",
+      "url": "https://fly.io/blog/holding-the-door-for-agents/",
+      "kind": "quick",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "0e1757ea34",
+      "title": "TLAPS-Bench: Formally Proving Correctness Of Real-World System Specifications With TLA+ Proof System",
+      "source": "Murat Demirbas",
+      "url": "https://muratbuffalo.blogspot.com/2026/11/tlaps-bench-formally-proving.html",
+      "kind": "quick",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "a47ff2eccf",
+      "title": "GGUF LLM Models with Hidden Malware on Hugging Face Reached 2400 Victims",
+      "source": "Hacker News",
+      "url": "https://malspark.com/blog/malicious-gguf-models-hugging-face/",
+      "kind": "quick",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "463e48f0d5",
+      "title": "When Can You Ship on Offline Evals Alone?",
+      "source": "Spotify Engineering",
+      "url": "https://engineering.atspotify.com/2026/11/when-can-you-ship-on-offline-evals-alone/",
+      "kind": "ai",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "a4ea85254a",
+      "title": "Lessons from 12 Evals: Where They Break and What to Measure Instead",
+      "source": "Eugene Yan",
+      "url": "https://eugeneyan.com/writing/public-evals",
+      "kind": "ai",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "950ac38f23",
+      "title": "Understanding Positional Embeddings in Modern LLMs",
+      "source": "Sebastian Raschka",
+      "url": "https://magazine.sebastianraschka.com/p/understanding-positional-embeddings",
+      "kind": "ai",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "77ab3d65a2",
+      "title": "Supercharging transformer residual connections",
+      "source": "Google Research",
+      "url": "https://research.google/blog/supercharging-transformer-residual-connections/",
+      "kind": "ai",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "57964f60b4",
+      "title": "Durable execution for AI agents",
+      "source": "Refactoring",
+      "url": "https://refactoring.fm/p/durable-execution-for-agents",
+      "kind": "ai",
+      "date": "2026-11-29"
+    }
+  ]
+}
