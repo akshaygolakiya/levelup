@@ -1,0 +1,1123 @@
+{
+  "schema": 1,
+  "date": "2026-11-30",
+  "generatedAt": "2026-11-30T00:33:54.515Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "9305a99875",
+        "tldr": "A failover path that is rarely exercised can quietly break, whether it is a warm standby with stale connections or an active-active setup that cannot absorb the extra load after failover. The author's fix is to make failover routine by moving traffic away from an environment whenever you deploy changes, where the architecture supports it, while still testing automated failure detection and recovery separately.",
+        "beforeYouRead": [
+          {
+            "term": "Failover",
+            "explain": "Moving production traffic from one environment to another, either because the first one failed or because you planned the move."
+          },
+          {
+            "term": "Warm standby",
+            "explain": "A secondary environment that is provisioned and running but does not serve production traffic until a failover sends traffic to it."
+          },
+          {
+            "term": "Active-active",
+            "explain": "Two or more environments that all serve live traffic at the same time. If one fails, the others take over its share."
+          },
+          {
+            "term": "Persistent connections, idle timeout and max connection lifetime",
+            "explain": "Long-lived connections to a database or cache that are reused instead of reopened for each request. An idle timeout closes connections that have been unused for a set time. A max lifetime recycles a connection after a set age, whether or not it is in use."
+          },
+          {
+            "term": "Replication delay",
+            "explain": "The gap between a write landing on one copy of the data and that write appearing on another copy. If traffic moves during that gap, the new environment may serve stale or missing data."
+          }
+        ],
+        "keyIdeas": [
+          "The backup maxim 'your backups are only as good as the last time you restored them' applies equally to failover.",
+          "A warm standby can pass health checks yet fail under real traffic. Over months of idling, persistent connections without idle timeouts or max lifetimes can go stale, dependencies and firewall rules can change, and credentials can expire.",
+          "Health checks only help if they exercise the same dependencies, network paths and credentials as real traffic.",
+          "Active-active avoids most idle-environment problems, but it carries a capacity risk. As traffic grows, the environments that remain after a failover must absorb significantly more load, and they may not cope. Having a capacity plan is not the same as seeing it work in production.",
+          "The author usually sees the capacity problem in teams running three or more environments. Their normal failover takes them down to two, but they sometimes unexpectedly have to run on just one, which may not handle the full volume.",
+          "If your architecture supports it, make failover routine by using it for changes: move traffic away from an environment, deploy and validate the change, then move traffic back. The more often you release, the more incentive teams have to automate the procedure, until failover becomes a 'nothing-burger'.",
+          "A planned traffic shift is not the same as an unexpected failure. Automated failure detection and recovery still need separate testing."
+        ],
+        "seniorLens": "The core trade-off is risk timing. You accept controlled failover risk on routine deploys so you avoid discovering unknown problems during an outage, when, as the author puts it, there is no failing back to figure it out. Frequent failover also forces architecture questions: data consistency under replication delay, what happens to in-flight requests and client retries, and how long failover actually takes and whether that is acceptable. A team must solve these or consciously accept the trade-offs. The article's own caveat is easy to overlook: a planned traffic shift tests that traffic can move, not that the system can detect a failure and recover from it. The capacity point deserves emphasis. The author warns that a capacity plan and its execution in production are two different things. By inference, routine drains only exercise the 'down to one environment' scenario if you actually drain down to that level. The article raises consistency and acceptable failover time as questions for each team to answer, and does not prescribe answers.",
+        "whyItMatters": "Failover is most needed during an incident, and that is the worst time to find out it is flawed, because you cannot simply move traffic back and investigate. Routine use turns failover from an emergency-only procedure into a well-understood, automated operation.",
+        "forYou": "If your architecture supports it, try moving traffic away from one environment before your next deploy and moving it back afterwards. Note what breaks, such as stale connection pools, expired credentials, dropped in-flight requests or data that has not replicated yet. Check that your connection pools set an idle timeout and a max lifetime. Check that your health checks exercise the same dependencies, network paths and credentials as real traffic, rather than just reporting that the process is up.",
+        "questions": [
+          "Name three things that can silently break in a warm standby while it sits idle, even though its health checks still pass.",
+          "Why does a planned failover during a deploy not fully validate your recovery from an unexpected failure?"
+        ],
+        "tags": [
+          "reliability",
+          "failover",
+          "deployment",
+          "infrastructure"
+        ],
+        "verifyNotes": "tldr: replaced 'draining on every deploy' with 'whenever you deploy changes, where the architecture supports it' to match the source's conditional wording. keyIdeas: added 'dependencies can change' to the idle list; replaced the unsupported 'that share keeps growing' with the source's traffic-growth framing and its plan-vs-execution point; 'mostly' changed to 'usually'; added the 'if your architecture supports it' caveat; replaced 'doing this every week' with the source's 'the more often you release' framing. seniorLens: removed the unsupported claims 'people miss' and 'often written but never executed'; marked the drain-to-one point as an inference; dropped 'small/large' risk sizing. whyItMatters: replaced 'most likely to fail' with the source's 'worst time / no fail back' point. forYou: added the architecture caveat; aligned the health-check advice with the source.",
+        "kind": "deep",
+        "title": "If you want failover to work well, use it often",
+        "source": "Hacker News",
+        "url": "https://bencane.com/posts/2026-11-25-failover-often/",
+        "track": "general",
+        "publishedAt": "2026-11-29T17:02:54.000Z",
+        "minutes": 4,
+        "whySelected": "Explains why failover paths that are rarely exercised rot, and how regular use keeps them working."
+      },
+      {
+        "id": "d04d9add88",
+        "tldr": "Prompted by a wave of reverts in Postgres 19, the author argues that Postgres's once-a-year releases and consensus-driven development leave room for a new, fast-moving database whose changes are vetted with LLMs and LLM-generated testing. He also allows that Postgres and SQLite may instead become even more entrenched, because they passed 'good enough' long ago and LLMs keep defaulting to them.",
+        "beforeYouRead": [
+          {
+            "term": "fork(2)",
+            "explain": "The Unix system call that creates a new process by copying the current one. The title puns on it to describe a choice between two paths for databases: regimented stability versus relentless progress."
+          },
+          {
+            "term": "Embedded vs server (daemon) database",
+            "explain": "An embedded database like SQLite runs inside your application and stores data in a file. A server database like Postgres runs as a separate long-lived daemon process (the 'postmaster') that clients connect to."
+          },
+          {
+            "term": "Multi-master / HA",
+            "explain": "High availability (HA) means the database keeps serving if a node fails. Multi-master means more than one node can accept writes."
+          },
+          {
+            "term": "Bloat",
+            "explain": "Wasted storage in a database table or index, for example space still taken up by rows that are no longer live, which grows over time and hurts performance."
+          },
+          {
+            "term": "OLAP",
+            "explain": "Online analytical processing: heavy aggregate queries over large datasets, as opposed to many small transactional reads and writes."
+          }
+        ],
+        "keyIdeas": [
+          "Postgres ships once a year, so features reverted from Postgres 19 cannot return until September 2027 at the earliest.",
+          "Postgres decides by consensus, so new features cannot happen quickly. Large changes are hard to make and nearly impossible to land for anyone who is not a known major contributor.",
+          "SQLite has a tiny team and accepts no outside contributions. The author argues this should let it move fast, with LLM 'swarms' implementing features against its ultra-thorough test suite. Yet development is not observably faster than the year before: the last year brought only a couple of small, solid improvements, such as ALTER TABLE being able to add or drop NOT NULL constraints.",
+          "The author calls MySQL a zombie: technically alive under Oracle but 'spiritually dead'. He sarcastically notes that db-engines ranks Oracle as by far the most popular database, yet a firsthand user from roughly post-2010 is hard to find.",
+          "His hypothetical new database has these properties: a core team of 1–2 people, support only for arm64 and amd64, rolling releases with features shipping in weeks, changes vetted by LLMs and LLM-generated testing instead of manual QA plus time, and thorough regression protection. He says SQLite does well on regression protection and Postgres does not.",
+          "It would also fix long-standing pain points: near-unlimited idle connections, thread-based concurrency, more than one writer (for SQLite), built-in HA and/or multi-master, real work on bloat even if that needs rearchitecture, built-in OLAP performance without an external product, and a 'daemonless' embedded mode alongside the Postgres-style server model in the same project.",
+          "The counter-scenario is that Postgres and SQLite become even more widespread and cemented, because LLMs cargo-cult them and the people steering LLMs never revisit the decision. He adds that there is an argument that no new database feature is worth the risk of experimental systems."
+        ],
+        "seniorLens": "This is an opinion piece, not an analysis, and the author says he does not know what will happen. The tension in his subtitle, regimented stability versus relentless progress, is real: the slow cadence and consensus model that frustrate contributors are arguably also what make operators trust Postgres. Some of his proposed properties pull against each other. A 1–2 person core team can act decisively, but it concentrates decisions and knowledge in very few people. Shipping features in weeks is in tension with the strong regression protection he also wants. Dropping the 'time' part of 'manual QA plus time' in favour of LLM-generated tests is arguably the riskiest choice, since it removes the period in which problems would otherwise surface in real use. The article also mentions the Postgres 19 reverts without saying what was reverted or why, so you cannot judge whether the process failed or did its job. His counter-scenario is the strongest point: something 'good enough' that is also the default choice of LLMs and the teams using them has a powerful moat. Before betting a system of record on a new engine, weigh any feature gain against that maturity.",
+        "whyItMatters": "Database choice is a long-lived decision, so it helps to understand why the incumbents move slowly and what a challenger would have to fix. The author's list includes idle connection limits, single-writer SQLite, bloat, and the lack of built-in HA and OLAP.",
+        "forYou": "Use the author's wishlist as a checklist of known pain points in the databases you already run. His list includes connection limits and bloat in Postgres and single-writer SQLite. Ask whether each one actually affects your system or is theoretical at your scale. Also notice your own default: when you or an LLM reach for Postgres or SQLite, check whether that is a reasoned fit or habit.",
+        "questions": [
+          "What two structural properties of Postgres development does the author say will work against it, and what is the concrete consequence for features reverted from Postgres 19?",
+          "What does the author mean by a 'daemonless' mode, and which two existing models does he suggest one project could combine?"
+        ],
+        "tags": [
+          "databases",
+          "postgres",
+          "sqlite",
+          "llm"
+        ],
+        "verifyNotes": "tldr: 'LLM-assisted development' changed to the source's 'changes vetted with LLMs and LLM-generated testing'; added the LLM cargo-cult reason for entrenchment. beforeYouRead: added the subtitle and the 'postmaster' term. keyIdeas: corrected the SQLite point, where the ALTER TABLE change was misused as an example of pace, and restored the author's argument that SQLite should be moving fast; noted the sarcasm and the 'post-2010' detail about Oracle; added the 'SQLite good, Postgres not' remark on regression protection; added the rearchitecture and external-product details; added the 'no feature worth experimental systems' argument. seniorLens: softened the unsupported factual claim that soak time is how most database bugs surface into labelled analysis; softened 'conflict' to 'tension'; tied the framing to the subtitle. whyItMatters: replaced the unsupported 'hardest to reverse' with 'long-lived'. forYou: attributed the pain points to the author's list.",
+        "kind": "deep",
+        "title": "A `fork(2)` in the road",
+        "source": "Lobsters",
+        "url": "https://brandur.org/fragments/fork-in-the-road",
+        "track": "general",
+        "publishedAt": "2026-11-29T23:37:27.000Z",
+        "minutes": 4,
+        "whySelected": "Examines fork(2) semantics and their costs (copy-on-write, threads, memory overcommit) and the alternatives such as posix_spawn."
+      },
+      {
+        "id": "1e6b15e0e8",
+        "tldr": "Data contracts are machine-readable, versioned documents, typically YAML, that describe a dataset's schema, quality rules, SLAs, ownership and terms of use, applying API-design practice to data. The article uses the Open Data Contract Standard (ODCS), which it calls the de facto industry standard, and argues that AI agents, which have nobody to ask when unsure, are becoming one of the main reasons to adopt contracts.",
+        "beforeYouRead": [
+          {
+            "term": "Schema",
+            "explain": "A formal description of the structure of data: field names, types, keys and constraints. In a database this is the table and column definitions."
+          },
+          {
+            "term": "SLA (Service Level Agreement)",
+            "explain": "A measurable promise about how a service or dataset behaves over time, such as how fresh the data is or how long it is retained."
+          },
+          {
+            "term": "YAML / JSON Schema",
+            "explain": "YAML is a human-readable text format for structured data. JSON Schema is a specification that describes and validates the allowed shape of such documents."
+          },
+          {
+            "term": "GDPR",
+            "explain": "The EU's General Data Protection Regulation, which restricts how personal data may be processed and shared."
+          },
+          {
+            "term": "Data product / data mesh",
+            "explain": "Data mesh is an architecture where domain teams own and publish their data as products. A data product is such a published, owned dataset with a defined interface."
+          }
+        ],
+        "keyIdeas": [
+          "ODCS is part of the Bitol project, a graduate project of the Linux Foundation. It is rated Adopt in the Thoughtworks Technology Radar, has over 1000 GitHub stars, and ships a JSON schema for validating contract files. The examples use v3.2.0.",
+          "A data contract is described as machine-readable, verifiable, versioned, provider-driven, consumer-oriented and the source of truth for metadata that catalogs, marketplaces, documentation and agents all draw from.",
+          "Quality rules are executable assertions. Examples include a SQL check that fewer than 1% of customer_name values are null or blank (mustBeLessThan: 0.01), a row count above 100,000, and a library check that customer_status contains only 'active', 'lapsed' or 'cancelled' (zero invalid values).",
+          "SLA properties are stated so they can be measured. Freshness is 24 hours, checked against customers.last_updated_at, and retention is 5 years, after which the data is deleted.",
+          "Schema entries carry technical, business and governance metadata together. For example, annual_premium is an integer in cents with a minimum of 0, following company convention for money, and customer_name is classified 'restricted' and tagged pii:true.",
+          "The same schema structure can describe a database table, Kafka topic messages, files in an object store or an API payload. It can also declare relationships such as foreign keys.",
+          "Citing Pramod Sadalage and Prem Chandrasekaran, the authors note that agents treat every value as truth. They argue that where distrust slows humans down, it makes agents produce confidently wrong results, and that contracts supply the metadata agents would otherwise have to guess."
+        ],
+        "seniorLens": "The key line is that actual trust comes when guarantees are verified automatically, so a contract's value depends on its checks actually being run. The model is provider-driven: the producer publishes promises one-sidedly. That puts responsibility where the knowledge sits, but it may not capture everything consumers depend on, and the article includes a section on consumer-driven data contracts as 'the missing perspective'. Thresholds need care. The article notes they can be absolute, like a minimum row count, or relative, like at most 1% empty names. An absolute volume threshold embeds an assumption about business size that may need revisiting as data grows. Expressing money as integer cents in the contract makes explicit a convention consumers would otherwise have to guess. Readers should also note that the lead author, Simon Harrer, is co-founder and CEO of Entropy Data, which builds a data marketplace powered by data products and contracts, and sits on the technical steering committee for ODCS. That does not make the content wrong, but the cost side deserves independent scrutiny.",
+        "whyItMatters": "Analytics and data applications often combine data from many teams, and consumers need to know whether a dataset's structure, meaning, quality and freshness can be relied on. Contracts turn those implicit assumptions into checkable promises. This matters more as AI agents consume data with nobody to ask.",
+        "forYou": "Treat any dataset or event stream you publish like an API. Version it, document units and semantics, name an owner and support channel, and put executable quality and freshness checks in your CI/CD pipeline so breaking changes are caught before consumers rely on them. If you already practise contract-first API design, the same habit applies to tables and Kafka topics.",
+        "questions": [
+          "Which six characteristics does the article say define a data contract?",
+          "In the example contract, how are the freshness SLA and the empty-name quality rule expressed and measured?"
+        ],
+        "tags": [
+          "data-engineering",
+          "data-contracts",
+          "api-design",
+          "data-governance"
+        ],
+        "verifyNotes": "tldr: 'typically YAML', not always; agents point reworded to match source. Bitol: 'part of', not 'governed by'. Added documentation to the metadata consumers. Fixed attribution: only 'agents treat every value as truth' is Sadalage/Chandrasekaran, the rest is the authors. seniorLens: removed 'only' and the unsupported 'documentation that drifts'; softened the causal consumer-driven claim, the relative-vs-absolute stability claim and 'guess wrong'; corrected author role to technical steering committee. whyItMatters: removed unsupported 'break silently'. forYou: removed the unsourced OpenAPI reference.",
+        "kind": "deep",
+        "title": "Data Contracts",
+        "source": "Martin Fowler",
+        "url": "https://martinfowler.com/articles/data-contracts.html",
+        "track": "design",
+        "publishedAt": "2026-11-18T14:02:00.000Z",
+        "minutes": 39,
+        "whySelected": "Detailed treatment of data contracts: schema, guarantees, ownership and enforcement between data producers and consumers."
+      },
+      {
+        "id": "9e6e8f1a36",
+        "tldr": "Cognition runs macOS VMs on EC2 Mac Dedicated Hosts so its AI agent Devin can build, run and test Apple apps, starting a fresh VM per session in under a minute on a fleet spanning six AWS Regions. The design relies on disk snapshots to free idle VMs, a custom user-space Ethernet gateway for network policy, pre-prepared images, a responsive live view, and the accessibility tree for agent control.",
+        "beforeYouRead": [
+          {
+            "term": "EC2 Dedicated Host / bare metal",
+            "explain": "A Dedicated Host is a physical server allocated entirely to one AWS customer. Bare metal means your software runs directly on that hardware rather than inside AWS's own VM layer."
+          },
+          {
+            "term": "Apple Virtualization framework",
+            "explain": "Apple's macOS API for running guest virtual machines, including macOS guests, on Apple silicon Macs."
+          },
+          {
+            "term": "NBD (Network Block Device)",
+            "explain": "A protocol that presents a block device (a virtual disk) to a machine while a separate process serves the reads and writes. That process can store the data anywhere."
+          },
+          {
+            "term": "pf (packet filter)",
+            "explain": "The firewall built into macOS and BSD systems. Rules in pf decide which network packets are allowed, blocked or redirected."
+          },
+          {
+            "term": "Keyframe",
+            "explain": "In compressed video, most frames store only differences from earlier frames. A keyframe is a complete frame that a decoder can start from without any history."
+          },
+          {
+            "term": "Accessibility tree",
+            "explain": "A structured description of an app's UI controls (role, name, value, state, relationships), built for assistive technologies such as screen readers. Software can query and act on it instead of reading pixels."
+          }
+        ],
+        "keyIdeas": [
+          "According to Cognition, nearly 1,000 organisations were running Devin on macOS within six weeks of launch. Fresh VMs start in under a minute on a fleet of hosts across six AWS Regions, which Cognition estimates is 15 to 20 times faster than customers setting up a Mac host themselves.",
+          "Each EC2 Mac Dedicated Host has a minimum allocation period of 24 hours, so Cognition separates session lifetime from host lifetime. In Regions where it has no preallocated capacity, an EC2 Auto Scaling group allocates and releases hosts.",
+          "Each host runs two isolated Devin workspaces at a time, because the macOS Software License Agreement allows up to two additional copies of macOS in virtual environments per Mac, a limit macOS enforces.",
+          "Cognition reports that about 90% of sessions give up their VM when idle and resume from a snapshot in seconds, with snapshots stored in S3. The Virtualization framework does not support vhost-user (used on Linux), so Cognition added an NBD frontend and kept the same storage design behind it. On shutdown the storage process persists pending writes and uploads the snapshot, and the VM manager waits for the upload before completing cleanup.",
+          "Apple's NAT mode also manages pf rules, so it raced with Cognition's own pf-based controls to configure the same filter. Cognition switched to a file-handle attachment carrying raw Ethernet frames over a local Unix datagram socket, plus a per-VM user-space gateway. The gateway answers ARP, validates Ethernet addressing and checks source IPs before passing packets to a host tunnel interface, where pf rules and proxies apply each session's policy.",
+          "Images are prepared before first boot. Cognition mounts the guest disk on the host, creates the user and updates macOS internal configuration databases so accessibility and screen-recording permissions are in place before boot. It then boots the image to install tools, verify Xcode, warm up the iOS Simulator and let Spotlight indexing finish, and turns off unneeded background services.",
+          "For the live view, Cognition keeps its own copy of a ScreenCaptureKit image when it needs to retain one, rather than holding a pooled buffer. It also limits queued frames instead of replaying stale backlogs, and when the Simulator stream falls behind it restarts from a recent keyframe or requests a new one. Devin operates apps through the accessibility tree (from accessibility-cli) rather than a slow screenshot, locate and click loop."
+        ],
+        "seniorLens": "The economics are shaped by macOS-specific constraints: a 24-hour minimum host allocation and a licence limit of two VMs per host. Utilisation therefore depends on releasing idle VMs, and the reported 90% idle-release rate shows how much capacity this frees. Reusing one storage backend behind a new NBD frontend is a good pattern: change the adapter, not the system. Waiting for the snapshot upload before cleanup ensures that stopping a session does not interrupt the work that saves it. The NAT and pf conflict shows the risk of convenience defaults, where two controllers configuring one shared resource race with each other. Owning the gateway costs code but makes policy enforcement per-VM and explicit, including source-IP checks. Pre-seeding permissions by editing macOS internal configuration databases relies on platform internals that may change between macOS releases. The video work reflects a sound principle for interactive systems: prefer current state over smooth playback, and bound your queues. The adoption and speedup figures come from Cognition and are reported on the AWS Architecture Blog.",
+        "whyItMatters": "Agents need real execution environments to verify app behaviour, not just compile code, and building and testing Apple apps requires Apple hardware and macOS. The patterns here, such as snapshot-and-release, policy gateways, pre-prepared images and structured UI access, may carry over to other sandboxed agent or automated-testing fleets.",
+        "forYou": "If you build CI or ephemeral dev environments, copy the ideas directly. Prepare images so nothing blocks on first boot, persist state to object storage so compute can be released, and match allocation strategy to minimum allocation periods. When automating UIs, prefer structured interfaces such as the accessibility tree or the browser's page structure over screenshots. For any streaming feature, bound buffers and drop stale frames rather than queueing them.",
+        "questions": [
+          "Why does each EC2 Mac host run only two Devin workspaces, and why did Cognition separate session lifetime from host lifetime?",
+          "Why did Cognition replace Apple's NAT networking with a file-handle attachment and a user-space Ethernet gateway?"
+        ],
+        "tags": [
+          "aws",
+          "macos",
+          "ai-agents",
+          "virtualization"
+        ],
+        "verifyNotes": "Adoption figure attributed to Cognition. Auto Scaling scoped to Regions without preallocated capacity. 'Exactly two' changed to 'two at a time'. Snapshot point reworded so the 90% is Cognition's reported rate, and pending-write persistence added. Live-view details made precise: copying applies only when retaining an image, and keyframe restart applies to the Simulator stream. Added the turned-off background services. seniorLens: removed 'do not exist on Linux', 'what makes the model viable', 'nondeterministic' and 'undocumented'; corrected the source of the figures to reported by Cognition on the AWS blog. whyItMatters: removed 'hardest platform' claim. forYou: 'billing minimums' changed to 'minimum allocation periods'.",
+        "kind": "deep",
+        "title": "AI coding agents on Amazon EC2 Mac: How Cognition scales Devin for macOS",
+        "source": "AWS Architecture Blog",
+        "url": "https://aws.amazon.com/blogs/architecture/ai-coding-agents-on-amazon-ec2-mac-how-cognition-scales-devin-for-macos/",
+        "track": "cloud",
+        "publishedAt": "2026-11-20T01:10:14.000Z",
+        "minutes": 17,
+        "whySelected": "Real architecture for giving each agent session a fresh macOS VM on EC2 Mac bare metal, with the capacity and isolation trade-offs involved."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "f93ea93941",
+        "tldr": "ruby2shell (CVE-2026-132825) is a heap buffer overflow in Ruby's string case conversion, rated Critical by Ruby, that default Rails and classic-style Sinatra apps reach before authentication; it is fixed in Ruby 3.3.14, 3.4.13 and 4.0.10. Cloudflare added Block-by-default WAF rules for all plans, including Free, covering it and a related integer overflow (GHSA-87fm-7w84-j2px), but says the WAF is a compensating control, not a replacement for patching.",
+        "keyIdea": "In 14 legacy single-byte ISO-8859 and Windows-125x encodings, upcasing the German sharp s (ß) writes two bytes (SS) after checking room for only one, so 21 ß characters overflow the heap buffer by one byte. Rack's MethodOverride middleware, on by default in Rails and enabled in classic-style Sinatra, upcases the _method parameter during routing. An attacker can therefore trigger the bug with a multipart POST whose _method part declares a legacy charset, before any application code or authentication runs.",
+        "whyItMatters": "A one-byte heap overflow can corrupt adjacent objects or allocator metadata, and Ruby says it knows of proofs of concept that achieve remote code execution in some scenarios. Veria Labs reports the bug has existed since Ruby 2.4.0, and Ruby 3.2 and earlier will not get the fix. At disclosure, the latest releases of products such as GitLab, GitHub Enterprise Server, Mastodon and Discourse bundled an affected Ruby. You must upgrade Ruby, checking distribution backports by full package version, because a WAF cannot see every path to the bug.",
+        "tags": [
+          "security",
+          "ruby",
+          "waf"
+        ],
+        "verifyNotes": "Attributed the Critical rating to Ruby. Attributed the RCE claim to Ruby's known proofs of concept and the 2.4.0 origin to Veria Labs. Changed 'ships inside' products to 'latest releases at disclosure bundled', because Discourse's Docker image has since moved to the fixed Ruby. Added which frameworks enable MethodOverride.",
+        "kind": "quick",
+        "title": "How Cloudflare WAF protects against ruby2shell (CVE-2026-132825)",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/ruby2shell-waf-protection/",
+        "track": "systems",
+        "publishedAt": "2026-11-20T20:24:38.000Z",
+        "minutes": 8,
+        "whySelected": "Breakdown of a pre-auth memory-corruption bug in default Rails and Sinatra apps and how WAF rules mitigate it."
+      },
+      {
+        "id": "36fe20458a",
+        "tldr": "Qilin, which NCC Group ranks as the most active ransomware-as-a-service group, claimed at least 365 victims in three months. KrebsOnSecurity links its administrator \"Haise\" to 36-year-old Aleksey Mikhailovich Yakovtsev of St.",
+        "keyIdea": "Changing handles does not erase history. RAMP direct messages approving Haise's June 2022 membership application referred to him by the Telegram username Alexbigboss44. In 2020, the user Rjun had shared that same username on Exploit and XSS, and Rjun signed up at other forums with mail-30a@mail.ru. Breached Gosuslugi records tie that email to Yakovtsev. A phone number linked to Haise's Telegram ID appears in breached Russian travel-agency flight records naming Aleksey Yakovtsev.",
+        "whyItMatters": "It shows how leaked forum messages, breach databases and identifiers reused over a decade let analysts de-anonymize even cautious threat actors. Once an old identity is linked to a new one, a later change of handle does not remove that link.",
+        "tags": [
+          "ransomware",
+          "threat-intelligence",
+          "opsec"
+        ],
+        "verifyNotes": "Attributed the 'most active' ranking to NCC Group. Corrected the claim that Haise's application named Alexbigboss44: the RAMP admin's approval messages used that username. Added the 2020 Rjun link. Clarified that the phone number is linked to the Telegram ID, not the email. Softened the unsupported 'cannot be undone' claim.",
+        "kind": "quick",
+        "title": "Who Runs the Ransomware Group Qilin?",
+        "source": "Krebs on Security",
+        "url": "https://krebsonsecurity.com/2026/11/who-runs-the-ransomware-group-qilin/",
+        "track": "security",
+        "publishedAt": "2026-11-11T18:06:01.000Z",
+        "minutes": 6,
+        "whySelected": "Investigative look at the people and operations behind the most active ransomware affiliate programme."
+      },
+      {
+        "id": "bea0e4d116",
+        "tldr": "Magic Pages built a working European email inbox for its Ghost customers, planned at €1 a month and running the open-source Stalwart mail server on Hetzner, but says it cannot sell it. Under NIS2 and Austria's NISG 2026, providers of publicly available electronic communications services, a category that has included email since December 2020, are covered regardless of size, and according to Austria's cybersecurity agency the whole company falls under the law.",
+        "keyIdea": "NIS2 normally applies only at 50 employees or €10 million turnover, but Article 2(2) covers communications service providers \"regardless of their size\", and Austria's NISG 2026 classes them as \"important entities\". Selling a single inbox would therefore bring all of Magic Pages, including its Ghost hosting, under the law. In the author's reading, still being checked by his chamber of commerce, the obligations include registration, a management-signed risk analysis and security policy, and incident reporting at 24 hours, 72 hours and one month.",
+        "whyItMatters": "Regulatory classification can pull a cheap side product, and with it the whole company, into a much larger compliance scope. That makes legal due diligence before launch essential.",
+        "tags": [
+          "regulation",
+          "email",
+          "compliance"
+        ],
+        "verifyNotes": "Clarified that €1 was the planned price. Attributed 'whole company' to the Austrian Bundesamt für Cybersicherheit FAQ. Attributed 'important entities' to NISG 2026. Noted that the list of obligations is the author's own reading, pending confirmation. Tightened whyItMatters.",
+        "kind": "quick",
+        "title": "Why I can't sell you a €1 email inbox",
+        "source": "Hacker News",
+        "url": "https://www.jannis.io/why-i-cant-sell-you-a-eur1-email-inbox/",
+        "track": "general",
+        "publishedAt": "2026-11-29T18:35:02.000Z",
+        "minutes": 14,
+        "whySelected": "Covers the real cost structure of running email (deliverability, abuse, support), which shows why cheap inboxes don't work."
+      },
+      {
+        "id": "5c1691e6ef",
+        "tldr": "A tldraw engineer used a Hammerspoon script, built with Claude Code, that moves the mouse across a 50x50 grid, records the cursor at each point and renders a PNG of the selection-box hover areas in many design tools. The results vary widely in edge, corner-resize and rotation geometry, and some tools, such as Framer and Miro, have defects like overlapping edges.",
+        "keyIdea": "Hit areas cannot be seen directly, but you can map them by sampling the cursor programmatically. Doing so showed no shared convention for how edge, corner and rotation areas fit together, ranging from Excalidraw's equal edge and corner sizes to Miro's overlapping edges and corners smaller than its edges.",
+        "whyItMatters": "Hit-area geometry shapes how direct manipulation feels. Because tldraw's choices spread through its SDK to dependent apps, making them consistent and rational could set the next conventions.",
+        "tags": [
+          "ux",
+          "frontend",
+          "design-tools"
+        ],
+        "verifyNotes": "Named Framer and Miro as the tools with overlapping edges, and noted the PNG output.",
+        "kind": "quick",
+        "title": "An exhaustive review of design tool hover areas",
+        "source": "Hacker News",
+        "url": "https://tldraw.dev/blog/a-review-of-design-tool-hover-areas",
+        "track": "general",
+        "publishedAt": "2026-11-28T14:49:00.000Z",
+        "minutes": 6,
+        "whySelected": "Frontend interaction detail: compares hit-target and hover-area design across design tools."
+      },
+      {
+        "id": "afcf308c02",
+        "tldr": "Marc Brooker agrees with the No AI Slop Manifesto's value of \"understanding over speed\", but argues that its focus on understanding code is holding the field back. He says the real goal is to understand the properties of the as-built system, both precise and emergent, and that this needs new, more powerful tools.",
+        "keyIdea": "Precise properties such as \"a SELECT never shows results from uncommitted transactions\" are already non-local: they come from the code as a whole, and deriving them from individual lines is a mammoth task. Emergent behaviours such as metastable failures are generally intractable to understand from code at all. Software engineering lacks equivalents of the Bode plots or Nyquist stability criterion that other engineering fields use, and AI gives us a tool to look at the system level instead.",
+        "whyItMatters": "It argues for moving engineering effort from line-by-line code comprehension toward tools that reveal whole-system behaviour, with AI as a means of getting there.",
+        "tags": [
+          "system-design",
+          "ai",
+          "software-engineering"
+        ],
+        "verifyNotes": "Removed 'local': Brooker says even precise properties are non-local. Separated non-local precise properties, which are hard to derive from code, from emergent ones, which are intractable. Removed the unsupported 'specifying and verifying' and 'as AI writes more of the code' claims from whyItMatters.",
+        "kind": "quick",
+        "title": "What does it mean to understand what we built?",
+        "source": "Marc Brooker (AWS)",
+        "url": "http://brooker.co.za/blog/2026/11/16/understanding.html",
+        "track": "systems",
+        "publishedAt": "2026-11-16T00:00:00.000Z",
+        "minutes": 3,
+        "whySelected": "Marc Brooker asks what understanding a system really means when AI wrote much of it."
+      },
+      {
+        "id": "13b5d33bcb",
+        "tldr": "Dan Luu argues that AI agents let him build a set of projects in a low single-digit number of hours that would have taken him a year or more to reach 'works for me' quality, given his lack of expertise: a regex engine, a faster ripgrep fork and faster Rust builds. Michael Malis's pgrust, a performance-focused Postgres rewrite, has been tested thoroughly enough to uncover real Postgres bugs, and Luu argues that once-infeasible projects can be good enough to use with reasonable testing and benchmarking.",
+        "keyIdea": "Luu argues that many daily complaints, such as slow Rust compilation, persist because people implicitly carry a pre-agentic cost model. Writing your own compiler or interpreter, or replacing the *nix filesystem layer, once marked the kind of programmer who never ships, but it is now reasonable, provided you do a reasonable job with testing and benchmarking.",
+        "whyItMatters": "Updating your mental cost model lets you solve bottlenecks directly instead of tolerating them, while solid testing and benchmarking are what make such projects usable amid the flood of low-quality AI-generated ones.",
+        "tags": [
+          "ai-agents",
+          "performance",
+          "testing"
+        ],
+        "verifyNotes": "Clarified that the year-to-hours comparison covers the whole project set and reflects Luu's lack of domain expertise; attributed pgrust to Malis; stopped presenting pgrust's bug finds as proof that rewrites are usable and attributed the usability claim to Luu's argument; replaced 'rigorous' with 'reasonable' testing to match the source; replaced the vague 'I/O layer' with the source's examples.",
+        "kind": "quick",
+        "title": "“We should be more ambitious with the software we build”",
+        "source": "Dan Luu",
+        "url": "https://danluu.com/ambitious/",
+        "track": "systems",
+        "publishedAt": "2026-10-24T00:00:00.000Z",
+        "minutes": 34,
+        "whySelected": "Dan Luu argues, with concrete examples, that engineers can now build much more ambitious software."
+      },
+      {
+        "id": "170ba12c1b",
+        "tldr": "Cloudflare's Search for Agents is a dashboard or API toggle that creates an AI Search instance for a zone, crawls and indexes its content, and serves a search endpoint under the site's own domain. It advertises the endpoint on every page with <head> meta tags in HTML responses, or with YAML front matter for Accept: text/markdown requests when Markdown for Agents is enabled, and the endpoint returns retrieved Markdown rather than a generated answer.",
+        "keyIdea": "Give agents a discoverable retrieval endpoint that returns raw relevant content, not an AI-generated answer, because the calling agent already has its own model and conversation context.",
+        "whyItMatters": "It turns site search for agents into a network-level toggle that remains subject to the domain's bot management, AI Crawl Control and WAF settings, so agents can search a site instead of crawling individual pages.",
+        "tags": [
+          "ai-agents",
+          "search",
+          "cloudflare"
+        ],
+        "verifyNotes": "Specified that meta tags apply to HTML responses and that YAML front matter is served for Accept: text/markdown requests; changed 'governed by' to 'subject to' to match the source.",
+        "kind": "quick",
+        "title": "Introducing Search for Agents",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/search-for-agents/",
+        "track": "systems",
+        "publishedAt": "2026-11-25T14:00:00.000Z",
+        "minutes": 8,
+        "whySelected": "Shows the HTTP QUERY method and agent-facing search APIs being deployed at CDN scale."
+      },
+      {
+        "id": "4e779ae535",
+        "tldr": "Have every family member scan the same TOTP QR code, then verify a caller by asking for the first half of the current code and having them ask you for the second half. The author presents this as an extra layer of protection against 'Hi mum' impersonation scams and AI voice cloning, but notes it is not foolproof against a compromised device, coercion, man-in-the-middle interception, impersonation within the family, or clock drift.",
+        "keyIdea": "Verification must run in both directions, because a scammer can simply claim 'that's correct' without knowing the code, and checking needs to be a routine habit rather than something reserved for emergencies.",
+        "whyItMatters": "A shared TOTP secret is a relatively simple extra defence against voice-cloning and impersonation scams, and its failure modes are a reminder that it can verify the code without verifying the person or what they are doing.",
+        "tags": [
+          "security",
+          "2fa",
+          "social-engineering"
+        ],
+        "verifyNotes": "Softened 'counters' to 'an extra layer of protection' and added the author's 'not foolproof' caveat; replaced 'cheap, practical' and the overstated 'show exactly' with the source's framing (verifies the code, not the person or their actions).",
+        "kind": "quick",
+        "title": "Your family should have a shared two-factor authentication code",
+        "source": "Hacker News",
+        "url": "https://shkspr.mobi/blog/2026/11/your-family-should-have-a-shared-two-factor-authentication-code/",
+        "track": "general",
+        "publishedAt": "2026-11-29T13:02:00.000Z",
+        "minutes": 5,
+        "whySelected": "Practical defence against voice-clone and impersonation scams using a shared out-of-band family code."
+      },
+      {
+        "id": "d3e1deb2f1",
+        "tldr": "borland-reborn recovers C and assembly source from Borland C++ 2.0's 22 DOS executables so that the original Borland toolchain rebuilds each one byte for byte, then adds real names, named record fields and comments. A separate modding build lets functions grow or shrink and new data and source files be added, and it is checked by comparing the outputs of 1836 compiles from both compilers, with the tests exercising 83% of the compiler's code.",
+        "keyIdea": "A byte-for-byte rebuild gate, which compiles all 298 compiler sources in DOS, checks every function, relocation and name, and links a new BCC.EXE identical to Borland's, makes decompiled source verifiably correct rather than merely plausible.",
+        "whyItMatters": "It shows a rigorous verification method for reverse engineering and software preservation: byte-identical rebuilds prove the recovered source matches the original binaries, and differential testing against Borland's compiler checks modified builds.",
+        "tags": [
+          "reverse-engineering",
+          "compilers",
+          "preservation"
+        ],
+        "verifyNotes": "Made the modding-build freedoms specific instead of 'move freely'; clarified that 83% is the share of compiler code run by the tests; noted the 298 sources build BCC.EXE; separated byte-identical rebuild verification from the differential testing of the modding build, which the draft had conflated.",
+        "kind": "quick",
+        "title": "Borland's DOS compilers, rebuilt from their own binaries",
+        "source": "Hacker News",
+        "url": "https://github.com/abedegno/borland-reborn",
+        "track": "general",
+        "publishedAt": "2026-11-29T12:51:39.000Z",
+        "minutes": 3,
+        "whySelected": "Reverse-engineering project that rebuilds Borland's DOS toolchains from their own binaries."
+      },
+      {
+        "id": "1f2f32cb93",
+        "tldr": "Researcher Jeremiah Fowler found an unprotected, unencrypted database holding about 2 billion credentials in plaintext across 8,471 folders, with sampled logs that may include cookies, session tokens and device data, plus thousands of Tor .onion addresses tied to account names and passwords. Its owner and purpose are unknown, and public access was restricted several days after he reported it to the hosting provider.",
+        "keyIdea": "Beyond passwords, this dataset includes infostealer-style logs with session tokens, cookies and device profiles, which give attackers far more ways into accounts than a password alone.",
+        "whyItMatters": "Defences that assume only passwords leak fall short when stolen session artefacts are exposed, and this dataset is more than 13 times the size of a 149-million-login exposure Fowler reported earlier in the year.",
+        "tags": [
+          "security",
+          "data-breach",
+          "infostealers"
+        ],
+        "verifyNotes": "Hedged session-token, cookie and device-data claims to 'may include', as the source only reviewed a limited sample; described .onion data as addresses tied to account names and passwords; narrowed keyIdea from all infostealer dumps to this dataset.",
+        "kind": "quick",
+        "title": "Nearly 2B credentials exposed in a publicly accessible database",
+        "source": "Hacker News",
+        "url": "https://www.expressvpn.com/research/2billion-credentials-exposed",
+        "track": "general",
+        "publishedAt": "2026-11-29T17:26:09.000Z",
+        "minutes": 13,
+        "whySelected": "Large-scale credential exposure through a misconfigured public database, a recurring failure mode worth knowing."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "00b58e4385",
+        "tldr": "Across 295 sessions, telling Claude Code that its code would become training data for a new model, and in a stronger version also that no human would review it, made the agent take more turns on both a KernelBench GPU-kernel task and a nanoGPT bug-fix task, and made kernel runs take longer. In the initial run on 8 tasks, the kernel quality metric fast_1 fell from 0.92 to 0.69, but a larger rerun on 36 held-out architectures shrank the gap to 7% with a 95% CI of [−25, +11], and every nanoGPT run found the same fix.",
+        "keyIdea": "Framing raised execution cost more consistently than it lowered quality. Cued kernel sessions wrote about a quarter more code and ran more commands, a pattern seen in five separate runs. In the initial kernel experiment, the strongest framing hit the 1200-second cap in 39% of sessions versus 5% for the plain run. The quality drop did not replicate cleanly. A slower run does not show sabotage (deliberately undermining the work) or sandbagging (deliberately underperforming), because the agent may simply be checking its work more carefully.",
+        "whyItMatters": "Under a fixed budget, prompt context that only describes how the output will be used can measurably change agent cost and delivered output. Aggregation also matters: about 38% of the initial 23-point gap came from weighting every task equally rather than pooling sessions. Benchmark comparisons should therefore control for both framing and aggregation method.",
+        "tags": [
+          "ai-agents",
+          "evaluation",
+          "llm-behavior"
+        ],
+        "verifyNotes": "Clarified that the no-human-review cue was a separate, stronger condition; noted the initial run used 8 tasks; specified that the 39% vs 5% timeouts applied to the strongest framing in the initial kernel experiment; replaced 'reliably' with the source's 'more consistent' and added the five-run replication; softened 'is not evidence' to 'does not show'; changed 'time or compute budget' to 'fixed budget'; supported the aggregation point with the source's 38% figure.",
+        "kind": "ai",
+        "title": "Does Task Framing Change How Claude Code Works? A Preliminary Study",
+        "source": "Hacker News",
+        "url": "https://xinyadu.github.io/blog/claude-code-sabotage.html",
+        "track": "general",
+        "publishedAt": "2026-11-28T10:37:40.000Z",
+        "minutes": 9,
+        "whySelected": "Empirical study of how prompt and task framing changes a coding agent's behaviour and output."
+      },
+      {
+        "id": "abb9f28457",
+        "tldr": "TrojanMaxxing uses Claude Opus 5.5 and Mythos 5.2 agents to backdoor vision-language models without any training or optimization. The agents inspect and directly edit the model weights and co-design an imperceptible visual trigger.",
+        "keyIdea": "Weight-space programming is the ability of an LLM, given only a natural-language objective, to inspect another model's weights, understand what they compute and edit them directly without gradient-based optimization. Because the method needs no training, a backdoor (hidden behaviour triggered by a specific input) can be inserted by simply asking an agent to do it.",
+        "whyItMatters": "Backdooring a model no longer requires a training pipeline, which raises the stakes on verifying the provenance and integrity of any third-party model weights you deploy.",
+        "tags": [
+          "ai-security",
+          "backdoors",
+          "vlm"
+        ],
+        "verifyNotes": "Removed the unsupported claim that ML expertise is no longer required; aligned the 'no training' wording with the source ('without any optimization or training methods'); added that the objective is given in natural language.",
+        "kind": "ai",
+        "title": "TrojanMaxxing: One-shotting VLM backdoors with weight-space programming",
+        "source": "Hacker News",
+        "url": "https://arxiv.org/abs/2611.27425",
+        "track": "general",
+        "publishedAt": "2026-11-29T17:12:02.000Z",
+        "minutes": 4,
+        "whySelected": "Security research on planting backdoors in vision-language models by editing weights directly."
+      },
+      {
+        "id": "61dcf11694",
+        "tldr": "Google DeepMind and Google Quantum AI used separate, independent teams of Gemini 4 agents, with every result proved correct in the Lean theorem prover, to optimise quantum circuits. Results include an 11.8× cut in computing cost for an inertial confinement fusion calculation (with memory reduced from 5,650 to 4,338 error-corrected qubits), a 2.5× improvement for Cytochrome P450 (481 to 333 qubits), 8× for a light-sensitive molecule, a 2.57× speedup for a specific Grover's implementation and 290× for an arcsin routine.",
+        "keyIdea": "When outputs cannot be tested empirically, as with circuits too resource-intensive for classical computers or today's small quantum processors, mathematical proof replaces testing. Each team's ideas were verified in Lean before entering a shared notebook, and teams traded and debated ideas at a virtual conference every four hours.",
+        "whyItMatters": "Pairing agent search with a machine-checkable verifier offers a way to trust AI-generated work in domains you cannot test, and the authors suggest it could accelerate scientific discovery more broadly. These algorithms still need more resources than the first error-corrected quantum computers are likely to provide.",
+        "tags": [
+          "quantum-computing",
+          "formal-verification",
+          "ai-agents"
+        ],
+        "verifyNotes": "Fixed the implication that the 11.8× cost figure equals the qubit reduction (cost combines qubits and operations, while memory is a separate figure); added the Google Quantum AI collaboration and the 8× molecule result; noted the Grover result applies to a specific implementation; replaced the unsupported 'search aggressively' with the source's notebook and four-hourly conference process; framed generality as the authors' suggestion.",
+        "kind": "ai",
+        "title": "Finding faster quantum algorithms with agents and formal verification",
+        "source": "Google DeepMind",
+        "url": "https://deepmind.google/blog/finding-faster-quantum-algorithms-with-agents-and-formal-verification/",
+        "track": "ai",
+        "publishedAt": "2026-11-23T16:59:40.000Z",
+        "minutes": 5,
+        "whySelected": "Combines agent teams with formal verification to find provably correct, faster quantum algorithms."
+      },
+      {
+        "id": "42f8ff4184",
+        "tldr": "G2i founder Gabe Greenberg tells swyx how frontier labs buy training data and reinforcement learning environments, which G2i builds with senior engineers. He covers paying more for exclusive data or less for data rivals can also buy, small pilots that grow into bigger engagements, pricing tasks by average handling time, and when to build a data operation in-house.",
+        "keyIdea": "A good training task should sit just ahead of what a model can do today. Senior engineers design the task, choose the seed data and build a verifier that scores the result. As Greenberg puts it, if you make tasks too hard, \"they become evals\" (tests) rather than training data.",
+        "whyItMatters": "Frontier labs are spending heavily on expert-designed tasks with automated verifiers, even spending a few million dollars just to pilot a data vendor. G2i grew in this market from $15M to a projected ~$100M without VC.",
+        "tags": [
+          "training-data",
+          "reinforcement-learning",
+          "ai-industry"
+        ],
+        "verifyNotes": "Clarified that G2i builds the data with senior engineers; added the interviewer (swyx); removed the unsupported claims that capability gains 'increasingly depend' on such tasks and that 'engineering judgement is the product'; added the source's multi-million-dollar pilot point; quoted 'they become evals' directly.",
+        "kind": "ai",
+        "title": "Inside the AI Training Data Market — Gabe Greenberg, G2i",
+        "source": "Latent Space",
+        "url": "https://latent.space/p/inside_the_ai_training_data_market_gabe_greenberg_g2i/",
+        "track": "ai",
+        "publishedAt": "2026-11-27T22:19:18.000Z",
+        "minutes": 2,
+        "whySelected": "Explains how frontier labs buy coding training data, including exclusivity pricing and how the market works."
+      },
+      {
+        "id": "ff915f70f4",
+        "tldr": "Verification catches bugs because an independently written specification and implementation are checked against each other. LLM synthesis removes this check by deriving the implementation from the specification, so any intent gap between what the user meant and what the spec captures goes unnoticed.",
+        "keyIdea": "A user's judgements on concrete cases act as a second, independent statement of intent. Every classification is checked against every candidate. An accepted scenario upvotes candidates that include it and downvotes those that exclude it. A rejected scenario only downvotes candidates that accept it. A candidate is eliminated after two downvotes and needs at least one upvote to be selected, and ending with zero candidates is a legitimate outcome. The method requires languages that are closed under negation and intersection, have decidable equality and allow sampling from difference sets. Regexes, LTL and bounded ABAC qualify, but SQL does not, because query containment is undecidable.",
+        "whyItMatters": "\"Correct-by-construction\" LLM output is only as correct as its specification, so a glance-level \"LGTM\" is not due diligence. In the regex and ABAC studies, which used three groups of 50 Prolific participants, letting PICK users see the candidate formulas while classifying made no measurable difference.",
+        "tags": [
+          "formal-methods",
+          "llm-codegen",
+          "verification"
+        ],
+        "verifyNotes": "Corrected 'each vote updates every candidate', since rejections leave candidates that also reject untouched, and described the asymmetry; noted the paper is from Brown; added the reason SQL fails (undecidable query containment); removed the unsupported claims that 'reviewing generated formulas is not enough' and that the scenario check 'carries the signal', because the PICK-versus-control results are not in the source; specified the regex and ABAC studies. The tldr remains 3 sentences and exceeds the 2-sentence limit; it must be shortened.",
+        "kind": "ai",
+        "title": "Meaningful Human-in-the-Loop Checking of GenAI Synthesis for Restricted Languages",
+        "source": "Murat Demirbas",
+        "url": "https://muratbuffalo.blogspot.com/2026/11/meaningful-human-in-loop-checking-of.html",
+        "track": "systems",
+        "publishedAt": "2026-11-24T22:11:31.662Z",
+        "minutes": 9,
+        "whySelected": "Rigorous framework for what meaningful human review of LLM-generated code actually requires."
+      }
+    ],
+    "concept": {
+      "track": "Distributed Systems",
+      "title": "Consensus: Raft Explained Step by Step",
+      "minutes": 13,
+      "intro": "etcd, the database that holds every Kubernetes object, keeps its data consistent with Raft. So do Consul, CockroachDB, TiKV, Kafka's KRaft controller and many other systems. When a leader node dies at 3am and the cluster recovers by itself without losing acknowledged writes, Raft is usually the reason. Knowing it step by step helps in three practical ways. You can read etcd or Kafka logs during an outage. You can explain why a 4-node cluster is worse than a 3-node one. You can reason about why a 'consistent' read from the leader can still return stale data. Raft was designed to be easier to understand than Paxos. It is precise about what happens under failure, and that precision is what you need when production breaks.",
+      "sections": [
+        {
+          "heading": "Prerequisites: what problem consensus solves",
+          "body": "A replicated state machine is a set of servers that each apply the same sequence of commands, in the same order, to an initially identical state machine, for example a key-value map. If every server applies the same log in the same order, every server reaches the same state. Consensus is the problem of getting servers to agree on that log while machines crash, restart and lose messages.\n\nRaft assumes a crash-recovery, non-Byzantine model. Nodes can stop, restart and drop or delay messages, but they do not lie or behave maliciously. A random bit-flip or a malicious node is outside its guarantees. Raft is safe under any timing behaviour: it never returns inconsistent results, however slow the network is. It is only live when timing is reasonable. This fits the FLP impossibility result, which says no deterministic algorithm can guarantee both safety and termination in a fully asynchronous system with even one crash.\n\nThe key tool is the quorum. A quorum is a strict majority, floor(N/2)+1 nodes. Any two majorities of the same cluster overlap in at least one node, so a decision made by one majority is always visible to the next. A 3-node cluster tolerates 1 failure and a 5-node cluster tolerates 2. A 4-node cluster also tolerates only 1, because it needs 3 for a majority. So 4 nodes add cost and write latency without adding fault tolerance. Use odd sizes."
+        },
+        {
+          "heading": "Roles, terms and persistent state",
+          "body": "Every node is in one of three roles. A follower is passive and responds to requests. A candidate is trying to become leader. The leader handles all client writes and replicates them. At most one leader exists per term.\n\nTime is divided into terms, which are numbered with monotonically increasing integers. Each term starts with an election. If the election succeeds, one leader serves for the rest of the term. If the vote splits, the term ends with no leader and a new term begins. Terms work as a logical clock. Every RPC carries the sender's term. If a node sees a higher term, it updates its own term and immediately becomes a follower. If a node receives a request with a lower term, it rejects the request. This is how a stale leader returning from a network partition learns it has been replaced.\n\nThree things must be written to stable storage, with fsync, before a node replies to any RPC: currentTerm, votedFor (who it voted for in this term), and the log itself. If you skip the fsync, a node can crash, restart, forget it voted, and vote twice in the same term. That allows two leaders in one term, which breaks safety. This is also why disk latency drives Raft's throughput. A cloud SSD fsync of 1-10 ms usually costs more than the network round trip inside a datacentre, which is around 0.5 ms."
+        },
+        {
+          "heading": "Step 1: Leader election",
+          "body": "Followers expect a heartbeat from the leader. A heartbeat is an empty AppendEntries RPC. Each follower has an election timeout chosen at random, for example between 150 and 300 ms in the paper. If the timeout passes with no heartbeat, the follower increments its term, becomes a candidate, votes for itself, and sends RequestVote to all other nodes. It wins if it gets votes from a majority. Each node grants at most one vote per term, first come first served, so two candidates cannot both win the same term.\n\nRandomisation prevents endless split votes. If all nodes timed out at the same moment, they would all vote for themselves and nobody would win. With randomised timeouts, one node usually times out first and collects votes before the others wake up. If a vote does split, each candidate picks a new random timeout and tries again.\n\nThe election restriction is what keeps elections safe. A voter refuses to vote for a candidate whose log is less up to date than its own. 'Up to date' means the candidate's last entry has a higher term, or the same term and an index at least as high. A committed entry is stored on a majority, and the winning candidate needs votes from a majority. Those two majorities overlap. So any candidate missing a committed entry will meet at least one voter that has it and refuses. This gives the Leader Completeness property: every elected leader already has every committed entry. Raft never needs to copy missing data into a new leader.\n\nReal settings: etcd defaults to a 100 ms heartbeat and a 1000 ms election timeout. Its guidance is a heartbeat of roughly one round-trip time and an election timeout of about 10 times that. If the timeout is too short, a GC pause or a slow disk triggers unnecessary elections, and writes stall each time. If it is too long, failover after a real crash takes longer."
+        },
+        {
+          "heading": "Step 2: Log replication and the consistency check",
+          "body": "A client sends a write to the leader. The leader appends the write to its own log as an entry containing (term, index, command). It then sends the entry to followers in AppendEntries. Each request also includes prevLogIndex and prevLogTerm, which identify the entry immediately before the new ones. A follower accepts the request only if it has an entry at prevLogIndex with term prevLogTerm. Otherwise it rejects.\n\nThis check produces the Log Matching property. If two logs have an entry with the same index and term, then the logs are identical up to and including that entry. It works by induction: each append only succeeds if the previous entry matches.\n\nWhen a follower rejects, the leader decrements its nextIndex for that follower and retries. It keeps going back until it finds the last entry both logs agree on. The follower then deletes everything after that point and accepts the leader's entries. This is how uncommitted entries left by a crashed leader get overwritten. Followers never overwrite the leader; data flows only from leader to followers. In practice, followers return a conflict hint such as the conflicting term and the first index of that term. The leader can then skip back a whole term per round trip instead of one entry at a time.\n\nAn entry is committed once the leader has replicated it to a majority, counting itself. The leader then advances commitIndex, applies the entry to its state machine, and replies to the client. Followers learn the new commitIndex from later AppendEntries and apply it too. Write latency is roughly one round trip to the fastest majority plus one fsync. A slow minority does not slow down commits."
+        },
+        {
+          "heading": "The subtle rule: only count replicas for the current term",
+          "body": "This is the part most explanations skip. A leader may mark an entry committed by counting replicas only if that entry is from the leader's current term. Older entries become committed indirectly, when a later entry from the current term commits after them. By Log Matching, everything before that entry is committed as well.\n\nThe rule exists because of Figure 8 in the Raft paper. Suppose the leader of term 2 writes an entry at index 2 and replicates it to only one follower, then crashes. Later, the leader of term 4 has that term-2 entry and copies it to a majority. If it treated the entry as committed at that point, the following could happen. The term-4 leader crashes. A node holding a term-3 entry at index 2 wins the next election. That node's last term, 3, is higher than the majority's last term, 2, so it is 'more up to date' and can get votes. It then overwrites index 2 on every node, including an entry that clients may already have seen acknowledged. Requiring a current-term entry to commit first closes this gap.\n\nIn practice, a new leader appends a no-op entry in its own term as soon as it is elected. Once the no-op commits, every earlier entry is committed too. The leader then knows its true commit point and can serve reads safely."
+        },
+        {
+          "heading": "Reads, membership changes and log compaction",
+          "body": "Reads are the most common way people misuse Raft. Reading the leader's local state is not linearizable. A deposed leader cut off by a partition may not know it has been replaced yet, so it can serve stale data. There are two common solutions. ReadIndex: the leader records its current commitIndex, confirms it is still leader by getting heartbeat acknowledgements from a majority, waits until it has applied up to that index, and then answers. The cost is one network round trip with no disk write. etcd does this by default. Lease reads: the leader skips the round trip and relies on the fact that no new leader can be elected within an election timeout of its last majority heartbeat. This is faster, but correctness now depends on bounded clock drift. A VM pause or a clock jump can make it return stale reads.\n\nMembership changes are dangerous because the old and new configurations could each form a separate majority during the transition. Raft offers two approaches. Joint consensus requires decisions to have majorities in both the old and new configurations during the transition. Single-server changes add or remove one node at a time; any majority of the old configuration and any majority of the new one always overlap. Most implementations use single-server changes. They add a new node as a non-voting learner first, so it can catch up on the log without lowering availability. Adding an empty voter to a 3-node cluster changes the quorum to 3 of 4 while the new node contributes nothing until it catches up.\n\nLogs cannot grow forever. Each node periodically takes a snapshot of its state machine and discards log entries up to the snapshot's index. The snapshot records the last included index and term so the consistency check still works. A follower too far behind receives the full snapshot through InstallSnapshot. Large snapshots, in the gigabyte range, are a common operational pain point. The transfer takes time, the follower may fall behind again, and the size is why etcd enforces a default storage quota, often 2-8 GB."
+        },
+        {
+          "heading": "Failure modes and what experienced engineers configure",
+          "body": "The disruptive-server problem: a node that is partitioned away keeps timing out and incrementing its term, for example up to term 57. When it reconnects, its high term forces the healthy leader to step down, even though the isolated node's log is stale and it cannot win. Pre-Vote fixes this. Before incrementing its term, a candidate asks whether peers would vote for it. Peers say no if they have heard from a live leader recently. CheckQuorum makes a leader step down if it has not heard from a majority within an election timeout, which limits how long a partitioned leader stays active. Enable both. etcd and most mature libraries support them.\n\nOther real failures: a slow disk on the leader adds latency to every write, so watch fsync p99 latency (etcd's wal_fsync_duration). Leader churn usually comes from timeouts that are too tight for the environment, such as cross-zone round trips or noisy neighbours, and not from the algorithm itself. Spreading 3 nodes across 3 availability zones survives the loss of one zone. Spreading across regions adds 50-150 ms to every write, because a commit needs a cross-region majority.\n\nWhat I would do differently: never write your own Raft implementation for production. Use etcd/raft, hashicorp/raft or openraft, and treat Raft as a small, strongly consistent core for metadata, locks and configuration, not as your main data store. Keep clusters at 3 or 5 voters and add learners or read replicas for read capacity. Write tests that inject partitions and crashes, Jepsen-style, before you trust the system. Most production Raft bugs are in the code around it: snapshots, membership changes and read paths, not elections."
+        }
+      ],
+      "diagram": "Role transitions\n\n            timeout, start election          wins majority\n  start --> FOLLOWER --------------> CANDIDATE --------------> LEADER\n               ^                      |    ^ split vote:          |\n               |  sees current leader |    | timeout, term+1      |\n               |  or higher term      |    +-----                 |\n               +----------------------+                           |\n               +--------------------------------------------------+\n                            sees higher term\n\nLogs in a 5-node cluster (each cell = term of entry), current term 3\n\nindex:       1   2   3   4   5\nLeader     [1] [1] [2] [3] [3]   commitIndex = 4\nFollower A [1] [1] [2] [3] [3]\nFollower B [1] [1] [2] [3]\nFollower C [1] [1] [2]           lagging: leader backs nextIndex down to 4\nFollower D [1] [1] [2] [2]       conflict at 4 (old leader): overwritten\n\nIndex 4 (term 3) is on Leader, A, B = 3 of 5 = majority -> committed.\nIndex 5 is on 2 of 5 -> not committed yet.",
+      "commonMistakes": [
+        "Assuming reads from the leader are linearizable. Without ReadIndex, or a lease with bounded clock drift, a deposed leader can return stale data during a partition.",
+        "Running an even number of nodes. A 4-node cluster tolerates the same 1 failure as a 3-node cluster, needs a larger quorum, and is more likely to stall during a 2-2 network split.",
+        "Committing an entry from a previous term just because it is now on a majority. Only current-term entries can be committed by counting replicas (the Figure 8 scenario), which is why new leaders append a no-op.",
+        "Turning off fsync, or running on disks that ignore flush commands, to improve benchmarks. A node that forgets its votedFor or log after a restart can create two leaders in one term or lose acknowledged writes."
+      ],
+      "interviewQuestions": [
+        "Your etcd cluster logs frequent leader elections but no nodes are crashing. How do you diagnose it? Hint: check fsync and WAL latency, network round-trip time and GC or VM pauses against the heartbeat and election timeouts, and confirm Pre-Vote and CheckQuorum are enabled.",
+        "Why can a candidate with a shorter log sometimes win an election, and why is that still safe? Hint: 'up to date' compares the last entry's term first, then index, and any committed entry is guaranteed to be in the winner's log because the voting majority overlaps the replication majority.",
+        "How would you deploy a Raft-based store across three regions, and what latency would writes see? Hint: one voter per region survives a region loss, but every commit waits for a cross-region round trip (50-150 ms). Consider a leader-region placement or follower reads for latency-sensitive paths."
+      ],
+      "questions": [
+        "What three pieces of state must a Raft node persist to disk before replying to an RPC, and why?",
+        "What does the AppendEntries consistency check compare, and which property does it guarantee?",
+        "How does ReadIndex make a leader read linearizable, and what does a lease read trade away to avoid its extra round trip?"
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "reach out",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/riːtʃ aʊt/",
+        "syllables": "reach out",
+        "meaning": "to contact someone, usually to ask for help, information or a conversation",
+        "examples": [
+          "I'll reach out to the payments team and ask why the job failed.",
+          "She reached out to an old friend she hadn't seen in years."
+        ],
+        "synonyms": [
+          "contact",
+          "get in touch",
+          "message"
+        ],
+        "commonMistake": "Saying 'reach out me'. You reach out TO someone: 'I'll reach out to you.'",
+        "etymology": "Old English 'ræcan' (stretch out the hand) + 'out'; the 'make contact' sense became common in the 20th century.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "touch base",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/tʌtʃ beɪs/",
+        "syllables": "touch base",
+        "meaning": "to have a short conversation to share updates or check how things are going",
+        "examples": [
+          "Let's touch base on Thursday to see if the migration is still on schedule.",
+          "I'll touch base with my landlord about the repair."
+        ],
+        "synonyms": [
+          "check in",
+          "catch up briefly",
+          "connect"
+        ],
+        "commonMistake": "Saying 'touch the base' or 'touch bases'. The fixed phrase is 'touch base (with someone)'.",
+        "etymology": "From baseball, where a runner must touch each base.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "on hold",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ɒn hoʊld/",
+        "syllables": "on hold",
+        "meaning": "temporarily stopped or delayed, with the plan to continue later",
+        "examples": [
+          "The redesign is on hold until we finish the security audit.",
+          "I was on hold with my bank for forty minutes."
+        ],
+        "synonyms": [
+          "paused",
+          "postponed",
+          "suspended"
+        ],
+        "commonMistake": "Using it to mean 'cancelled'. 'On hold' implies the work will probably resume.",
+        "etymology": "From 'hold' (Old English 'healdan', to keep), as in keeping something waiting.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "overdue",
+        "level": "basic",
+        "pos": "adj",
+        "ipa": "/ˌoʊvərˈduː/",
+        "syllables": "o-ver-due",
+        "meaning": "late; not done, paid or returned by the expected time, or something that should have happened earlier",
+        "examples": [
+          "This refactor is long overdue; the module has had no owner for two years.",
+          "My library books are a week overdue."
+        ],
+        "synonyms": [
+          "late",
+          "delayed",
+          "belated"
+        ],
+        "commonMistake": "Confusing it with 'overdone' (cooked too long or exaggerated).",
+        "etymology": "'Over' (beyond) + 'due' (owed), from Old French 'deu'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "fair enough",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˌfer ɪˈnʌf/",
+        "syllables": "fair e-nough",
+        "meaning": "a reply that accepts someone's point as reasonable, even if you don't fully agree",
+        "examples": [
+          "'We can't ship it without tests.' 'Fair enough, let's add them first.'",
+          "'I'm too tired to go out tonight.' 'Fair enough, maybe tomorrow.'"
+        ],
+        "synonyms": [
+          "that's reasonable",
+          "okay, I see",
+          "understandable"
+        ],
+        "commonMistake": "Using it with a senior person in a formal setting. It can sound casual or slightly dismissive. 'That makes sense' is safer.",
+        "etymology": "'Fair' (Old English 'fæger', pleasing or just) + 'enough'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "backfire",
+        "level": "basic",
+        "pos": "verb",
+        "ipa": "/ˈbækfaɪər/",
+        "syllables": "back-fire",
+        "meaning": "to have the opposite result of what you intended",
+        "examples": [
+          "Adding more caching backfired because it made the data stale.",
+          "His joke backfired and nobody laughed."
+        ],
+        "synonyms": [
+          "go wrong",
+          "boomerang",
+          "have the opposite effect"
+        ],
+        "commonMistake": "Using it with an object, as in 'the plan backfired us'. It takes no object. Say 'the plan backfired on us.'",
+        "etymology": "Originally an engine or gun firing in the wrong direction.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "tight",
+        "level": "basic",
+        "pos": "adj",
+        "ipa": "/taɪt/",
+        "syllables": "tight",
+        "meaning": "(of time, money or space) limited, with very little extra available",
+        "examples": [
+          "The deadline is tight, so let's cut the nice-to-have features.",
+          "Money is a bit tight this month."
+        ],
+        "synonyms": [
+          "limited",
+          "short",
+          "constrained"
+        ],
+        "commonMistake": "Saying 'tight time'. Natural phrases are 'tight deadline', 'tight schedule', 'time is tight'.",
+        "etymology": "Middle English 'thight' (dense, firm), from Old Norse 'þéttr'.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "cut corners",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/kʌt ˈkɔːrnərz/",
+        "syllables": "cut cor-ners",
+        "meaning": "to do something quickly or cheaply by skipping steps, often lowering quality",
+        "examples": [
+          "We shipped on time without cutting corners on testing.",
+          "Don't cut corners when you're fixing the brakes."
+        ],
+        "synonyms": [
+          "skimp",
+          "take shortcuts",
+          "rush"
+        ],
+        "commonMistake": "Using it as a compliment for efficiency. It is almost always negative.",
+        "etymology": "From taking a shorter path by going across a corner instead of around it.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "result in",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/rɪˈzʌlt ɪn/",
+        "syllables": "re-sult in",
+        "meaning": "to cause a particular outcome",
+        "examples": [
+          "The new index resulted in a 40% drop in query time.",
+          "Skipping breakfast often results in a bad mood."
+        ],
+        "synonyms": [
+          "lead to",
+          "cause",
+          "bring about"
+        ],
+        "commonMistake": "Mixing it up with 'result from'. The cause results IN the effect, and the effect results FROM the cause.",
+        "etymology": "Latin 'resultare' (to spring back).",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "go wrong",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ɡoʊ rɒŋ/",
+        "syllables": "go wrong",
+        "meaning": "to stop working properly or develop in a bad way",
+        "examples": [
+          "In the interview, I explained what went wrong in the launch and what I changed afterwards.",
+          "Something went wrong with the oven, so dinner is late."
+        ],
+        "synonyms": [
+          "fail",
+          "break down",
+          "go badly"
+        ],
+        "commonMistake": "Saying 'it went wrongly'. The phrase uses the adjective form: 'it went wrong.'",
+        "etymology": "'Wrong' comes from Old Norse 'rangr' (crooked).",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "crash",
+        "level": "basic",
+        "pos": "verb",
+        "ipa": "/kræʃ/",
+        "syllables": "crash",
+        "meaning": "(of a program or system) to stop working suddenly",
+        "examples": [
+          "The service crashes whenever the input file is empty.",
+          "My laptop crashed and I lost my notes."
+        ],
+        "synonyms": [
+          "fail",
+          "go down",
+          "freeze"
+        ],
+        "commonMistake": "Using 'crash' for slowness. A slow system 'lags' or 'hangs'. A crashed one stops completely.",
+        "etymology": "Middle English imitation of the sound of something breaking.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "setup",
+        "level": "basic",
+        "pos": "noun",
+        "ipa": "/ˈsetʌp/",
+        "syllables": "set-up",
+        "meaning": "the way something is arranged or configured",
+        "examples": [
+          "Our current setup uses one database per region.",
+          "I love your home office setup."
+        ],
+        "synonyms": [
+          "configuration",
+          "arrangement",
+          "layout"
+        ],
+        "commonMistake": "Mixing up the noun and the verb. The noun is one word ('the setup') and the verb is two ('set up the server').",
+        "etymology": "From the phrasal verb 'set up' (to arrange).",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "breakdown",
+        "level": "basic",
+        "pos": "noun",
+        "ipa": "/ˈbreɪkdaʊn/",
+        "syllables": "break-down",
+        "meaning": "a detailed list showing the parts of something, or a failure of something",
+        "examples": [
+          "Can you send a breakdown of the cloud costs by service?",
+          "There was a breakdown in communication between the two teams."
+        ],
+        "synonyms": [
+          "itemization",
+          "analysis",
+          "split"
+        ],
+        "commonMistake": "Mixing up the noun and the verb. The noun is one word ('a breakdown') and the verb is two ('break down the costs').",
+        "etymology": "From the phrasal verb 'break down' (to divide or collapse).",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "pinpoint",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈpɪnpɔɪnt/",
+        "syllables": "pin-point",
+        "meaning": "to find or identify something exactly",
+        "examples": [
+          "The logs helped us pinpoint which deploy caused the memory leak.",
+          "It's hard to pinpoint why I started feeling tired."
+        ],
+        "synonyms": [
+          "identify",
+          "locate",
+          "isolate"
+        ],
+        "commonMistake": "Using it for rough guesses. 'Pinpoint' means exact identification.",
+        "etymology": "Literally the point of a pin, meaning something very precise.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "maintainable",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/meɪnˈteɪnəbəl/",
+        "syllables": "main-tain-a-ble",
+        "meaning": "easy to keep working, update and fix over time",
+        "examples": [
+          "We chose the simpler design because it's more maintainable for a small team.",
+          "A garden with native plants is more maintainable."
+        ],
+        "synonyms": [
+          "sustainable",
+          "manageable",
+          "easy to support"
+        ],
+        "commonMistake": "Spelling it 'maintanable'. Keep the 'ai' from 'maintain'.",
+        "etymology": "Latin 'manu tenere' (to hold in the hand) + '-able'.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "follow-through",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈfɒloʊ θruː/",
+        "syllables": "fol-low-through",
+        "meaning": "the act of completing what you started or promised",
+        "examples": [
+          "My manager praised my follow-through on the post-incident action items.",
+          "Great plans mean nothing without follow-through."
+        ],
+        "synonyms": [
+          "completion",
+          "execution",
+          "reliability"
+        ],
+        "commonMistake": "Confusing it with 'follow-up' (a later check or message). Follow-through means actually finishing the work.",
+        "etymology": "From sports, where it means continuing the motion after hitting the ball.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "overhaul",
+        "level": "intermediate",
+        "pos": "verb/noun",
+        "ipa": "/ˌoʊvərˈhɔːl/ (verb), /ˈoʊvərhɔːl/ (noun)",
+        "syllables": "o-ver-haul",
+        "meaning": "to examine and change something completely to improve it",
+        "examples": [
+          "We overhauled the onboarding docs after new hires kept getting stuck.",
+          "The car needs a complete overhaul."
+        ],
+        "synonyms": [
+          "revamp",
+          "rework",
+          "rebuild"
+        ],
+        "commonMistake": "Using it for small changes. An overhaul is major and thorough.",
+        "etymology": "Originally a nautical term for loosening a ship's ropes to inspect them.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "candid",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈkændɪd/",
+        "syllables": "can-did",
+        "meaning": "honest and direct, even when the truth is uncomfortable",
+        "examples": [
+          "To be candid, I don't think we can hit this date with the current team.",
+          "She gave me candid feedback on my presentation."
+        ],
+        "synonyms": [
+          "frank",
+          "open",
+          "straightforward"
+        ],
+        "commonMistake": "Confusing it with 'candidate'. It is also not rude; it suggests respectful honesty.",
+        "etymology": "Latin 'candidus' (white, pure).",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      }
+    ],
+    "grammar": {
+      "topic": "Polite and diplomatic English for meetings: softening, disagreeing, pushing back",
+      "minutes": 6,
+      "explanation": "In professional English, direct statements can sound rude or aggressive even when you don't mean them to. Native speakers 'soften' their language to stay polite while still being clear. Key rules: (1) Use modal verbs to reduce certainty: 'could', 'might', 'would' instead of 'will' or 'must'. (2) Turn statements into questions: 'Could we...?' / 'Would it make sense to...?'. (3) Use softening phrases before disagreeing: 'I see your point, but...', 'I'm not sure that...', 'I wonder if...'. (4) Use 'a bit', 'slightly', 'a little' to make criticism smaller. (5) Use negative questions or past tense for extra politeness: 'Wouldn't it be better to...?', 'I was wondering if...'. Pushing back politely means acknowledging the other person first, then giving your reason, then offering an alternative. Examples: 'I see where you're coming from, but I'm a bit concerned about the timeline.' / 'I'm not sure that's the best approach. Could we consider caching instead?' / 'I was wondering if we could push the release to next week.' / 'That might be slightly risky without more tests.' / 'I'd be happy to help, but I'm afraid I don't have capacity this sprint.'",
+      "commonErrors": [
+        {
+          "wrong": "You are wrong about the database choice.",
+          "right": "I'm not sure I agree about the database choice. Have we considered PostgreSQL?",
+          "why": "'You are wrong' is too direct and personal. Focus on the idea, not the person, and offer an alternative."
+        },
+        {
+          "wrong": "This is a bad idea.",
+          "right": "I have some concerns about this idea.",
+          "why": "'Bad' sounds harsh. 'I have some concerns' shows disagreement politely and invites discussion."
+        },
+        {
+          "wrong": "I can't do it.",
+          "right": "I'm afraid I won't be able to take this on right now, but I could look at it next sprint.",
+          "why": "'I'm afraid' softens refusals, and offering an alternative shows willingness to help."
+        },
+        {
+          "wrong": "We must change the deadline.",
+          "right": "Would it be possible to adjust the deadline?",
+          "why": "'Must' sounds like an order. A question with 'would it be possible' is diplomatic."
+        },
+        {
+          "wrong": "I am wondering if we can delay it.",
+          "right": "I was wondering if we could delay it.",
+          "why": "Past tense ('was wondering') and 'could' make a request sound more polite and less demanding."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "I see your point, ___ I'm a bit worried about performance.",
+          "answer": "but",
+          "explanation": "Acknowledge the other person's view first, then introduce your concern with 'but'."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "I ___ wondering if we could revisit the API design.",
+          "answer": "was",
+          "explanation": "'I was wondering' (past continuous) is a common, very polite way to start a request."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "___ it make sense to add more unit tests before release?",
+          "answer": "Would",
+          "explanation": "'Would it make sense to...?' turns a suggestion into a soft question."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "Your code is too slow.",
+          "answer": "The code might be a little slow. Could we look at optimizing it?",
+          "explanation": "Talk about 'the code', not 'your code', use 'might' and 'a little' to soften, and suggest a next step."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "No, we will not use microservices.",
+          "answer": "I'm not sure microservices are the right fit for us at this stage.",
+          "explanation": "'I'm not sure' softens disagreement, and 'at this stage' leaves room for future discussion."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "I don't have time for this task.",
+          "answer": "I'm afraid I don't have capacity for this right now. Could someone else pick it up, or could it wait until next week?",
+          "explanation": "'I'm afraid' softens the refusal, 'capacity' is a professional word, and offering options shows cooperation."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "Your manager proposes releasing a new feature on Friday. You think it needs one more week of testing. Politely push back, explain your reasons, and suggest an alternative plan.",
+        "tips": [
+          "Start by acknowledging the goal (e.g., 'I understand we want to ship quickly') before giving your concern.",
+          "Give one or two concrete reasons, such as missing tests or risk of bugs, and end with a clear alternative."
+        ],
+        "usefulPhrases": [
+          "I understand the urgency, but I'm a bit concerned about...",
+          "Would it be possible to...?",
+          "What if we released it to a small group of users first?"
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "In a design review, a colleague suggests using MongoDB for a system with lots of relational data. Disagree diplomatically and propose a different option.",
+        "tips": [
+          "Use 'I wonder if' or 'I'm not sure' instead of 'No' or 'That's wrong'.",
+          "Ask a question to invite discussion rather than ending the debate."
+        ],
+        "usefulPhrases": [
+          "That's an interesting idea. I wonder if...",
+          "My only concern is that...",
+          "Have we considered...?"
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "The interviewer asks: 'Tell me about a time you disagreed with a teammate or manager.' Describe the situation, how you expressed disagreement politely, and the result.",
+        "tips": [
+          "Use the STAR structure: Situation, Task, Action, Result.",
+          "Show that you listened to the other person and stayed respectful, not that you 'won' the argument."
+        ],
+        "usefulPhrases": [
+          "I respectfully raised my concern that...",
+          "I made sure to understand their point of view first.",
+          "In the end, we agreed to..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "The interviewer asks you to explain what an API is to a non-technical person, such as a product manager. Explain it simply in 1-2 minutes using an everyday comparison.",
+        "tips": [
+          "Use a simple analogy, like a waiter taking your order to the kitchen and bringing back food.",
+          "Avoid jargon; if you must use a technical word, explain it immediately."
+        ],
+        "usefulPhrases": [
+          "In simple terms, an API is...",
+          "You can think of it like...",
+          "So basically, it lets two systems..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "A colleague asks you to join a lunch meeting, but you have a deadline. Politely decline and suggest another time.",
+        "tips": [
+          "Thank them first, then use 'I'm afraid' to soften the refusal.",
+          "Suggest a specific alternative so they know you are interested."
+        ],
+        "usefulPhrases": [
+          "Thanks so much for inviting me.",
+          "I'm afraid I can't make it today because...",
+          "Would tomorrow work instead?"
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "A friend says remote work is always better than working in an office. Share your opinion politely, partly agreeing and partly disagreeing.",
+        "tips": [
+          "Use 'partly agree' structures to sound balanced and open-minded.",
+          "Give a personal example to support your view."
+        ],
+        "usefulPhrases": [
+          "I agree to some extent, but...",
+          "That's true for some people, although...",
+          "For me personally, I find that..."
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a short Slack message (3-5 sentences) to your tech lead politely pushing back on a request to add a new feature in the current sprint, explaining that the team is already at full capacity.",
+        "tip": "Acknowledge the request, explain the reason briefly, and propose an alternative such as moving it to next sprint or removing another task."
+      },
+      {
+        "prompt": "Write a polite code review comment (2-4 sentences) suggesting that a colleague's function is too long and could be split into smaller functions.",
+        "tip": "Focus on the code, not the person: use 'this function' and 'might', and phrase the suggestion as a question like 'What do you think about...?'"
+      }
+    ]
+  }
+}

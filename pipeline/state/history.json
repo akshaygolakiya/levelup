@@ -90,7 +90,26 @@
     "a4ea85254a",
     "950ac38f23",
     "77ab3d65a2",
-    "57964f60b4"
+    "57964f60b4",
+    "9305a99875",
+    "d04d9add88",
+    "1e6b15e0e8",
+    "9e6e8f1a36",
+    "f93ea93941",
+    "36fe20458a",
+    "bea0e4d116",
+    "5c1691e6ef",
+    "afcf308c02",
+    "13b5d33bcb",
+    "170ba12c1b",
+    "4e779ae535",
+    "d3e1deb2f1",
+    "1f2f32cb93",
+    "00b58e4385",
+    "abb9f28457",
+    "61dcf11694",
+    "42f8ff4184",
+    "ff915f70f4"
   ],
   "words": [
     "nuance",
@@ -182,7 +201,25 @@
     "offset",
     "stopgap",
     "headroom",
-    "articulate"
+    "articulate",
+    "reach out",
+    "touch base",
+    "on hold",
+    "overdue",
+    "fair enough",
+    "backfire",
+    "tight",
+    "cut corners",
+    "result in",
+    "go wrong",
+    "crash",
+    "setup",
+    "breakdown",
+    "pinpoint",
+    "maintainable",
+    "follow-through",
+    "overhaul",
+    "candid"
   ],
   "seenTitles": [
     {
@@ -639,6 +676,101 @@
       "id": "57964f60b4",
       "title": "Durable execution for AI agents",
       "date": "2026-11-29"
+    },
+    {
+      "id": "9305a99875",
+      "title": "If you want failover to work well, use it often",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "d04d9add88",
+      "title": "A `fork(2)` in the road",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "1e6b15e0e8",
+      "title": "Data Contracts",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "9e6e8f1a36",
+      "title": "AI coding agents on Amazon EC2 Mac: How Cognition scales Devin for macOS",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "f93ea93941",
+      "title": "How Cloudflare WAF protects against ruby2shell (CVE-2026-132825)",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "36fe20458a",
+      "title": "Who Runs the Ransomware Group Qilin?",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "bea0e4d116",
+      "title": "Why I can't sell you a €1 email inbox",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "5c1691e6ef",
+      "title": "An exhaustive review of design tool hover areas",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "afcf308c02",
+      "title": "What does it mean to understand what we built?",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "13b5d33bcb",
+      "title": "“We should be more ambitious with the software we build”",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "170ba12c1b",
+      "title": "Introducing Search for Agents",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "4e779ae535",
+      "title": "Your family should have a shared two-factor authentication code",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "d3e1deb2f1",
+      "title": "Borland's DOS compilers, rebuilt from their own binaries",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "1f2f32cb93",
+      "title": "Nearly 2B credentials exposed in a publicly accessible database",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "00b58e4385",
+      "title": "Does Task Framing Change How Claude Code Works? A Preliminary Study",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "abb9f28457",
+      "title": "TrojanMaxxing: One-shotting VLM backdoors with weight-space programming",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "61dcf11694",
+      "title": "Finding faster quantum algorithms with agents and formal verification",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "42f8ff4184",
+      "title": "Inside the AI Training Data Market — Gabe Greenberg, G2i",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "ff915f70f4",
+      "title": "Meaningful Human-in-the-Loop Checking of GenAI Synthesis for Restricted Languages",
+      "date": "2026-11-30"
     }
   ]
 }
