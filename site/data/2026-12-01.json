@@ -1,0 +1,1115 @@
+{
+  "schema": 1,
+  "date": "2026-12-01",
+  "generatedAt": "2026-12-01T06:03:38.895Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "890c57ba47",
+        "tldr": "Deterministic simulation testing runs a whole distributed cluster on one thread against a simulated clock, network and disk, so the test controls when each component makes progress and every run can be reproduced. Unmesh Joshi explains the technique with a three-node quorum key-value store and Tickloom, a Java library he built for teaching distributed systems.",
+        "beforeYouRead": [
+          {
+            "term": "Quorum read/write",
+            "explain": "An operation counts as successful once a majority of replicas acknowledge it. In a three-node cluster that means two of three."
+          },
+          {
+            "term": "Gray failure",
+            "explain": "A partial, degraded failure rather than a clean crash. Examples are a long GC pause, a disk latency spike, or a network that drops or delays only some packets."
+          },
+          {
+            "term": "Jepsen",
+            "explain": "A testing approach that injects faults into a live system and records the history of operations as clients saw them. It then checks that history against the consistency the system claims to provide."
+          },
+          {
+            "term": "fsync / page cache",
+            "explain": "A write call returns once the bytes are in the OS page cache in memory. The data is only durable on disk after an fsync completes or the kernel flushes it."
+          },
+          {
+            "term": "Seeded PRNG",
+            "explain": "A pseudo-random number generator started from a fixed seed. The same seed always produces the same sequence of 'random' decisions."
+          }
+        ],
+        "keyIdeas": [
+          "Running example: a three-node key-value store (Athens, Byzantium, Cyrene) where reads and writes need a majority of two. If Cyrene is partitioned during Alice's write and later serves Bob from local state, Bob gets the stale value 'Before Dawn' even though Alice's write of 'After Dawn' succeeded. The system stayed available but was not correct.",
+          "Chaos engineering asks whether the system stays available under faults. Jepsen-style checking asks whether the history clients observed matches the claimed semantics. These are different questions.",
+          "Reproduction fails at two levels. Unseeded fault schedules can be fixed to some extent with a seeded PRNG. Execution nondeterminism remains even with an identical fault sequence: with the same fault, Byzantium's ack can arrive in time in one run and after Athens's timeout in another.",
+          "Four sources of nondeterminism: clock (the same operation took 40ms in one run and 120ms in another; NTP can make wall clocks jump), thread scheduling, network timing, and disk timing (whether a flush finished before a crash decides if recovery finds the value). Program-level sources such as random choices and data-structure iteration order are handled by coding rules, not by simulation.",
+          "Core mechanism: nothing progresses on its own. The test drives progress of the clock, processes, network and disk, modelled in code as tick() calls. The clock reads whatever the test advanced it to, processes run in a fixed order on one thread, messages are delivered only when the network is ticked, and writes become durable only when the disk is ticked.",
+          "Gray failures become cheap to model. A disk taking 500ms instead of 2ms to sync a WAL, or a network latency spike, is just completion delayed by a few ticks.",
+          "Tickloom draws on FoundationDB, which pioneered the technique for distributed databases with a custom C++ coroutine language and deterministic scheduler, and on TigerBeetle's single-threaded, tick-driven architecture. Every process runs on a single thread in both testing and production, following the Singular Update Queue pattern. Tickloom currently uses callbacks and a custom future; a deterministic scheduler based on Java continuations is planned."
+        ],
+        "seniorLens": "The key constraint is that every process runs on a single thread in production as well as in tests. The author calls this design choice the key to the approach, so it shapes the production architecture and is not just a test add-on. The article lists trade-offs (strict coding rules, production cost, ease of building and evolving) without detailing them in this excerpt, so weigh those before adopting. The article also separates two problems that are easy to conflate: seeding the fault generator is necessary but not sufficient, because the test must also control scheduling, clock, network and disk timing. Finally, Run 1 and Run 2 are both legal outcomes. Reproducibility alone does not judge correctness, and the article treats correctness checking as a separate step.",
+        "whyItMatters": "The hardest distributed-systems bugs live in interactions where partial failures and live traffic overlap. To fix a bug you first need to reproduce it, and deterministic simulation makes these executions reproducible.",
+        "forYou": "When you write timeout or retry logic, inject the clock and the transport instead of calling system time and sockets directly. Then a test can control time instead of waiting on it. Use the Alice/Bob stale-read example to check any replicated store you use: ask whether reads go through a quorum or local state. Tickloom was built for teaching distributed systems, so reading its code is a practical way to learn these failure modes.",
+        "questions": [
+          "What are the four main sources of nondeterminism the article lists, and how does simulation control each one?",
+          "Why is using a seeded random number generator for fault injection not enough to make a live-cluster test reproducible?"
+        ],
+        "tags": [
+          "distributed-systems",
+          "testing",
+          "simulation",
+          "consistency"
+        ],
+        "verifyNotes": "tldr: replaced 'faults and timing are controlled' with the article's progress-control framing; added that Tickloom was built for teaching. Key idea 1: added Alice's value 'After Dawn'. Key idea 3: seeded PRNG fixes schedules only 'to some extent', per source. Key idea 5: reworded the tick() mechanism to match the source, which says progress is modelled as tick() calls. seniorLens: removed unsupported 'tick-driven in production', 'hard to retrofit' and simulation-model-fidelity claims; replaced the 'Jepsen-kind checker' claim with the article's separate correctness-checking step. whyItMatters: removed 'rare'. forYou: removed the unsupported claim about learning from FoundationDB/TigerBeetle simulators and 'consensus'; grounded the Tickloom suggestion in its teaching purpose.",
+        "kind": "deep",
+        "title": "Deterministic Simulation Testing",
+        "source": "Martin Fowler",
+        "url": "https://martinfowler.com/articles/deterministic-simulation-testing.html",
+        "track": "design",
+        "publishedAt": "2026-11-17T14:33:00.000Z",
+        "minutes": 45,
+        "whySelected": "Explains deterministic simulation testing, the technique teams like FoundationDB and TigerBeetle use to reproduce partial failures in distributed systems."
+      },
+      {
+        "id": "405d0ecd03",
+        "tldr": "CDN77 traced hours-long nginx throughput collapses to a per-cgroup socket memory pressure flag, which throttles every socket in the cgroup when memory reclaim frees less than about 40% of scanned pages, regardless of how much RAM is free. Their temporary fix was moving nginx to the root cgroup, and they contributed a sock_throttled counter to memory.events, available since Linux 6.19.",
+        "beforeYouRead": [
+          {
+            "term": "cgroup memory controller",
+            "explain": "A Linux kernel feature that accounts for and can limit the memory used by a group of processes, through settings such as memory.high and memory.max. systemd puts each service in its own cgroup and sets default controllers, including this one."
+          },
+          {
+            "term": "Receive window / rcv_ssthresh",
+            "explain": "The receive window is how much data a TCP receiver advertises it can accept, and it caps throughput. rcv_ssthresh is a kernel field that clamps how far that window can grow."
+          },
+          {
+            "term": "MSS (advmss)",
+            "explain": "Maximum segment size: the largest TCP payload per segment. advmss is the value this socket advertised to its peer."
+          },
+          {
+            "term": "Memory reclaim",
+            "explain": "The kernel scanning memory pages to free some of them. Reclaim efficiency is the share of scanned pages that were actually freed."
+          },
+          {
+            "term": "bpftrace kprobe",
+            "explain": "A way to attach a probe to a kernel function, such as tcp_rcv_established, and print its arguments and struct fields as the function runs."
+          }
+        ],
+        "keyIdeas": [
+          "Symptoms: throughput dropped for some connections only, with no error codes, and recovered on its own (one case started just before 3 a.m. and lasted five hours). It affected only nginx and only HTTP cache misses. curl on the same server was fast, and a reboot made the problem go away for a while.",
+          "Ruled out: ISP or transit (the issue appeared in multiple regions), sysctl settings such as tcp_rmem/tcp_wmem/tcp_mem, nginx configuration, and kernel and nginx versions (all identical to healthy neighbours), plus CPU, memory and kernel logs. Tracing read/epoll syscalls showed nginx reading as fast as possible until EAGAIN, with no delays.",
+          "A bpftrace kprobe on tcp_rcv_established showed rcv_ssthresh at exactly 4× advmss. That value is only ever written by tcp_adjust_rcv_ssthresh(). In their case the only viable path to it was tcp_grow_window(), which calls it only when tcp_under_memory_pressure() returns true.",
+          "SNMP counters (TcpExtTCPMemoryPressures) read 0. This was because tcp_under_memory_pressure() also checks mem_cgroup_under_socket_pressure() for the socket's cgroup when the cgroup memory controller is loaded, which it is by default on most distributions.",
+          "vmpressure() returns early for the root cgroup. For other cgroups, a pressure level above low writes jiffies + HZ into memcg->socket_pressure, throttling every socket in the cgroup for at least one second.",
+          "Pressure is computed over a window of 512 pages (2MB with 4KB pages), hardcoded in the kernel version they debugged. If less than about 40% of scanned pages are freed, that counts as pressure. Free memory is not part of the formula, so a cache-heavy server with hundreds of GB free can trigger it constantly. The kernel source has a TODO to scale this window with machine size.",
+          "Temporary fix: run nginx in the root cgroup. With help from the memory subsystem maintainers they contributed a patch, and since Linux 6.19 a sock_throttled counter in memory.events makes this throttling observable. CDN77 says a proper fix is still to come."
+        ],
+        "seniorLens": "The method is the main lesson. They ruled out static config by comparing against healthy peers, used a differential test (curl fast, nginx slow) to localise the problem to nginx, then moved from syscalls to kernel struct fields until a value was suspiciously exact (4× advmss) and could be traced back through code paths. The key trap was trusting global counters, which reported zero pressure while a per-cgroup flag was active. Moving nginx to the root cgroup is explicitly a temporary fix. It was viable because they set no memory limits on nginx and had no out-of-memory kills, so the throttling was not justified anyway. The pressure flag is per cgroup, not per socket, so a single reclaim shortfall throttles every connection in the cgroup. The article does not explain why only cache-miss connections were affected, or what the proper fix will be. Note also that a default they never chose (systemd loading the memory controller) changed TCP behaviour through an undocumented mechanism.",
+        "whyItMatters": "A default systemd setup can silently throttle network throughput with no error code. Before Linux 6.19 there was no counter for it at all. Because systemd puts each service in its own non-root cgroup with the memory controller loaded, ordinary services can be affected.",
+        "forYou": "When debugging throughput, compare against a known-good host and try a different client on the same host before blaming the network. Learn bpftrace well enough to inspect kernel struct fields. On Linux 6.19+, check sock_throttled in memory.events for your services. Remember that every systemd service runs in its own non-root cgroup, where this throttling can apply.",
+        "questions": [
+          "Why did the SNMP memory-pressure counters show zero while tcp_under_memory_pressure() returned true?",
+          "What condition triggers vmpressure() to throttle sockets, and why does free memory on the machine not prevent it?"
+        ],
+        "tags": [
+          "linux-kernel",
+          "tcp",
+          "cgroups",
+          "debugging"
+        ],
+        "verifyNotes": "tldr: cut from 3 sentences to 2; replaced vague 'reclaim efficiency drops' with the ~40% threshold; marked the root-cgroup fix as temporary; reworded 'upstreamed... ships in' to 'contributed... available since'. cgroup term: 'enabled by default' changed to 'sets default controllers', per source; removed unsupported 'dropping cache' example. Key idea 3: tcp_grow_window() is the only viable path 'in their case', not universally. Key idea 4: added the condition that the memory controller is loaded. Key idea 6: 2MB window is hardcoded 'in the version they debugged'. seniorLens: removed unsupported 'throws away isolation' and 'fragile if limits added' claims; replaced 'process context' with 'nginx'; added the source's note about no OOM kills. whyItMatters and forYou: removed unsupported container claims; clarified the metric existed only from 6.19.",
+        "kind": "deep",
+        "title": "Uncovering Hidden TCP Throttling in the Linux Kernel",
+        "source": "Hacker News",
+        "url": "https://www.cdn77.com/blog/debugging-nginx-linux-contribution",
+        "track": "general",
+        "publishedAt": "2026-11-30T13:15:32.000Z",
+        "minutes": 8,
+        "whySelected": "A kernel-level networking investigation showing how hidden TCP throttling works and how to diagnose it."
+      },
+      {
+        "id": "60f2d6dce4",
+        "tldr": "GlowNet is a Netflix model that turns compressed, low-fidelity, display-referred SDR images and video into 16-bit, 4K, scene-referred ACES2065-1 data for professional color-managed production pipelines. In a blind study, professional colorists found its output easier to grade and it had the lowest rejection rate; it is now being piloted with a small set of productions.",
+        "beforeYouRead": [
+          {
+            "term": "Display-referred vs scene-referred",
+            "explain": "Display-referred values describe what a screen shows, so detail clipped in highlights or compressed in shadows is gone. Scene-referred values represent light in the real scene, which leaves room to change exposure and grade later."
+          },
+          {
+            "term": "Bit depth and banding",
+            "explain": "Bit depth is how many distinct values each pixel channel can hold. An 8-bit image has limited steps, so smooth gradients can break into visible bands, especially after grading; 16-bit gives far finer steps."
+          },
+          {
+            "term": "Dynamic range and color gamut",
+            "explain": "Dynamic range is the span from darkest to brightest values an image can represent. Color gamut is the range of colors it can represent. High-end production cameras typically capture wider versions of both than conventional consumer images."
+          },
+          {
+            "term": "ACES (Academy Color Encoding System)",
+            "explain": "The industry-standard, color-managed workspace that lets footage from cameras, CGI and other sources move predictably through compositing, VFX, grading and finishing. ACES2065-1 is the scene-referred encoding GlowNet outputs; ACEScct is the related color space in which GlowNet's color engine defines its mixture of 3D Gaussians."
+          },
+          {
+            "term": "Exposure stops (EV)",
+            "explain": "One stop doubles or halves the amount of light. Colorists test an image by changing exposure; pushing it ±3 stops exposes clipping, noise, banding and blocking in data that lacks latitude."
+          }
+        ],
+        "keyIdeas": [
+          "In a single workflow, GlowNet removes compression artifacts without needing the original codec settings, converts 8-bit input to 16-bit output, expands dynamic range and color gamut, and upscales to 4K using information from neighbouring frames.",
+          "It natively outputs scene-referred ACES2065-1, which separates it from HDR models that produce display-referred output. Because VFX studios commonly expect ACES, this removes a significant barrier to using restored and generative imagery in professional pipelines.",
+          "The work is split into three cooperating modules to avoid conflicting objectives, such as fixing codec artifacts by shifting tone. The structure engine handles artifact removal, bit-depth upsampling and super-resolution without changing color; the scene engine estimates the scene's luminance and color characteristics; the color engine expands dynamic range and gamut using a mixture of 3D Gaussians defined in ACEScct.",
+          "The structure engine is tuned not to 'correct' intentional shallow depth of field and motion blur. It is also tuned to reduce ghosting, banding, checkerboard patterns, text scrambling, flicker, color shifts and unnatural texture in defocused backgrounds.",
+          "Because GlowNet produces scene-referred data, display-referred HDR images are not sufficient training targets, so the team built a curated, queryable HDR media dataset. Its pipeline selects representative frames from low-resolution proxies, retrieves clean scene-referred versions, normalizes metadata, and computes signals such as image quality and content similarity for filtering and sampling.",
+          "In a blind study with professional colorists at EnergaCAMERIMAGE 2025, with randomized order and labels, participants used DaVinci Resolve to grade anonymized images toward creative references. They reported greater success matching the reference looks with GlowNet than with conventional reconstruction or the commercial HDR models available at the time, and GlowNet had the lowest rejection rate. Colorists treated 4K as table stakes and valued color depth and dynamic range more.",
+          "The first working version existed in late 2024. The latest version handles shadows significantly better, further expands dynamic range and gamut, and supports exposure adjustments from −3 to +3 stops without images falling apart. It is being piloted with a small set of productions through Netflix's media tools environment, and Netflix is making it more broadly available in the Video Enhancement and Upscaler Tool in its Media Production Suite Tool Library."
+        ],
+        "seniorLens": "The scene engine cannot recover photons that were never recorded. It predicts a plausible scene-referred representation from learned knowledge of how light, color and materials typically behave, so the output is a learned estimate, not recovered camera data. The article says human review remains essential for any shot that may become a final pixel, because fidelity restoration is context-dependent and the tool is not meant to replace creative decisions. The modular split targets a specific failure: a single model could fix codec artifacts by shifting tone, or absorb tonal errors into artifact correction. The evaluation has gaps. The colorist study graded images, and the team says it is only now 'expanding evaluation from images to video', yet video is where temporal problems like flicker and ghosting appear. The article reports relative results ('easier to grade', 'lowest rejection rate') without absolute figures or sample sizes. It also gives no runtime or compute cost, even though the pilot is studying how shared compute behaves under real production demand. Finally, the team says workflow fit can matter as much as model quality, and that placing the tool early (before compositing and final color) reduces the chance of amplifying baked-in artifacts. Both are product and integration decisions, not modelling ones.",
+        "whyItMatters": "Generative, archival and stock footage can look polished on a screen but lack the latitude needed for professional color grading. A model that outputs standardized scene-referred data lets that material enter ACES production pipelines and be remastered later for new displays and delivery formats.",
+        "forYou": "The architecture lesson transfers widely: when one model is asked to optimize conflicting objectives, split it into cooperating stages with narrow responsibilities, as the structure engine does by working without changing color. The evaluation lesson transfers too: define quality by downstream usefulness, here how well the data holds up under ±3-stop exposure changes and grading, rather than resolution alone. On the product side, the pilot runs the capability on real material with controlled access and guided feedback while studying how it fits tools users already use, before broader availability.",
+        "questions": [
+          "What are GlowNet's three engines, and which one is constrained not to change color?",
+          "In the EnergaCAMERIMAGE 2025 study, what did colorists value more than resolution, and which GlowNet result suggests fewer assets would need extra VFX work or replacement?"
+        ],
+        "tags": [
+          "computer-vision",
+          "hdr",
+          "media-production",
+          "machine-learning"
+        ],
+        "verifyNotes": "tldr: replaced unsupported 'grade like real camera footage' with production-pipeline framing, specified 'small set of productions'. ACEScct: removed unsupported 'used for grading'. Training targets: 'not suitable' -> 'not sufficient'. Study: 'beat' -> participants 'reported greater success'; added randomization and grading toward references. Separated pilot (media tools environment) from broader availability in the Upscaler Tool. seniorLens: removed unsupported 'loss term'/'easier to debug' claims, tied human-in-the-loop to the source's stated reason, 'avoids' -> 'reduces the chance of' amplifying artifacts. forYou: removed claim that the pilot 'shows the value' of its approach.",
+        "kind": "deep",
+        "title": "How Netflix Turns Low-Fidelity Media into Production-Grade HDR with GlowNet",
+        "source": "Netflix Tech Blog",
+        "url": "https://netflixtechblog.com/how-netflix-turns-low-fidelity-media-into-production-grade-hdr-with-glownet-a13b8b1ae8da?source=rss----2615bd06b42e---4",
+        "track": "systems",
+        "publishedAt": "2026-11-30T17:01:05.000Z",
+        "minutes": 11,
+        "whySelected": "Netflix describes a production ML media pipeline that upconverts low-fidelity footage to HDR, covering both the model and the operational side."
+      },
+      {
+        "id": "ca5d3e830d",
+        "tldr": "Anthropic's main November 30 paper describes quantum algorithms for Module-LWE and Module-SIS, the lattice problems underneath ML-KEM and ML-DSA. Cloudflare argues the attacks are purely theoretical because they need at least billions of logical qubits and would be orders of magnitude slower than the best classical attacks, so deployed post-quantum cryptography remains safe.",
+        "beforeYouRead": [
+          {
+            "term": "Post-quantum cryptography (PQC)",
+            "explain": "Cryptographic algorithms designed to resist attackers with large quantum computers. ML-KEM (encryption) and ML-DSA (digital signatures) are widely used post-quantum algorithms built on lattice problems."
+          },
+          {
+            "term": "Lattice problems: Module-LWE and Module-SIS",
+            "explain": "Hard computational problems over mathematical structures called lattices. ML-KEM relies only on Module-LWE (learning with errors); an efficient solver for either Module-LWE or Module-SIS (short integer solutions) would undermine ML-DSA."
+          },
+          {
+            "term": "Logical qubit",
+            "explain": "An error-corrected quantum bit. The new algorithms' hardware estimate, at least billions for a straightforward implementation, is given in logical qubits."
+          },
+          {
+            "term": "Galactic algorithm",
+            "explain": "An algorithm whose speed-up only appears at enormous (asymptotic) scale, making it impractical for realistic instances. Here, running it on deployed parameters would need more resources than exist in our galaxy."
+          },
+          {
+            "term": "Security level 2^128",
+            "explain": "A target meaning an attack should take on the order of 2^128 operations. It is the stated target for the smaller ML-DSA instance."
+          }
+        ],
+        "keyIdeas": [
+          "Anthropic published several lattice-cryptography papers on November 30. The main one describes quantum algorithms for Module-LWE and Module-SIS. An efficient solver for either would undermine ML-DSA, while ML-KEM relies only on Module-LWE.",
+          "The hardware does not exist: a straightforward implementation needs at least billions of logical qubits. Today's quantum computers have on the order of thousands of qubits, and a 10× to 100× scale-up is necessary to break classical cryptography, so quantum computers are far more likely to break elliptic curves and RSA before lattices.",
+          "Based on the paper's estimates, attacking ML-DSA would cost on the order of 2^x for x greater than 1,000, against a 2^128 target for the smaller ML-DSA instance. Cloudflare says attacking ML-DSA or ML-KEM this way would be orders of magnitude slower than the best known classical attacks.",
+          "The algorithm is described as galactic: its speed-up only materializes asymptotically, running it on deployed parameters would need more resources than exist in our galaxy, and it is exponential, not even really quasi-polynomial, as the ML-KEM and ML-DSA security level scales up.",
+          "Cloudflare began its post-quantum migration in 2019, enabled post-quantum encryption for all websites and APIs in 2022, and says that as of the post 73% of human traffic to Cloudflare is post-quantum encrypted.",
+          "Cloudflare frames AI as an aggregator of human knowledge that connects dots between research communities. AI-assisted cryptanalysis 'may shave off a bit of security', but standards are chosen with deliberate security margins. In their words: 'AI doesn't change whether a cryptographic system is secure. It changes how quickly we understand its exact security level.'",
+          "Anthropic's other results include better foundations for LWE and SIS with a more accurate description of their connection to worst-case lattice problems, and faster algorithms for other lattice problems that do not extend to current standards. They also cover foundations for fully homomorphic encryption, publicly deniable encryption, attribute-based encryption and indistinguishability obfuscation."
+        ],
+        "seniorLens": "The key distinction is asymptotic versus concrete security. A result can look somewhat efficient in theory and still be useless against real parameters, and the 2^(>1000) versus 2^128 comparison is the number that settles it. Note the caveats. The figures rely on the paper's own estimates. The author says the results 'just dropped' and experts need time to unpack them. The article also says this could start a wave of AI-assisted research applying quantum algorithms to lattice problems, which may eventually drive implementation-level optimizations similar to the advances on discrete logarithm circuits. Today's margin is enormous, but attacks improve. The author is also Cloudflare, which has run this migration since 2019, so read the post as one vendor's analysis rather than an independent review. Some practical inferences follow. The point that quantum computers are far more likely to break elliptic curves and RSA before lattices argues for finishing the migration away from classical crypto rather than pausing it over lattice worries. The 73% figure covers human traffic only; the post gives no figure for other traffic. The post also doesn't address whether these techniques could combine with classical lattice attacks.",
+        "whyItMatters": "ML-KEM and ML-DSA are the post-quantum algorithms the internet is migrating to, so a practical break would be serious. Knowing why this result is theoretical keeps you from panicking or stalling a necessary migration.",
+        "forYou": "Learn to read security headlines by asking three concrete questions: what hardware does the attack need, what does it cost on deployed parameters compared with the target security level, and does it beat the best classical attack? In your own systems, the practical inference is to keep using standard post-quantum options where your platform supports them. The article argues that classical RSA and elliptic-curve crypto are far more likely to fall to quantum computers first.",
+        "questions": [
+          "Which hard problem(s) does ML-KEM rely on, and which does ML-DSA rely on?",
+          "Give the two reasons Cloudflare says these quantum attacks are impractical, with the numbers it cites for each."
+        ],
+        "tags": [
+          "cryptography",
+          "post-quantum",
+          "security",
+          "quantum-computing"
+        ],
+        "verifyNotes": "tldr: 'billions' -> 'at least billions', 'far slower' -> 'orders of magnitude slower', attributed to main paper. Logical qubit: removed unsupported claim about how estimates are usually given. 10×–100× scale-up: 'is what would break' -> 'is necessary to break'. Separated classical-comparison claim (covers ML-DSA and ML-KEM) from the 2^x estimate. Added galactic-algorithm details from source. Replaced paraphrase labelled 'In their words' with the exact quote. seniorLens: removed speculative motive ('reason to reassure customers'), reworded 73% caveat, aligned discrete-log comparison with source wording ('may eventually').",
+        "kind": "deep",
+        "title": "Post-quantum cryptography is still safe",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/pq-is-still-safe/",
+        "track": "systems",
+        "publishedAt": "2026-12-01T01:04:14.000Z",
+        "minutes": 6,
+        "whySelected": "Cloudflare gives the most grounded engineering view of the lattice cryptanalysis news and what it means for deployed post-quantum TLS."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "bda5de5f5e",
+        "tldr": "Microsoft's November Patch Tuesday fixes 1,093 vulnerabilities, 63 of them critical, and includes a fix for an actively exploited Outlook spoofing zero-day (CVE-2026-124194). Apple, Google, Mozilla and Adobe also shipped security updates the same week.",
+        "keyIdea": "Microsoft has shipped more than 5,100 patches this year, up from about 100 per month a year ago, and credits advances in AI for finding and fixing so many bugs. Ivanti's Chris Goettl notes that only 217 of roughly 95,000 CVEs this year are on CISA's Known Exploited Vulnerabilities list. He advises teams to act fast on confirmed exploitation and exposure, especially the 44% of exploited bugs in edge devices and IT management or remote access tools, and to leave the rest on the normal patch cadence.",
+        "whyItMatters": "Microsoft alone is now shipping over a thousand fixes a month, and Goettl argues teams can cope by keeping a continuous patch cadence for most systems. He says urgent effort should go to the small slice of vulnerabilities that are confirmed exploited and sit on internet-exposed systems.",
+        "tags": [
+          "security",
+          "patch-management",
+          "vulnerabilities"
+        ],
+        "verifyNotes": "Attributed the KEV stats and the prioritization advice to Ivanti's Chris Goettl. Replaced 'thousands of fixes a month' with 'over a thousand' to match the source. Removed the unsupported claim that teams treating all CVEs equally 'will be overwhelmed'. Clarified that the 44% refers to exploited bugs and added that the rest stay on the normal patch cadence.",
+        "kind": "quick",
+        "title": "Microsoft Fixes Nearly 1,100 Security Vulnerabilities",
+        "source": "Krebs on Security",
+        "url": "https://krebsonsecurity.com/2026/11/microsoft-fixes-nearly-1100-security-vulnerabilities/",
+        "track": "security",
+        "publishedAt": "2026-11-10T21:55:03.000Z",
+        "minutes": 4,
+        "whySelected": "A patch drop of almost 1,100 vulnerabilities shows the current scale of vulnerability discovery and the patching load on operators."
+      },
+      {
+        "id": "c8e3a76d5c",
+        "tldr": "CVE-2026-98232 lets a crafted USB device gain root on unpatched Linux 6.5+ kernels with USB mass storage support (usb-storage or uas), with no user interaction or mount needed. The bug is in scsi_cdl_enable(), which runs during the automatic device scan and used unchecked MODE SENSE lengths from the device's reply against a 64-byte stack buffer.",
+        "keyIdea": "The lengths in an untrusted device's reply were used without validation, so the length arithmetic could wrap and the buffer pointer could land past the buffer. This let the device read back up to 64 bytes of kernel stack, enough to break KASLR (kernel address space layout randomization), and clear one stack byte at an offset it chooses. The PoC chained these into root command execution. To fix it, update to a fixed kernel (6.6.158, 6.12.112, 6.18.54, 7.2.8 or mainline 7.3) or backport commit 3d676e458fe0. If you can't update yet, don't build or auto-load usb-storage/uas where mass storage isn't needed, and allow-list USB devices with USBGuard or authorized_default=0.",
+        "whyItMatters": "Many Linux systems have USB ports that strangers can reach, such as car infotainment, EV chargers, point-of-sale terminals and kiosks, so they are exposed to root compromise by anyone with physical access. The Android builds the researchers checked are only exposed to the stack leak. Vendors often backport fixes without changing the version number, so the kernel version alone won't tell you whether you are patched.",
+        "tags": [
+          "linux-kernel",
+          "security",
+          "usb"
+        ],
+        "verifyNotes": "Added 'unpatched' and the usb-storage/uas module names. Fixed the ambiguous 'which' so it refers to the function rather than the scan. Changed the leak to 'up to 64 bytes' and the 'one-byte write' to clearing one stack byte at a device-chosen offset. Added the upstream commit backport option and listed 7.3 as mainline. Reworded the module mitigation to match the source. Noted that the Android builds checked are only exposed to the leak.",
+        "kind": "quick",
+        "title": "Usb2shell: Root on Linux from a USB Plug-In",
+        "source": "Hacker News",
+        "url": "https://usb2shell.com/",
+        "track": "general",
+        "publishedAt": "2026-11-30T21:26:04.000Z",
+        "minutes": 4,
+        "whySelected": "Getting root on Linux from a USB plug-in is a concrete physical-access attack worth understanding."
+      },
+      {
+        "id": "15d72e071d",
+        "tldr": "Andrew J Scott posted on X that British Airways WiFi was down because its SSL certificate had expired four days earlier, and said the CTO should be fired. British Airways replied with a generic apology without confirming the cause, and one reply argued the CTO was not responsible.",
+        "keyIdea": "According to the post, an expired TLS/SSL certificate took BA's in-flight WiFi offline and the problem persisted for days, although Scott said it 'takes precisely 5 minutes to fix'.",
+        "whyItMatters": "Certificate expiry is predictable and preventable, yet here it was reportedly behind a customer-facing outage that drew public complaints, with the post reaching about 155K views.",
+        "tags": [
+          "tls",
+          "certificates",
+          "outages"
+        ],
+        "verifyNotes": "Replaced 'passenger reported' with the named poster, since being a passenger isn't explicitly stated. Marked the expiry cause as his claim, which BA did not confirm. Made 'replies disputed' specific: one reply disputed blaming the CTO. Removed the unsupported 'damages trust' claim and added the view count.",
+        "kind": "quick",
+        "title": "No WiFi on British Airways today: SSL certificate expired",
+        "source": "Hacker News",
+        "url": "https://twitter.com/andrewjscott/status/2127358922671497266",
+        "track": "general",
+        "publishedAt": "2026-11-30T18:13:02.000Z",
+        "minutes": 2,
+        "whySelected": "An airline Wi-Fi outage caused by an expired certificate is a textbook lesson in certificate expiry monitoring."
+      },
+      {
+        "id": "eba37f589e",
+        "tldr": "After eight years of development, including a from-scratch compiler rewrite started in 2025 and completed in 2026, the Roc functional language has its first numbered release, 0.1.0. It compiles to standalone binaries with hot reloading or to WebAssembly, and aims to build faster than Go and run nearly as fast as Rust.",
+        "keyIdea": "Roc aims to approach the speed of Rust and C++ without quite matching it, because automatic memory management and memory-safety rules stricter than Rust's carry runtime costs. In one community benchmark across 144 compression tests, Niclas Åhdén's roc-deflate showed a median slowdown versus C's libdeflate of 2.6% on an M1 MacBook Pro and 8.9% on a Ryzen 3900X.",
+        "whyItMatters": "It suggests a pure functional language with automatic memory management and Hindley-Milner type inference (types inferred without annotations) can come within single-digit percent of optimized C, at least on compression benchmarks.",
+        "tags": [
+          "programming-languages",
+          "functional-programming",
+          "performance"
+        ],
+        "verifyNotes": "Replaced 'stays close to C' with the source's stated goal of approaching Rust/C++ performance. Attributed roc-deflate to its community author. Narrowed 'real workloads' to compression benchmarks. Removed the implication that purity inference and the platform model explain the performance.",
+        "kind": "quick",
+        "title": "Roc version 0.1.0, eight years in the making",
+        "source": "Hacker News",
+        "url": "https://rtfeldman.com/roc-0.1.0",
+        "track": "general",
+        "publishedAt": "2026-11-30T12:15:41.000Z",
+        "minutes": 79,
+        "whySelected": "Roc's first versioned release after eight years shows the design trade-offs in a new functional language."
+      },
+      {
+        "id": "14f0b40503",
+        "tldr": "Episode 77 of Luca Rossi's Refactoring podcast interviews Sam Newman, author of Building Microservices and Building Resilient Distributed Systems, about microservices as an architecture of last resort, resilience, culture, and AI and ownership. The written interview summary is only for paid subscribers.",
+        "keyIdea": "Newman has spent more than ten years helping teams break systems apart, and a good part of that time convincing them not to; the episode frames microservices as an architecture of last resort.",
+        "whyItMatters": "When the author of Building Microservices calls them a last resort, it suggests teams should have a clear reason before taking on a distributed architecture.",
+        "tags": [
+          "microservices",
+          "architecture",
+          "distributed-systems"
+        ],
+        "verifyNotes": "Added the host and the other agenda topics. Clarified that the written summary, not the whole episode, is paywalled. Changed 'much of that time' to 'a good part'. Removed the unsupported 'advocate' label and softened the 'strong signal' claim.",
+        "kind": "quick",
+        "title": "Microservices are your last resort – with Sam Newman",
+        "source": "Refactoring",
+        "url": "https://refactoring.fm/p/microservices-should-be-your-last",
+        "track": "career",
+        "publishedAt": "2026-11-27T11:01:32.000Z",
+        "minutes": 2,
+        "whySelected": "Sam Newman argues that microservices should be a last resort, which is a useful architecture counterweight."
+      },
+      {
+        "id": "ccaa0156e3",
+        "tldr": "Martin Kleppmann announces the Centre for Cryptographic Trust Infrastructure (CCTI), a collaboration between the University of Cambridge Department of Computer Science and Technology, the nonprofit SINE Foundation, Ink & Switch and the startup Light Squares, funded initially by a £2.4m grant from ARIA's Scaling Trust programme. Its hypothesis is that cryptographic protocols such as zero-knowledge proofs can let mutually untrusting parties, including AI agents acting for their owners, prove claims to each other without revealing commercially sensitive data.",
+        "keyIdea": "Some claims cannot be checked directly. Analysing a sample of steel may reveal its production process, but not the carbon intensity of the hydrogen and electricity used. Such claims can still be proven indirectly by chaining cryptographically attested facts: bank transactions verified with TLSNotary, invoices carrying product and emissions data, signed sensor readings, DKIM-authenticated emails, company identities attested by government websites, and digital certificates from certification bodies. All of these feed into one zero-knowledge proof that applies domain-specific logic, for example to show the company bought no coke but did buy renewable electricity and green hydrogen.",
+        "whyItMatters": "Today, trust between strangers relies on trusted third parties and slow, expensive, manual vetting. Cryptographic attestation could make claims verifiable instead, which Kleppmann sees as especially valuable for sustainability claims prone to greenwashing.",
+        "tags": [
+          "cryptography",
+          "zero-knowledge-proofs",
+          "ai-agents"
+        ],
+        "verifyNotes": "Corrected the steel example: the source says analysing the material may reveal the process but not the carbon intensity, so the claim is not unprovable by inspection. Named the Cambridge department and marked SINE as a nonprofit. Changed 'government-attested identities' to company identities attested by government websites. Added the coke example. Framed the ZK approach as the project's hypothesis and attributed the greenwashing point to Kleppmann.",
+        "kind": "quick",
+        "title": "Announcing the Centre for Cryptographic Trust Infrastructure (CCTI)",
+        "source": "Martin Kleppmann",
+        "url": "http://martin.kleppmann.com/2026/10/07/centre-for-cryptographic-trust-infrastructure.html",
+        "track": "systems",
+        "publishedAt": "2026-10-07T00:00:00.000Z",
+        "minutes": 8,
+        "whySelected": "Kleppmann announces a research centre on cryptographic trust infrastructure, an area relevant to PKI and transparency logs."
+      },
+      {
+        "id": "3b4cedcfd4",
+        "tldr": "Marking 17 years since Go's open source release, the Go team reviews Go 1.26 (February) and Go 1.27 (August). Highlights include generic methods on non-interface types, new(value) initialisation, encoding/json/v2 reaching general availability with up to 10× faster unmarshaling, and a goroutine leak profiler for production use.",
+        "keyIdea": "Go shipped a new major version of encoding/json without breaking existing code. The v1 package is now implemented entirely on top of v2, so v1 callers get faster unmarshaling just by upgrading. Packages using v1 and v2 interoperate, so the ecosystem can migrate gradually without flag days. v2 brings safer, stricter defaults in place of v1 behaviours that had become interoperability and security hazards, such as silently accepting invalid UTF-8 or duplicate object keys and matching struct fields case-insensitively.",
+        "whyItMatters": "It shows how to fix hazardous defaults in a core library while keeping a strict compatibility promise. It also gives Go services a way to find leaked goroutines in production: the profiler reuses the garbage collector's reachability phase to flag goroutines blocked on concurrency primitives that no runnable goroutine can reach, with near-zero false positives and zero overhead when not in use.",
+        "tags": [
+          "go",
+          "json",
+          "concurrency"
+        ],
+        "verifyNotes": "Clarified that the anniversary is of the open source release. Replaced 'unsafe' with the source's wording ('interoperability and security hazards'). Specified duplicate object keys. Made the tldr list parallel. No factual errors found.",
+        "kind": "quick",
+        "title": "Go Turns 17",
+        "source": "Go Blog",
+        "url": "https://go.dev/blog/17years",
+        "track": "backend",
+        "publishedAt": "2026-11-10T00:00:00.000Z",
+        "minutes": 17,
+        "whySelected": "The Go team's anniversary post usually recaps the year's language and toolchain changes that backend engineers should know."
+      },
+      {
+        "id": "669406732a",
+        "tldr": "Juan Ricardo Palacio Escobar, CTO and co-founder of ransomwarehelp.com, has been indicted for wire fraud. The company told victims not to pay and claimed to recover data with proprietary cryptographic tools, but an FBI sting alleges it secretly paid attackers for decryption keys and charged victims a markup: it agreed a price of about $6,000 and billed the fake victim $16,010.",
+        "keyIdea": "Security firm co-founder Paul Ihme says that in a 2024 LockBit case, RansomwareHelp insisted on unrestricted remote access via AnyDesk. He believes it used that access to delete the ransom notes, since only one copy turned up, in a backup snapshot, so the victim could not contact the attackers while the company negotiated in secret. A legitimate firm, he says, would simply ask for a copy of the note. LockBit grew impatient and threatened to raise its demand by $100,000 for each further day of delay.",
+        "whyItMatters": "The firm you hire during a ransomware incident may itself defraud you. Verify a vendor's claims, be wary of demands for unrestricted remote access, and keep direct access to the ransom note and the attackers' contact channel.",
+        "tags": [
+          "security",
+          "ransomware",
+          "fraud"
+        ],
+        "verifyNotes": "Restructured the tldr to stay at two sentences and named the defendant. Attributed the note-deletion claim to Ihme's belief instead of stating it as fact. Removed the unsupported claim that this actually stopped the victim from contacting the attackers. Changed 'raised its demand' to 'threatened to raise' per the source. Replaced the unsupported 'attacker in your supply chain' with 'may defraud you'.",
+        "kind": "quick",
+        "title": "CTO of ‘RansomwareHelp’ Indicted for Wire Fraud",
+        "source": "Krebs on Security",
+        "url": "https://krebsonsecurity.com/2026/11/cto-of-ransomwarehelp-indicted-for-wire-fraud/",
+        "track": "security",
+        "publishedAt": "2026-11-21T00:36:39.000Z",
+        "minutes": 7,
+        "whySelected": "A fraud case against a 'ransomware recovery' firm shows how that recovery industry can operate."
+      },
+      {
+        "id": "7c0fb66e77",
+        "tldr": "In a fragments post, Martin Fowler highlights a CodeScene experiment finding that agent costs for a typical unhealthy pull request (CodeHealth 2.8) versus a typical healthy one (9.7) differ by 22 to 35%. He also notes Steve Yegge's call to pace AI to human speeds and Chad Fowler's argument that a future SaaS company may run one service underneath many different customer applications.",
+        "keyIdea": "Code quality has a measurable cost in agentic engineering. Marcus Borg's experiment covered three LLMs and 465 pull requests across 246 open source repositories, each run through a five-agent review-and-fix pipeline. Healthier code was cheaper to process, and the Complex Method and Complex Conditional code smells were singled out as drivers of higher cost.",
+        "whyItMatters": "It gives cost evidence for keeping code healthy when agents do the work. Separately, Chad Fowler argues for pace layers: slow-changing layers such as identity, authority and authoritative customer data sit on a shared SaaS platform, while fast layers like dashboards and workflows vary per customer.",
+        "tags": [
+          "ai-agents",
+          "code-quality",
+          "saas"
+        ],
+        "verifyNotes": "Cut the tldr from three sentences to two. Fixed the reversed direction: unhealthy code costs more, not healthy code. Attributed the experiment to Marcus Borg. Removed 'review costs', since the pipeline covered review and fix. Corrected the misattribution of the pace-layers argument from 'it' to Chad Fowler.",
+        "kind": "quick",
+        "title": "Fragments: November 20",
+        "source": "Martin Fowler",
+        "url": "https://martinfowler.com/fragments/2026-11-20.html",
+        "track": "design",
+        "publishedAt": "2026-11-20T18:38:00.000Z",
+        "minutes": 9,
+        "whySelected": "Fowler collects data points, including whether healthier code is cheaper for agents to review."
+      },
+      {
+        "id": "2d0e42fd17",
+        "tldr": "Will Larson describes shipping 115 pull requests to production in the calendar week of November 9th (170 merged PRs in his best seven-day period) at Imprint, a six-year-old fintech, with most written on its internal cloud agent harness, fleet. He frames AI productivity as optimising the same software development loop by removing bottlenecks one at a time.",
+        "keyIdea": "Each jump in throughput (from 5-10 PRs a week to 20, 40 and then 80-100) exposed a new bottleneck in the development loop. Larson lists the problems Imprint solved in order. First came deployment and release (CI/CD and feature flags), then inaccurate context in the knowledge base, then unstructured issue management (fixed by moving from Jira to Linear). After that came laptop-bound agents (fixed by the fleet cloud harness), configuration management that still needed manual human checks and updates (eased by an internal MCP), and finally slow pull request approvals.",
+        "whyItMatters": "It offers a concrete sequence for scaling agent-driven development at a company where reliability, security and revenue are critical, and that was not built AI-native. It also shows a pattern in which agents can read configuration and propose updates, while every change is still approved by a human in a task-specific role.",
+        "tags": [
+          "ai-agents",
+          "developer-productivity",
+          "ci-cd"
+        ],
+        "verifyNotes": "Clarified that 170 counts merged PRs, of which only about 150 were production PRs. Added the week of November 9th. Removed the implied one-to-one mapping between throughput steps and the listed bottlenecks. Reworded the configuration bottleneck, since humans still approve changes. Added revenue and the not-AI-native retrofit context.",
+        "kind": "quick",
+        "title": "Shipping 100+ PRs to production in a week",
+        "source": "Will Larson",
+        "url": "https://lethain.com/passing-100-prs-in-a-week/",
+        "track": "career",
+        "publishedAt": "2026-11-22T12:00:00.000Z",
+        "minutes": 11,
+        "whySelected": "An engineering leader reports concretely on the workflow behind shipping 115 PRs to production in one week."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "2d89a39c99",
+        "tldr": "Airbnb could not quickly tell whether an LLM change helped, because the evaluation itself was unstable: roughly three-quarters of generated reference answers differed across labelling runs on identical inputs, and the same judge's scores varied by about 1% across runs, while the gains they wanted to detect were often only 1 to 3%. They combined a more reliable evaluation process, including per-sample caching, with smaller model updates, and changed their process to test the complete production pipeline.",
+        "keyIdea": "When measurement noise (about 1% judge variance plus shifting references) is as large as the effect you want to detect (1 to 3%), hold the evaluation's moving parts steady before trusting any score change. For example, cache reference answers per sample and avoid re-evaluating identical outputs, which made up more than half of model outputs across candidates.",
+        "whyItMatters": "Without separating changes in model behaviour from changes in the judge or reference answers, engineers waste time chasing improvements and regressions that are artifacts of evaluation.",
+        "tags": [
+          "llm-evaluation",
+          "mlops",
+          "caching"
+        ],
+        "verifyNotes": "Added 'quickly' to the tldr per the source. Specified that reference answers varied on identical inputs and that judge variance was across runs. Replaced 'caching references and judgments', since the source does not confirm that judgments were cached, with caching references and skipping identical outputs (>50%). Reworded the pipeline-testing claim to match the source.",
+        "kind": "ai",
+        "title": "Airbnb’s Same-Day Bug Fix Pipeline for Prod LLMs",
+        "source": "ByteByteGo",
+        "url": "https://blog.bytebytego.com/p/airbnbs-same-day-bug-fix-pipeline",
+        "track": "systems",
+        "publishedAt": "2026-11-30T16:30:57.000Z",
+        "minutes": 14,
+        "whySelected": "Airbnb's pipeline for fixing production LLM bugs the same day covers practical LLM operations."
+      },
+      {
+        "id": "1ce9d49b27",
+        "tldr": "An agent is model weights plus a harness, the code that builds prompts, executes tools, stores sessions and enforces guardrails, and the same LLM placed in Pi, OpenCode, Hermes or OpenClaw yields four different agents. Starting from the roughly 600-line educational TinyAgent, the guide shows that all of them run the ReAct loop (reason, call a tool, observe).",
+        "keyIdea": "The model is stateless and only maps text to text; the harness turns tokens into actions, and its design arguably has an equal or even greater influence on agent output than the choice of model.",
+        "whyItMatters": "Choosing a harness (minimal like Pi, shared-server like OpenCode, or personal-assistant-oriented like Hermes and OpenClaw) can significantly shape your agent's capabilities and complexity.",
+        "tags": [
+          "ai-agents",
+          "llm",
+          "architecture"
+        ],
+        "verifyNotes": "Hedged the harness-vs-model influence claim to 'arguably', matching the source. Changed '600-line' to 'roughly 600-line'. Removed the unsupported 'as much as choosing the model' comparison from whyItMatters and replaced it with the source's 'significant impact'.",
+        "kind": "ai",
+        "title": "A Visual Guide to Agent Harnesses",
+        "source": "Hacker News",
+        "url": "https://newsletter.maartengrootendorst.com/p/a-visual-guide-to-agent-harnesses",
+        "track": "general",
+        "publishedAt": "2026-11-30T16:45:17.000Z",
+        "minutes": 20,
+        "whySelected": "A visual explanation of agent harnesses, the scaffolding around LLMs that determines agent behaviour."
+      },
+      {
+        "id": "4dbb5820bd",
+        "tldr": "Ai2 released Olmicro, five fully open base models from 275M to 2.7B parameters. They use a hybrid architecture of 80% recurrent Gated DeltaNet layers and 20% full-attention layers, have no positional encodings, support 64K context, and ship with 1,707 intermediate checkpoints, training data and code.",
+        "keyIdea": "Most full-attention layers are replaced with recurrent layers that keep a fixed-size representation of earlier tokens. This reduces the memory a growing KV cache would otherwise consume, making long-context work more practical on GPUs with limited memory. The 2.7B model scores 56.5 on OlmoBaseEval, roughly matching SmolLM3 3B (56.7) on less than half the training tokens (5.27T vs 11.2T).",
+        "whyItMatters": "It gives researchers a modern, predictable testbed for studying how models learn without frontier-scale compute. The smallest model pretrains in about a day on one 8-GPU B300 node, and a trend line fitted to the four smaller models predicted the 2.7B score to within 0.3 points.",
+        "tags": [
+          "open-models",
+          "llm-architecture",
+          "ml-research"
+        ],
+        "verifyNotes": "Softened 'shrinks the KV cache... fits on modest GPUs' to 'reduces memory... more practical on GPUs with limited memory', matching the source wording.",
+        "kind": "ai",
+        "title": "Introducing Olmicro: Small, efficient hybrid models built in the open",
+        "source": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/allenai/olmicro",
+        "track": "ai",
+        "publishedAt": "2026-11-30T16:17:39.000Z",
+        "minutes": 11,
+        "whySelected": "An open release of small, efficient hybrid model architectures with transparent training details."
+      },
+      {
+        "id": "9db1b00e30",
+        "tldr": "Nathan Lambert shares slides and recordings of three talks covering open language model post-training, the state of open models, and the economics of open models. He argues that post-training and open models are becoming intertwined.",
+        "keyIdea": "In about 18 months, post-training went from a fairly lightweight process to the core lever of frontier model progress. Underexplored questions include harness design, character training, open RL environments, reasoning efficiency, and scaling laws for RL and multi-agent systems.",
+        "whyItMatters": "Companies are converging on open-model post-training and inference products, but the economics are fragmented and it is unclear how future open model generations will be funded.",
+        "tags": [
+          "post-training",
+          "open-models",
+          "reinforcement-learning"
+        ],
+        "verifyNotes": "clean",
+        "kind": "ai",
+        "title": "My recent talks on the state of post-training & open models",
+        "source": "Interconnects",
+        "url": "https://www.interconnects.ai/p/my-recent-talks-on-the-state-of-post",
+        "track": "ai",
+        "publishedAt": "2026-11-30T14:15:28.000Z",
+        "minutes": 4,
+        "whySelected": "Nathan Lambert summarises the current state of post-training and open models."
+      },
+      {
+        "id": "e2ee4ad335",
+        "tldr": "Google Research built an evaluation framework in which a target agent with a hidden motive interacts with other simulated agents, including one representing the user. That user then recounts events to the assistant under test, which must infer the motive, and because the framework assigns the motive, the ground truth is verifiable by construction.",
+        "keyIdea": "Assistants operate in a user-mediated reality: they see social events only through the user's subjective, possibly biased account. Models are sensitive to user framing, need more detail than humans to predict correctly, and do not fully use clarification questions.",
+        "whyItMatters": "Everyday advice conversations are a huge share of real-world usage, and an assistant that adopts the user's premise can amplify one-sided assumptions, such as advising harshly against a colleague who was actually trying to help.",
+        "tags": [
+          "llm-evaluation",
+          "social-reasoning",
+          "multi-agent"
+        ],
+        "verifyNotes": "Corrected 'interacts with a simulated user' to 'interacts with other simulated agents, including one representing the user', per the source. Restructured the tldr into 2 sentences.",
+        "kind": "ai",
+        "title": "Verifiable Social Reasoning for LLM Assistants",
+        "source": "Google Research",
+        "url": "https://research.google/blog/verifiable-social-reasoning-for-llm-assistants/",
+        "track": "ai",
+        "publishedAt": "2026-11-25T17:10:27.000Z",
+        "minutes": 10,
+        "whySelected": "Google Research on making LLM social reasoning verifiable, which matters for assistant reliability."
+      }
+    ],
+    "concept": {
+      "track": "Databases",
+      "title": "Transactions and Isolation Levels: Dirty Reads, Phantoms, and Snapshot Isolation",
+      "minutes": 13,
+      "intro": "Most production data-corruption bugs are not crashes. They are concurrency bugs. Two requests read the same row, both decide something is allowed, and both write. Examples include double-booked seats, negative inventory, two users claiming the same username, and a balance that loses a deposit. These bugs pass every unit test because tests run one request at a time. They appear under load, are hard to reproduce, and usually come from assuming your database's default isolation level gives stronger guarantees than it does. Postgres, MySQL, Oracle, and SQL Server define 'Repeatable Read' and 'Serializable' differently, and the SQL standard's definitions are ambiguous. This lesson covers what each level actually prevents, how snapshot isolation works internally, and which anomalies it still allows, so you can choose the right tool: a stronger level, explicit locks, constraints, or a retry loop.",
+      "sections": [
+        {
+          "heading": "Prerequisites: transactions, ACID, and what 'isolation' means",
+          "body": "A transaction is a group of reads and writes that the database treats as one unit. ACID describes its guarantees. Atomicity means all of the writes happen or none do. Consistency means application invariants hold, and this is mostly your responsibility. Isolation means concurrent transactions do not interfere with each other. Durability means committed data survives a crash, usually via a write-ahead log flushed with fsync.\n\nThe ideal form of isolation is serializability. The result of running transactions concurrently equals the result of running them one at a time in some order. Fully serializable execution has a cost: more locking, more aborts, or less concurrency. Databases therefore offer weaker isolation levels that allow specific anomalies in exchange for throughput.\n\nThe ANSI SQL-92 standard defines four levels: Read Uncommitted, Read Committed, Repeatable Read, and Serializable. It defines them by three anomalies each level forbids. The 1995 paper 'A Critique of ANSI SQL Isolation Levels' by Berenson et al. showed this definition is incomplete. It omits lost updates and write skew, and it does not describe snapshot isolation, which is what most modern databases actually implement. Treat the ANSI names as rough labels, and check what your specific engine guarantees."
+        },
+        {
+          "heading": "The anomalies, concretely",
+          "body": "A dirty read happens when T1 reads a row T2 has written but not committed. If T2 rolls back, T1 acted on data that never existed. A dirty write happens when T1 overwrites T2's uncommitted write. Almost no production database allows dirty writes at any level.\n\nA non-repeatable read happens when T1 reads row X, T2 updates X and commits, and T1 reads X again and gets a different value. A phantom happens when T1 runs a query with a predicate, such as SELECT count(*) FROM bookings WHERE room=5 AND day='2026-12-01'. T2 then inserts a matching row and commits, and T1's re-run returns a different set of rows. The difference from a non-repeatable read is that the row did not exist before, so locking the rows you read cannot prevent it. You have to lock the range or predicate.\n\nTwo anomalies matter more in practice. A lost update is a read-modify-write race. Both T1 and T2 read balance=100, both add 10, and both write 110, so one deposit disappears. Write skew happens when T1 and T2 read the same set of rows, each checks an invariant, and each writes to different rows. Each write is valid alone, but together they break the invariant. The classic example: a rule says at least one doctor must be on call. Alice and Bob are both on call, and both request leave at the same moment. Each transaction sees two doctors on call and removes its own. Now nobody is on call. No row was written twice, so row-level conflict detection does not notice."
+        },
+        {
+          "heading": "Snapshot isolation and MVCC: how it actually works",
+          "body": "Most modern engines use MVCC (multi-version concurrency control). An update does not overwrite a row in place. It creates a new version tagged with the ID of the transaction that wrote it. Postgres stores old versions in the table heap and later reclaims them with VACUUM. MySQL InnoDB and Oracle keep old versions reconstructable in undo logs. When a transaction or statement takes a snapshot, it records which transactions had committed at that moment. Every read then returns the newest version visible to that snapshot. Readers never block writers and writers never block readers. That property is the main benefit.\n\nUnder Read Committed, each statement takes a fresh snapshot. You never see uncommitted data, but two SELECTs in the same transaction can disagree. Under snapshot isolation (SI), the whole transaction uses one snapshot taken at its first query. You get a consistent, point-in-time view of the entire database, so non-repeatable reads and read-only phantoms disappear. This is why SI suits reports, backups such as pg_dump, and multi-query reads that must agree with each other.\n\nFor writes, SI adds a rule. If two concurrent transactions update the same row, only one can commit. In Postgres, the second one blocks until the first finishes. If the first commits, the second fails with SQLSTATE 40001 ('could not serialize access due to concurrent update'). This rule is called first-updater-wins. It prevents lost updates on the same row. It does not prevent write skew, because write skew involves writes to different rows. SI is therefore strong, but it is not serializable."
+        },
+        {
+          "heading": "What each engine really gives you",
+          "body": "PostgreSQL defaults to Read Committed. Read Uncommitted behaves the same as Read Committed, so dirty reads are impossible. Repeatable Read is true snapshot isolation. It prevents phantoms in reads, which is stronger than the standard requires, and it aborts lost updates with 40001. Serializable, available since 9.1, is SSI (Serializable Snapshot Isolation). It runs as SI but also tracks read-write dependencies between transactions using predicate 'SIRead' locks that never block. When it detects a dangerous pattern that could produce a non-serializable result, it aborts one transaction. Write skew is therefore caught. The cost is some false-positive aborts and memory for tracking. For moderately contended workloads, overhead is often single-digit to low tens of percent, but it depends heavily on the workload.\n\nMySQL InnoDB defaults to Repeatable Read, and its behaviour differs from Postgres. A plain SELECT reads from a transaction-wide snapshot. However, UPDATE, DELETE, and SELECT ... FOR UPDATE/FOR SHARE read the latest committed version and take next-key locks (row plus gap locks), which block phantom inserts within the locked range. InnoDB has no first-updater-wins check. A read-modify-write done as a plain SELECT followed by an UPDATE silently loses updates under its default level. Its gap locks also cause frequent deadlocks on insert-heavy tables. Many teams switch to Read Committed for this reason. InnoDB's Serializable converts plain SELECTs into shared locking reads, using two-phase locking (2PL) rather than SSI.\n\nOracle's 'SERIALIZABLE' is actually snapshot isolation and allows write skew. SQL Server defaults to lock-based Read Committed, where readers block on writers. It offers READ_COMMITTED_SNAPSHOT (RCSI, per-statement MVCC), a SNAPSHOT level (true SI), and a lock-based SERIALIZABLE that uses key-range locks. CockroachDB defaults to Serializable. The practical lesson is to read your engine's documentation. 'Repeatable Read' in Postgres and in MySQL are different contracts."
+        },
+        {
+          "heading": "Fixing races: choose the narrowest correct tool",
+          "body": "Atomic updates handle counters and balances. UPDATE accounts SET balance = balance + 10 WHERE id = 1 performs the read and write as one row-locked operation, so updates are never lost at any level. Pair it with a CHECK (balance >= 0) constraint or a conditional WHERE balance >= 10, and verify the affected row count.\n\nConstraints handle uniqueness and existence invariants. A UNIQUE index stops duplicate usernames regardless of isolation level, because the index serializes conflicting inserts. Postgres exclusion constraints, such as EXCLUDE USING gist (room WITH =, during WITH &&), stop overlapping bookings. Constraints are the cheapest and most reliable fix whenever the invariant can be expressed as one.\n\nExplicit locking handles invariants across multiple rows. SELECT ... FOR UPDATE on the rows your decision depends on turns write skew into a queue. For the doctors example, lock all on-call rows for the shift. The limitation is that you cannot lock rows that do not exist yet, which is the phantom case. The usual workaround is to materialise the conflict: lock a parent row, such as the shift or room, that every competing transaction must touch.\n\nSerializable plus retries is the general solution. Run the transaction at SERIALIZABLE, and on SQLSTATE 40001 or 40P01 (deadlock), retry the whole transaction from the start, with jittered backoff and a cap of around 3 to 5 attempts. Two conditions apply. The transaction must be safe to re-run, so do not send emails or call payment APIs inside it. And the retry must happen above the transaction boundary, because retrying a single statement is wrong. Under heavy contention on hot rows, abort rates can climb sharply. Monitor them, and keep transactions short."
+        },
+        {
+          "heading": "Failure modes and what experienced engineers do differently",
+          "body": "The most common silent failure is the long-running transaction. Under MVCC, an open snapshot pins every row version created after it. A transaction left idle for six hours, for example a forgotten psql session, a reporting job, or an ORM session that never commits, stops Postgres VACUUM from reclaiming dead tuples across the whole cluster. Tables bloat, index scans slow down, and in extreme cases you approach transaction-ID wraparound. In MySQL the equivalent is history list length growth in the undo log. Set idle_in_transaction_session_timeout and statement_timeout. Alert on the age of the oldest transaction. Run analytics on a replica.\n\nThe second failure is doing network I/O inside a transaction. A transaction that holds row locks while calling a 2-second third-party API serialises every request touching those rows. It also extends snapshot lifetime and inflates retry cost. Read, decide, and write inside the transaction. Do external calls before it, or after it using an outbox table.\n\nThe third failure is assuming the ORM manages isolation correctly. Most ORMs default to the database's level and wrap each request in one transaction, so a check-then-insert in application code is a race. Hibernate, Django, Rails, and Prisma all need explicit select_for_update, lock, or optimistic version columns. Optimistic locking (UPDATE ... SET version = version + 1 WHERE id = ? AND version = ?, then check that one row was affected) is a good default for user-edited records with low contention.\n\nIn practice, keep Read Committed as the default for OLTP. Use atomic updates and constraints for most invariants. Use FOR UPDATE or a materialised lock row for cross-row rules. Reserve SERIALIZABLE, with a tested retry wrapper, for the small set of transactions where correctness is hard to reason about. Use Repeatable Read or snapshot isolation for read-only reports that need a consistent view. Write a concurrency test that runs the critical path 50 times in parallel threads and asserts the invariant still holds."
+        }
+      ],
+      "diagram": "Write skew under Snapshot Isolation (rule: >= 1 doctor on call)\n\nTime   T1 (Alice)                         T2 (Bob)\n----   --------------------------------   --------------------------------\n t1    BEGIN (snapshot S1)\n t2                                       BEGIN (snapshot S2)\n t3    SELECT count(*) on_call  -> 2\n t4                                       SELECT count(*) on_call  -> 2\n t5    UPDATE doctors SET on_call=false\n         WHERE name='Alice'   (row A)\n t6                                       UPDATE doctors SET on_call=false\n                                            WHERE name='Bob'     (row B)\n t7    COMMIT  ok\n t8                                       COMMIT  ok  <- different rows,\n                                                         no write conflict\nResult: on_call = 0. Invariant broken.\n\nFix options:\n  SSI (Postgres SERIALIZABLE) -> one COMMIT fails with 40001, app retries\n  SELECT ... FOR UPDATE on all on-call rows at t3/t4 -> T2 waits for T1",
+      "commonMistakes": [
+        "Assuming 'Repeatable Read' means the same thing everywhere. In Postgres it is snapshot isolation and aborts lost updates. In MySQL InnoDB, a plain SELECT then UPDATE silently loses updates. Oracle's 'Serializable' allows write skew.",
+        "Implementing check-then-act in application code (SELECT to check availability, then INSERT) under Read Committed or snapshot isolation without a unique or exclusion constraint, FOR UPDATE, or SERIALIZABLE. This produces double bookings and duplicates under load.",
+        "Using SERIALIZABLE without a retry loop, or retrying only the failing statement instead of the whole transaction. Doing non-idempotent side effects such as emails or payments inside a transaction that may be retried.",
+        "Leaving transactions open for long periods (idle ORM sessions, long reports on the primary, network calls inside transactions). This pins old MVCC versions, bloats tables, blocks VACUUM or undo purge, and holds locks that cause pile-ups."
+      ],
+      "interviewQuestions": [
+        "Two users click 'book' on the last seat at the same moment, and your service runs on Postgres at Read Committed. How do you guarantee only one succeeds? Hint: compare a conditional atomic UPDATE with row-count check, a UNIQUE or exclusion constraint, SELECT FOR UPDATE, and SERIALIZABLE with retries. Explain which you would pick and why.",
+        "Explain write skew and why snapshot isolation does not prevent it. How does Postgres SERIALIZABLE (SSI) detect it? Hint: SI only checks write-write conflicts on the same row. SSI tracks read-write dependencies with non-blocking predicate locks and aborts when it finds a dangerous structure of two consecutive rw-dependencies.",
+        "Your Postgres tables are bloating and queries are slowing down, but autovacuum is running. What do you investigate? Hint: look at the oldest xmin in pg_stat_activity (long or idle-in-transaction sessions), stale replication slots, hot_standby_feedback on replicas, and abandoned prepared transactions. MVCC cannot reclaim versions an open snapshot might still need."
+      ],
+      "questions": [
+        "What is the difference between a non-repeatable read and a phantom, and why can row locks alone not prevent phantoms?",
+        "Under snapshot isolation, when is the snapshot taken, and what happens in Postgres when two concurrent Repeatable Read transactions update the same row?",
+        "Name three ways to prevent a lost update on an account balance, and state which one works correctly even at Read Committed in every major database."
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "estimate",
+        "level": "basic",
+        "pos": "noun/verb",
+        "ipa": "/ˈɛstɪmət/ (noun), /ˈɛstɪmeɪt/ (verb)",
+        "syllables": "es-ti-mate",
+        "meaning": "A careful guess about how much time, money or effort something will take; to make that guess.",
+        "examples": [
+          "My estimate is three days, but that depends on the API being ready.",
+          "Can you estimate how long the migration will take before Friday's planning meeting?"
+        ],
+        "synonyms": [
+          "approximation",
+          "projection",
+          "forecast"
+        ],
+        "commonMistake": "The noun and verb sound different: the noun ends in '-mət' and the verb ends in '-mate'. Also, say 'give an estimate', not 'do an estimation'.",
+        "etymology": "From Latin 'aestimare', to value or appraise.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "agenda",
+        "level": "basic",
+        "pos": "noun",
+        "ipa": "/əˈdʒɛndə/",
+        "syllables": "a-gen-da",
+        "meaning": "A list of topics to discuss in a meeting.",
+        "examples": [
+          "Let's add the release date to today's agenda.",
+          "I'll send the agenda before the call so everyone can prepare."
+        ],
+        "synonyms": [
+          "schedule",
+          "plan",
+          "list of topics"
+        ],
+        "commonMistake": "In English, 'agenda' means a meeting's topic list, not a personal diary or calendar. Use 'planner' or 'calendar' for those.",
+        "etymology": "Latin 'agenda', 'things to be done'.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "reliable",
+        "level": "basic",
+        "pos": "adj",
+        "ipa": "/rɪˈlaɪəbəl/",
+        "syllables": "re-li-a-ble",
+        "meaning": "Able to be trusted to work well or behave as expected every time.",
+        "examples": [
+          "We need a more reliable way to run these background jobs.",
+          "She's very reliable. If she says it'll be done by Monday, it will be."
+        ],
+        "synonyms": [
+          "dependable",
+          "trustworthy",
+          "consistent"
+        ],
+        "commonMistake": "Don't confuse it with 'reliant' (depending on something). 'The service is reliant on Redis' is not the same as 'the service is reliable'.",
+        "etymology": "From 'rely' + '-able'; 'rely' comes from Old French 'relier', to bind together.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "impact",
+        "level": "basic",
+        "pos": "noun/verb",
+        "ipa": "/ˈɪmpækt/",
+        "syllables": "im-pact",
+        "meaning": "The effect or result something has, especially an important one.",
+        "examples": [
+          "The change cut page load time by 40%, which had a big impact on sign-ups.",
+          "What was the impact on customers during the incident?"
+        ],
+        "synonyms": [
+          "effect",
+          "influence",
+          "result"
+        ],
+        "commonMistake": "Say 'an impact on something', not 'an impact to' or 'an impact for'.",
+        "etymology": "From Latin 'impactus', pushed or struck against.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "run into",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/rʌn ˈɪntuː/",
+        "syllables": "run in-to",
+        "meaning": "To unexpectedly meet a problem or difficulty, or to meet a person by chance.",
+        "examples": [
+          "We ran into a permissions issue when deploying to staging.",
+          "I ran into my old manager at the coffee shop yesterday."
+        ],
+        "synonyms": [
+          "encounter",
+          "come across",
+          "hit"
+        ],
+        "commonMistake": "Don't say 'run into with a problem'. The correct form is 'run into a problem'.",
+        "etymology": "Phrasal verb from 'run' + 'into', in the sense of colliding with something.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "point out",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/pɔɪnt ˈaʊt/",
+        "syllables": "point out",
+        "meaning": "To tell someone about something so they notice it, often a fact or a problem.",
+        "examples": [
+          "Thanks for pointing out that bug in the review.",
+          "He pointed out that the deadline clashes with the holidays."
+        ],
+        "synonyms": [
+          "highlight",
+          "mention",
+          "call attention to"
+        ],
+        "commonMistake": "Avoid saying 'point out about something'. Say 'point out something' or 'point out that...'.",
+        "etymology": "Literally, to show something with a finger; it later came to mean showing by words.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "keep in mind",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/kiːp ɪn ˈmaɪnd/",
+        "syllables": "keep in mind",
+        "meaning": "To remember or consider something when making a decision or doing a task.",
+        "examples": [
+          "Keep in mind that this endpoint is also used by the mobile app.",
+          "I'll keep that in mind for next time."
+        ],
+        "synonyms": [
+          "bear in mind",
+          "remember",
+          "take into account"
+        ],
+        "commonMistake": "Don't say 'keep in my mind' in general advice. The fixed phrase is 'keep in mind', or 'keep it in mind'.",
+        "etymology": "An idiom from Middle English, meaning to hold something in your thoughts.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "worth it",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˈwɜːrθ ɪt/",
+        "syllables": "worth it",
+        "meaning": "Having enough benefit to justify the time, cost or effort.",
+        "examples": [
+          "Writing the tests took a day, but it was worth it because we caught two bugs.",
+          "Is it worth it to rewrite the module now, or should we wait?"
+        ],
+        "synonyms": [
+          "worthwhile",
+          "justified",
+          "beneficial"
+        ],
+        "commonMistake": "Don't say 'it worths it'. 'Worth' is not a verb, so say 'it's worth it'.",
+        "etymology": "From Old English 'weorth', meaning value.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "handle",
+        "level": "basic",
+        "pos": "verb",
+        "ipa": "/ˈhændəl/",
+        "syllables": "han-dle",
+        "meaning": "To deal with, manage or take care of a situation, task or problem.",
+        "examples": [
+          "I'll handle the communication with the client.",
+          "Our code doesn't handle empty input correctly yet."
+        ],
+        "synonyms": [
+          "manage",
+          "deal with",
+          "take care of"
+        ],
+        "commonMistake": "Don't add 'with'. Say 'handle the issue', not 'handle with the issue'.",
+        "etymology": "From Old English 'handlian', to touch or hold with the hands.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "temporary",
+        "level": "basic",
+        "pos": "adj",
+        "ipa": "/ˈtɛmpərɛri/",
+        "syllables": "tem-po-rar-y",
+        "meaning": "Lasting or used for only a limited time, not permanent.",
+        "examples": [
+          "This is a temporary fix until we refactor the cache layer.",
+          "She's on a temporary contract for six months."
+        ],
+        "synonyms": [
+          "short-term",
+          "interim",
+          "provisional"
+        ],
+        "commonMistake": "Native speakers often say it in three syllables ('TEM-puh-rer-ee'), but don't drop the middle sounds completely and say 'tempory'.",
+        "etymology": "From Latin 'temporarius', from 'tempus' (time).",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "make sense",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/meɪk ˈsɛns/",
+        "syllables": "make sense",
+        "meaning": "To be clear and easy to understand, or to be a reasonable choice.",
+        "examples": [
+          "Does that make sense, or should I explain the flow again?",
+          "It makes sense to split the service before we add more features."
+        ],
+        "synonyms": [
+          "be clear",
+          "add up",
+          "be reasonable"
+        ],
+        "commonMistake": "Avoid 'it has sense'. English uses 'it makes sense'.",
+        "etymology": "An idiom using 'sense' in its meaning of 'meaning' or 'reason'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "struggle",
+        "level": "basic",
+        "pos": "verb/noun",
+        "ipa": "/ˈstrʌɡəl/",
+        "syllables": "strug-gle",
+        "meaning": "To try hard to do something that is difficult.",
+        "examples": [
+          "The team struggled to hit the deadline because of changing requirements.",
+          "I struggled with recursion at first, but practice helped."
+        ],
+        "synonyms": [
+          "have difficulty",
+          "wrestle with",
+          "find it hard"
+        ],
+        "commonMistake": "Use 'struggle with something' or 'struggle to do something', not 'struggle doing something' in formal speech.",
+        "etymology": "From Middle English 'struglen', of uncertain origin, possibly Scandinavian.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "prioritize",
+        "level": "basic",
+        "pos": "verb",
+        "ipa": "/praɪˈɒrɪtaɪz/",
+        "syllables": "pri-or-i-tize",
+        "meaning": "To decide which tasks are most important and do them first.",
+        "examples": [
+          "We need to prioritize the security fix over the new dashboard.",
+          "How do you prioritize when everything feels urgent?"
+        ],
+        "synonyms": [
+          "rank",
+          "put first",
+          "focus on"
+        ],
+        "commonMistake": "Say 'prioritize X over Y', not 'prioritize X than Y'.",
+        "etymology": "From 'priority', from Latin 'prior' (former, first).",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "constraint",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/kənˈstreɪnt/",
+        "syllables": "con-straint",
+        "meaning": "A limit or restriction that affects what you can do or how you design something.",
+        "examples": [
+          "Given our memory constraints, we can't load the whole dataset at once.",
+          "The main constraint was time. We had two weeks to ship."
+        ],
+        "synonyms": [
+          "limitation",
+          "restriction",
+          "boundary"
+        ],
+        "commonMistake": "Don't confuse it with 'restraint', which means self-control or physical holding back. In design discussions, say 'constraint'.",
+        "etymology": "From Latin 'constringere', to bind tightly.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "rationale",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˌræʃəˈnæl/",
+        "syllables": "ra-tion-ale",
+        "meaning": "The reasons behind a decision or plan.",
+        "examples": [
+          "Can you write up the rationale for choosing Postgres over MongoDB?",
+          "The rationale was simple: fewer moving parts meant fewer failures."
+        ],
+        "synonyms": [
+          "reasoning",
+          "justification",
+          "basis"
+        ],
+        "commonMistake": "Don't confuse it with 'rational' (adj, logical). The noun ends with a stressed '-nal': ra-shuh-NAL.",
+        "etymology": "From Latin 'rationalis', from 'ratio' (reason).",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "feasible",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈfiːzəbəl/",
+        "syllables": "fea-si-ble",
+        "meaning": "Possible and practical to do.",
+        "examples": [
+          "Is it feasible to migrate all users this quarter?",
+          "A full rewrite isn't feasible with our current team size."
+        ],
+        "synonyms": [
+          "viable",
+          "doable",
+          "practicable"
+        ],
+        "commonMistake": "It means 'practically possible', not 'probable' or 'likely'. Something can be feasible but unlikely.",
+        "etymology": "From Old French 'faisable', from 'faire' (to do).",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "escalate",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈɛskəleɪt/",
+        "syllables": "es-ca-late",
+        "meaning": "To pass a problem to someone with more authority, or to become more serious.",
+        "examples": [
+          "If the vendor doesn't respond by noon, we'll escalate it to their account manager.",
+          "The incident escalated quickly once the database went down."
+        ],
+        "synonyms": [
+          "raise",
+          "intensify",
+          "refer upward"
+        ],
+        "commonMistake": "Say 'escalate an issue to someone', not 'escalate someone'.",
+        "etymology": "A back-formation from 'escalator', from Latin 'scala' (ladder).",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "accountable",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/əˈkaʊntəbəl/",
+        "syllables": "ac-count-a-ble",
+        "meaning": "Responsible for something and expected to explain or answer for the result.",
+        "examples": [
+          "I was accountable for the release, so I led the post-mortem when it failed.",
+          "Each team is accountable for its own service's uptime."
+        ],
+        "synonyms": [
+          "responsible",
+          "answerable",
+          "liable"
+        ],
+        "commonMistake": "Use 'accountable for something' and 'accountable to someone'. Don't say 'accountable of'.",
+        "etymology": "From Old French 'aconter', to reckon or account.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      }
+    ],
+    "grammar": {
+      "topic": "Phrasal verbs engineers use every day",
+      "minutes": 6,
+      "explanation": "A phrasal verb is a verb plus a particle (up, down, out, off, into, over, back…) that together carry one meaning, often different from the verb alone. Key rules: (1) Separable phrasal verbs can take the object in the middle or at the end: 'roll back the release' / 'roll the release back'. BUT if the object is a pronoun (it, them, this), it MUST go in the middle: 'roll it back', never 'roll back it'. (2) Inseparable phrasal verbs keep the verb and particle together: 'look into the bug', 'run into an issue', 'follow up on the ticket'. (3) Some phrasal verbs have a noun form written as one word or with a hyphen: 'to set up' (verb) vs. 'the setup' (noun); 'to follow up' vs. 'a follow-up'; 'to roll out' vs. 'the rollout'. Examples: 'Can you look into the latency spike after standup?' | 'We ran into a race condition during load testing.' | 'Let's roll it back and figure out the root cause.' | 'I'll set up the CI pipeline and follow up with you tomorrow.' | 'We need to break down this epic into smaller stories.'",
+      "commonErrors": [
+        {
+          "wrong": "The deploy failed, so we rolled back it.",
+          "right": "The deploy failed, so we rolled it back.",
+          "why": "With a separable phrasal verb, a pronoun object must go between the verb and the particle."
+        },
+        {
+          "wrong": "I will look the issue into today.",
+          "right": "I will look into the issue today.",
+          "why": "'Look into' is inseparable; the object always comes after the particle."
+        },
+        {
+          "wrong": "Can you setup the environment for me?",
+          "right": "Can you set up the environment for me?",
+          "why": "The verb is two words ('set up'); 'setup' as one word is the noun ('the setup is ready')."
+        },
+        {
+          "wrong": "Let's discuss about it and come back to you.",
+          "right": "Let's talk it over and get back to you.",
+          "why": "'Discuss' takes no 'about', and 'get back to someone' is the natural phrasal verb for replying later."
+        },
+        {
+          "wrong": "We faced into a memory leak in production.",
+          "right": "We ran into a memory leak in production.",
+          "why": "'Run into' means to encounter a problem unexpectedly; 'face into' is not an English phrasal verb."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "The new version caused errors, so we had to roll ___ to the previous release.",
+          "answer": "back",
+          "explanation": "'Roll back' means to revert to an earlier version."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "I don't know why the tests are flaky yet, but I'll look ___ it this afternoon.",
+          "answer": "into",
+          "explanation": "'Look into' means to investigate."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "This task is too big. Let's break it ___ into smaller tickets.",
+          "answer": "down",
+          "explanation": "'Break down' means to divide something into smaller parts."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "The feature flag is causing problems, please turn off it.",
+          "answer": "The feature flag is causing problems, please turn it off.",
+          "explanation": "'Turn off' is separable; the pronoun 'it' must go in the middle."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "I'll followup with the design team and come back to you by Friday.",
+          "answer": "I'll follow up with the design team and get back to you by Friday.",
+          "explanation": "The verb is two words ('follow up'), and 'get back to you' is the standard phrase for replying later."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "We are going to roll the new API out gradually, the rollout will finish next week, and then we will phase the old one off.",
+          "answer": "We are going to roll the new API out gradually, the rollout will finish next week, and then we will phase the old one out.",
+          "explanation": "The correct phrasal verb is 'phase out', meaning to remove something gradually."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "Give a 1-2 minute standup update: what you worked on yesterday, what you plan to do today, and one blocker. Use at least three phrasal verbs.",
+        "tips": [
+          "Use the structure 'Yesterday I… / Today I'll… / I'm blocked on…' so your update is easy to follow.",
+          "Name the blocker clearly and say who can help, e.g. 'I need someone from infra to sign off on it.'"
+        ],
+        "usefulPhrases": [
+          "Yesterday I wrapped up the refactor of…",
+          "Today I'm going to look into…",
+          "I ran into an issue with… and I need help to sort it out."
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "In a post-incident review, explain for 1-2 minutes what went wrong in a recent outage (real or invented), how the team responded, and what you will do to prevent it from happening again.",
+        "tips": [
+          "Use past tense for the timeline and 'going to' or 'will' for the action items.",
+          "Stay neutral and blameless: describe what the system did, not who made a mistake."
+        ],
+        "usefulPhrases": [
+          "Around 3 p.m. the service went down because…",
+          "We rolled back the deployment and brought the system back up.",
+          "Going forward, we'll set up an alert to catch this earlier."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "An interviewer asks: 'Tell me about a time you had to debug a difficult problem.' Answer in 1-2 minutes using the STAR structure (Situation, Task, Action, Result).",
+        "tips": [
+          "Spend most of your time on the Action part, and describe the steps you took in order.",
+          "End with a measurable result, e.g. 'latency dropped by 40%'."
+        ],
+        "usefulPhrases": [
+          "We kept running into intermittent timeouts…",
+          "I narrowed it down to…",
+          "Once I figured out the root cause, I…"
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Explain a technical topic simply: describe how caching works to an interviewer who says, 'Explain it as if I'm not an engineer.' Use one everyday analogy.",
+        "tips": [
+          "Start with a one-sentence definition before you give the analogy.",
+          "Avoid jargon. If you need a technical term, explain it right away."
+        ],
+        "usefulPhrases": [
+          "Put simply, a cache is…",
+          "Think of it like keeping your most-used tools on your desk instead of going back to the storeroom.",
+          "The trade-off is that the data can get out of date, so we need to clear it out sometimes."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "A non-technical friend asks why their phone app keeps crashing after an update. Explain for 1-2 minutes, in simple terms, what might be happening and what they can try.",
+        "tips": [
+          "Use short sentences and check that they understand: 'Does that make sense?'",
+          "Give them two or three concrete steps they can take."
+        ],
+        "usefulPhrases": [
+          "Sometimes a new version comes out with a bug in it.",
+          "Try logging out and then logging back in.",
+          "If that doesn't work, you could uninstall it and set it up again."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Describe your weekend plans or a recent personal project (for example, setting up a home server or learning a new hobby) to a colleague over coffee, for 1-2 minutes.",
+        "tips": [
+          "Use phrasal verbs from daily life too: 'pick up', 'end up', 'try out'.",
+          "Ask a question back at the end to keep the conversation going."
+        ],
+        "usefulPhrases": [
+          "I finally got around to…",
+          "I ended up spending the whole Saturday on…",
+          "I'd like to try out… What about you?"
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a 4-5 sentence Slack message to your team explaining that tonight's deployment is postponed, why, and when you will follow up. Use at least three phrasal verbs.",
+        "tip": "Put the most important information (what changed and the new timing) in the first sentence. Teammates often read only the first line."
+      },
+      {
+        "prompt": "Write a short pull request description (5-6 sentences) for a change that fixes a bug. Include what the problem was, how you tracked it down, and how reviewers can test it.",
+        "tip": "Use clear headings such as 'Problem', 'Fix' and 'How to test', and write each line in the present tense ('This PR sets up…')."
+      }
+    ]
+  }
+}

@@ -109,7 +109,26 @@
     "abb9f28457",
     "61dcf11694",
     "42f8ff4184",
-    "ff915f70f4"
+    "ff915f70f4",
+    "890c57ba47",
+    "405d0ecd03",
+    "60f2d6dce4",
+    "ca5d3e830d",
+    "bda5de5f5e",
+    "c8e3a76d5c",
+    "15d72e071d",
+    "eba37f589e",
+    "14f0b40503",
+    "ccaa0156e3",
+    "3b4cedcfd4",
+    "669406732a",
+    "7c0fb66e77",
+    "2d0e42fd17",
+    "2d89a39c99",
+    "1ce9d49b27",
+    "4dbb5820bd",
+    "9db1b00e30",
+    "e2ee4ad335"
   ],
   "words": [
     "nuance",
@@ -219,7 +238,25 @@
     "maintainable",
     "follow-through",
     "overhaul",
-    "candid"
+    "candid",
+    "estimate",
+    "agenda",
+    "reliable",
+    "impact",
+    "run into",
+    "point out",
+    "keep in mind",
+    "worth it",
+    "handle",
+    "temporary",
+    "make sense",
+    "struggle",
+    "prioritize",
+    "constraint",
+    "rationale",
+    "feasible",
+    "escalate",
+    "accountable"
   ],
   "seenTitles": [
     {
@@ -771,6 +808,101 @@
       "id": "ff915f70f4",
       "title": "Meaningful Human-in-the-Loop Checking of GenAI Synthesis for Restricted Languages",
       "date": "2026-11-30"
+    },
+    {
+      "id": "890c57ba47",
+      "title": "Deterministic Simulation Testing",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "405d0ecd03",
+      "title": "Uncovering Hidden TCP Throttling in the Linux Kernel",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "60f2d6dce4",
+      "title": "How Netflix Turns Low-Fidelity Media into Production-Grade HDR with GlowNet",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "ca5d3e830d",
+      "title": "Post-quantum cryptography is still safe",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "bda5de5f5e",
+      "title": "Microsoft Fixes Nearly 1,100 Security Vulnerabilities",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "c8e3a76d5c",
+      "title": "Usb2shell: Root on Linux from a USB Plug-In",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "15d72e071d",
+      "title": "No WiFi on British Airways today: SSL certificate expired",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "eba37f589e",
+      "title": "Roc version 0.1.0, eight years in the making",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "14f0b40503",
+      "title": "Microservices are your last resort – with Sam Newman",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "ccaa0156e3",
+      "title": "Announcing the Centre for Cryptographic Trust Infrastructure (CCTI)",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "3b4cedcfd4",
+      "title": "Go Turns 17",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "669406732a",
+      "title": "CTO of ‘RansomwareHelp’ Indicted for Wire Fraud",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "7c0fb66e77",
+      "title": "Fragments: November 20",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "2d0e42fd17",
+      "title": "Shipping 100+ PRs to production in a week",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "2d89a39c99",
+      "title": "Airbnb’s Same-Day Bug Fix Pipeline for Prod LLMs",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "1ce9d49b27",
+      "title": "A Visual Guide to Agent Harnesses",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "4dbb5820bd",
+      "title": "Introducing Olmicro: Small, efficient hybrid models built in the open",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "9db1b00e30",
+      "title": "My recent talks on the state of post-training & open models",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "e2ee4ad335",
+      "title": "Verifiable Social Reasoning for LLM Assistants",
+      "date": "2026-12-01"
     }
   ]
 }
