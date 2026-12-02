@@ -128,7 +128,26 @@
     "1ce9d49b27",
     "4dbb5820bd",
     "9db1b00e30",
-    "e2ee4ad335"
+    "e2ee4ad335",
+    "76d13d5cd4",
+    "1fee0829e3",
+    "bbd0a27e75",
+    "8bc07deb0c",
+    "6733922862",
+    "05bb573220",
+    "224096a5af",
+    "f0d8b04b84",
+    "ed87db155d",
+    "297c6a54c3",
+    "bb62c58269",
+    "840371f9b7",
+    "968890e3b7",
+    "10f701649d",
+    "a404d4615f",
+    "61444d911f",
+    "2fab1b5d17",
+    "8ce253a3f8",
+    "8b8a419f00"
   ],
   "words": [
     "nuance",
@@ -256,7 +275,25 @@
     "rationale",
     "feasible",
     "escalate",
-    "accountable"
+    "accountable",
+    "swamped",
+    "slip",
+    "spot",
+    "chase up",
+    "last-minute",
+    "granular",
+    "overhead",
+    "brittle",
+    "ambiguous",
+    "attribute to",
+    "bolster",
+    "lean on",
+    "surface",
+    "weigh up",
+    "prerequisite",
+    "throughput",
+    "sustainable",
+    "phase out"
   ],
   "seenTitles": [
     {
@@ -903,6 +940,101 @@
       "id": "e2ee4ad335",
       "title": "Verifiable Social Reasoning for LLM Assistants",
       "date": "2026-12-01"
+    },
+    {
+      "id": "76d13d5cd4",
+      "title": "A Correctness Approach for Modern Systems Software",
+      "date": "2026-12-02"
+    },
+    {
+      "id": "1fee0829e3",
+      "title": "Shipping WebMCP tools in storefronts and Checkout",
+      "date": "2026-12-02"
+    },
+    {
+      "id": "bbd0a27e75",
+      "title": "How Pinterest Built LLM-Powered Search in 20 Languages With Minimal Training",
+      "date": "2026-12-02"
+    },
+    {
+      "id": "8bc07deb0c",
+      "title": "How Anthropic builds software in 2026 with Katelyn Lesse",
+      "date": "2026-12-02"
+    },
+    {
+      "id": "6733922862",
+      "title": "Amazon S3 now supports reading parts of multipart uploads in progress",
+      "date": "2026-12-02"
+    },
+    {
+      "id": "05bb573220",
+      "title": "Creating Beveled Corners with “corner-shape”",
+      "date": "2026-12-02"
+    },
+    {
+      "id": "224096a5af",
+      "title": "Ty 1.0: Fast Python type checker and language server",
+      "date": "2026-12-02"
+    },
+    {
+      "id": "f0d8b04b84",
+      "title": "ATProto's private data protocol is now in beta",
+      "date": "2026-12-02"
+    },
+    {
+      "id": "ed87db155d",
+      "title": "Private vulnerability reporting is reshaping open source security on GitHub",
+      "date": "2026-12-02"
+    },
+    {
+      "id": "297c6a54c3",
+      "title": "Fake Meta Ads Manager apps passed App Store review; two ran as Apple's top ad",
+      "date": "2026-12-02"
+    },
+    {
+      "id": "bb62c58269",
+      "title": "Nvdriver is a clean-room, open-source Rust Linux kernel driver for Nvidia GPUs",
+      "date": "2026-12-02"
+    },
+    {
+      "id": "840371f9b7",
+      "title": "C++ needs to catch up",
+      "date": "2026-12-02"
+    },
+    {
+      "id": "968890e3b7",
+      "title": "The Explorer Pattern for product invention and development.",
+      "date": "2026-12-02"
+    },
+    {
+      "id": "10f701649d",
+      "title": "Large CSV imports in Datasette (Datasette Advent Day 1)",
+      "date": "2026-12-02"
+    },
+    {
+      "id": "a404d4615f",
+      "title": "More agents, fewer blind spots: Inside GitHub Copilot code review",
+      "date": "2026-12-02"
+    },
+    {
+      "id": "61444d911f",
+      "title": "Claude 5-minute prompt cache vs GPT 30-minute cache: the cost of pauses",
+      "date": "2026-12-02"
+    },
+    {
+      "id": "2fab1b5d17",
+      "title": "Amazon Ergo: A fast, cost-effective open-weights model",
+      "date": "2026-12-02"
+    },
+    {
+      "id": "8ce253a3f8",
+      "title": "Introducing DR Tulu 2: An open deep research agent trained in diverse simulated environments",
+      "date": "2026-12-02"
+    },
+    {
+      "id": "8b8a419f00",
+      "title": "How Gemini 4 Put Google DeepMind Back at the Frontier — Melvin Johnson & Omar Sanseviero",
+      "date": "2026-12-02"
     }
   ]
 }

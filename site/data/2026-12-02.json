@@ -1,0 +1,1124 @@
+{
+  "schema": 1,
+  "date": "2026-12-02",
+  "generatedAt": "2026-12-02T04:45:00.741Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "76d13d5cd4",
+        "tldr": "Marc Brooker built 'lease client', a Rust distributed lock client backed by Aurora DSQL or DynamoDB, as a showcase of layered correctness techniques: a spec, Lean proofs on the real code, model checking, refinement proofs, deterministic simulation and mutation testing. He did it with about three hours of his own time and a day of Kiro's time, without reading a single line of the implementation.",
+        "beforeYouRead": [
+          {
+            "term": "Lease / distributed lock",
+            "explain": "A lock held for a bounded time. Mutual exclusion holds only if the holder checks validity and finishes its work within a known time window, so the lock depends on assumptions about clocks."
+          },
+          {
+            "term": "Fencing token / fenced write",
+            "explain": "A number that increases each time the lock changes hands. The data store rejects writes carrying a stale token, so a client that has lost the lock cannot corrupt data, whatever its clock says."
+          },
+          {
+            "term": "Model checking (bounded)",
+            "explain": "Exhaustively exploring every reachable state of a small instance of a protocol and checking a safety property at each step. It is strong evidence, but it only covers the instance sizes you chose."
+          },
+          {
+            "term": "Inductive invariant",
+            "explain": "A property shown to hold initially and to be preserved by every possible step. That proves it for all instance sizes, not just the ones explored."
+          },
+          {
+            "term": "Deterministic simulation testing",
+            "explain": "Running the system in a simulated, reproducible environment where time, scheduling and failures are controlled. Rare interleavings can then be injected and replayed exactly."
+          },
+          {
+            "term": "Mutation testing / vacuity",
+            "explain": "Deliberately breaking code or properties to confirm that tests and proofs fail. A 'vacuous' proof is one that passes because it proves nothing meaningful."
+          },
+          {
+            "term": "Linearizable reads / strict serializability",
+            "explain": "Consistency guarantees under which operations appear to take effect atomically, in an order consistent with real time. The lock's correctness relies on the store providing them."
+          }
+        ],
+        "keyIdeas": [
+          "Rigour is aimed at systems software (low-level components such as databases, schedulers and object stores) because of leverage: bugs there make everything built on top behave unexpectedly. Brooker says he would not set this bar for most business logic.",
+          "The API resists misuse in two ways. 'is_valid' makes the timing requirement explicit (check, then act within max_pause). A clock-free fenced write API returns Applied or Rejected, so writes to the same store do not depend on time or clock skew.",
+          "The code is split into a no-IO core crate holding the lease algorithm and a client crate holding the DSQL/DynamoDB interactions. All runtime code is safe Rust, with no 'unsafe' enforced at build time.",
+          "Aeneas translates the actual Rust core into Lean. Proofs show it does not panic and implements the core timing logic correctly. A Lean refinement proof links this to the Veil model, whose inductive invariants prove P2 (a session that acquires the lock later gets a strictly higher fence, and the store's fence never decreases) and P3 (every successful fenced operation was issued by the session the store named as owner when it took effect).",
+          "Veil model checking of a small instance (two clients, three steps, three writes) explores 10,198,126 unique states. Inductive invariants extend P1 (mutual exclusion) to all sizes, currently at the cost of adding cvc5 to the trusted compute base.",
+          "turmoil deterministic simulations inject failures, timing variations and different API-use patterns, and force 15 rare protocol transitions. The same Lean code that checks each state during model checking runs as a runtime monitor, checking that every simulated state is legal.",
+          "Gaps are stated explicitly. Liveness property P5 ('no spurious loss') is only model checked, which could hide a livelock. P1 depends on assumption A1 (clock drift bounded within [1-ρ, 1+ρ]); P2 and P3 do not. A7 assumes lock records are never deleted while a fence may still be in use."
+        ],
+        "seniorLens": "The key claim is 'correct means matches the spec', so the spec is now the critical artefact. If it does not match what users expect, every proof is beside the point. Brooker's skill went into properties and assumptions, not code. The trusted base is long: Aeneas, Lean, Veil, cvc5 and the documented semantics of DSQL and DynamoDB (linearizable reads, strictly serializable CAS). On DSQL, CAS correctness even depends on a schema shaped so that a CAS always causes a write-write conflict, a subtle coupling worth guarding. Assumptions attach to particular properties: mutual exclusion via 'is_valid' relies on bounded clock drift, while fenced writes do not. A senior engineer would therefore steer users towards fenced writes wherever data lives in the same store. The fenced-write match has a third '_' outcome whose meaning the source does not explain, so callers need to find out what it means and handle it deliberately. Bounded checking of two clients, three steps and three writes is strong but not exhaustive; only results established by proof (the Aeneas proofs and the inductive invariants) hold for all sizes. The mutation and non-vacuity checks (no 'sorry', no new axioms, injecting a false condition) are the underrated part, because they guard against proofs that pass trivially. Shipping code its author has not read is defensible here only because so many independent layers check it. That reasoning does not carry over to code without such layers.",
+        "whyItMatters": "Proofs on real code, model checking and deterministic simulation used to require specialist expertise. Brooker argues that agentic coding now makes them usable by non-experts, and this project took him less time than a solid first release would have two years ago.",
+        "forYou": "When you build a shared, low-level component, write the spec first: properties, assumptions, and how your dependencies behave. Separate pure logic from IO so it can be tested deterministically and checked against a model. Design APIs that make the safe path obvious, such as fenced writes rather than relying on timing. Try mutation testing to confirm your tests can actually fail. You can attempt this with a coding agent even without knowing Lean, but you must be precise about the problem you are solving.",
+        "questions": [
+          "Which correctness property depends on bounded clock drift (A1), and which properties hold without it?",
+          "What role does the refinement proof play between the Veil model and the Aeneas-extracted code, and which properties does it prove?"
+        ],
+        "tags": [
+          "formal-verification",
+          "distributed-systems",
+          "rust",
+          "testing"
+        ],
+        "verifyNotes": "Made P2/P3 definitions precise to source; added 'three writes' and 'API-use patterns'; 'core timing logic'; removed lock clients from source's systems-software examples; replaced unsupported claim that the '_' outcome is an ambiguous result; corrected 'only inductive invariants generalise' to include direct proofs; 'nobody has read' -> 'its author has not read'; softened speculative 'operator could break later'; replaced 'lower cost than hand-written approach' with source's time comparison; 'AI agent's (Kiro)' -> 'Kiro's'.",
+        "kind": "deep",
+        "title": "A Correctness Approach for Modern Systems Software",
+        "source": "Marc Brooker (AWS)",
+        "url": "http://brooker.co.za/blog/2026/11/30/correctness.html",
+        "track": "systems",
+        "publishedAt": "2026-11-30T00:00:00.000Z",
+        "minutes": 12,
+        "whySelected": "Marc Brooker sets out how AWS approaches correctness in systems software today, from a senior builder's view of the trade-offs."
+      },
+      {
+        "id": "1fee0829e3",
+        "tldr": "Shopify shipped WebMCP tools to every Liquid storefront (with recent Hydrogen storefronts following) and to Checkout, letting in-browser agents call structured tools instead of automating the UI; in a Checkout benchmark this was 2.7x faster and 58% cheaper than browser automation. The main lessons are to keep server and client UI state in sync and let tool shape (not descriptions) steer agents, while gaps remain in measurement, identity, human confirmation, testing real agents and navigation.",
+        "beforeYouRead": [
+          {
+            "term": "WebMCP",
+            "explain": "A browser API that lets a page register tools, each with a description and input/output schemas, which an agent in the browser can discover and call directly. The agent no longer has to scrape screenshots or the DOM."
+          },
+          {
+            "term": "Co-browsing",
+            "explain": "An agent working alongside the user in a real browser session on the real site, locally or in a cloud browser. The user can hand off tasks, watch the results and take back control."
+          },
+          {
+            "term": "Origin Trial",
+            "explain": "A Chrome/Edge mechanism that enables an experimental web feature in production for sites presenting a token. A third-party trial lets one script origin enable the feature on many sites."
+          },
+          {
+            "term": "UCP schemas",
+            "explain": "Schemas used by server-side agents on Shopify's platform for catalog queries, cart building and checkout. Shopify reuses them for its WebMCP tools."
+          },
+          {
+            "term": "Idempotent operation",
+            "explain": "An operation that has the same effect whether it runs once or many times. That makes retries and duplicate calls safe."
+          }
+        ],
+        "keyIdeas": [
+          "Agents interact with sites in three modes: server-side (direct API or MCP calls), embedding (e.g. the Embedded Checkout Protocol), and co-browsing. Shopify supports all three but considers co-browsing particularly important because merchants keep their customer relationships and brand.",
+          "In a Checkout benchmark, WebMCP was 2.7x faster and 58% cheaper than browser automation, with 60/60 successful attempts against 56/60.",
+          "The first attempt translated the server-side MCP tools for use in the browser. It was wrong because the server cart drifted out of sync with the visible client cart. The fix was Standard Actions, which let the platform notify themes to update their UI, for example after cart changes.",
+          "WebMCP ships in the ChatGPT desktop app's built-in browser, but in Chrome and Edge it is still an Origin Trial. Shopify registered cdn.shopify.com for a third-party origin trial and injected the token through an origin trial script already loaded on every storefront.",
+          "CI is split into deterministic JS tests and model evals. User journeys become eval JSONs (user input, expected tool calls, mocked outputs) run with the Chrome team's WebMCP evals project, against models rather than full agents.",
+          "Some simpler agents called add_to_cart repeatedly, so in testing products landed in the cart more than once. AgentBoard (an open-source Chrome extension by Shopify's Ilya Grigorik) revealed that a navigation before the tool returned meant the agent never saw the success result, and in-memory state was wiped. The final fix replaced add_to_cart with UCP's create_cart/update_cart: the agent sends the full desired cart state, the tool returns the new state, and calls are rejected if the cart changed outside WebMCP.",
+          "Open gaps: measurement (an agentic real-user measurement proposal); enforceable human confirmation beyond descriptions, outputs and the consequentialHint annotation; agent identity (Web Bot Auth works for cloud browsers but not in-browser agents, which cannot safely hold a key; proposals like MoLE could help); testing real agents (e.g. via WebDriver BiDi); and tools being torn down on navigation (registration on a shared worker is wanted). A W3C Agentic Web WG charter is being drafted, and if approved the group could start in early 2027."
+        ],
+        "seniorLens": "The most transferable lesson is old distributed-systems wisdom applied to LLMs. Replacing an incremental 'add' with a full-state update, plus a rejection when the state has changed underneath, makes the operation idempotent and close to optimistic concurrency control. Agent retries become harmless. That beat many iterations of prompt wording, which some vendors also treat as prompt injection. Design tool contracts so a confused caller cannot cause damage, rather than asking the caller to behave. The benchmark is a single Checkout benchmark with 60 attempts per approach and no further methodology given, so treat 2.7x and 58% as directional. The evals run against bare models, not real agents with their harnesses, system prompts and security checks, so CI can pass while production agents fail. Production depends on an Origin Trial whose API shape may change, and one shared script injects the token for every storefront: convenient, but one point of coupling. The safety story for checkout is weak today. consequentialHint and descriptions are advisory, nothing enforces human confirmation, and in-browser agents cannot cryptographically prove identity, which makes it hard to keep bots out while welcoming real buyers' agents. Navigation tearing down tools is a lifecycle limitation of registering tools on a document: state held in page memory is lost. The interim localStorage fix shows that durable state and returning results before navigation matter.",
+        "whyItMatters": "Structured tools on the page make agent co-browsing faster, cheaper and more reliable than screen-scraping automation, and potentially usable by simpler models. The unsolved problems of identity, consent and observability will shape how the agentic web is standardised.",
+        "forYou": "If you expose actions to agents, whether through WebMCP or ordinary APIs, make them idempotent and state-based, and return the full resulting state. Keep client UI and server state in sync when agents act. Start from user journeys and turn them into evals with expected tool calls. Watch for page lifecycle issues such as navigation wiping in-memory state. Do not rely on descriptions or hints for anything consequential like payments; design the contract so misuse fails safely.",
+        "questions": [
+          "Why did translating server-side MCP tools directly into browser tools fail for co-browsing, and what mechanism fixed it?",
+          "How did switching from add_to_cart to create_cart/update_cart stop the duplicate-item problem?"
+        ],
+        "tags": [
+          "ai-agents",
+          "web-platform",
+          "api-design",
+          "ecommerce"
+        ],
+        "verifyNotes": "Shortened tldr from 3 to 2 sentences and noted Hydrogen; 'prioritises co-browsing' -> supports all, considers it particularly important; 'wrapped' -> 'translated'; corrected navigation finding (agent never saw result, not result 'wiped'); noted duplicates were seen in testing; MoLE 'was proposed' -> 'proposals like MoLE could help'; added 'if approved' to WG start; 'single scenario' -> single benchmark, methodology unstated; 'every merchant' -> 'every storefront'; navigation teardown 'bug' -> 'lifecycle limitation'; added descriptions/outputs to human-confirmation gap.",
+        "kind": "deep",
+        "title": "Shipping WebMCP tools in storefronts and Checkout",
+        "source": "Shopify Engineering",
+        "url": "https://shopify.engineering/webmcp",
+        "track": "systems",
+        "publishedAt": "2026-12-01T18:39:38.000Z",
+        "minutes": 13,
+        "whySelected": "A real deployment write-up of agent-facing WebMCP tools in Shopify storefronts and Checkout at scale, including the problems they hit."
+      },
+      {
+        "id": "bbd0a27e75",
+        "tldr": "Pinterest fine-tuned a pretrained LLM as an offline cross-encoder 'teacher' that rates how relevant a Pin is to a query on a 5-level scale. The multilingual teacher then soft-labelled examples from search logs with billions of rows, and those labels trained a lightweight feed-forward 'student' model that is fast enough to score live search results.",
+        "beforeYouRead": [
+          {
+            "term": "Cross-encoder",
+            "explain": "A model that processes the query and the candidate's text together, so it can capture the relationship between them. This allows more detailed interaction than encoding each side separately and comparing the results, but every query-candidate pair needs more computation."
+          },
+          {
+            "term": "Knowledge distillation",
+            "explain": "A capable 'teacher' model generates predictions, and a smaller 'student' model learns to reproduce them. The student runs in production."
+          },
+          {
+            "term": "Soft labels",
+            "explain": "Scores spread across all classes instead of one hard class, for example substantial probability on both L4 and L5. They tell the student how uncertain the teacher was as well as which category it preferred."
+          },
+          {
+            "term": "BM25",
+            "explain": "A traditional search scoring method that matches query terms against a document's text. It accounts for how informative each term is and for the length of the text being searched."
+          },
+          {
+            "term": "Embedding",
+            "explain": "A learned set of numbers that represents the characteristics of a data point, such as a query or an image, so that other models can use it as an input."
+          },
+          {
+            "term": "AUROC",
+            "explain": "Area under the ROC curve. It measures how well a model's scores separate one group of examples from another."
+          }
+        ],
+        "keyIdeas": [
+          "Relevance is defined on 5 levels, from L5 (highly relevant) to L1 (highly irrelevant). Human annotators label query-Pin pairs against these guidelines, which makes the task multiclass classification.",
+          "Pinterest wanted an explicit relevance objective alongside engagement predictions. Engagement estimates whether people are likely to interact with a Pin; relevance estimates whether the Pin addresses what they searched for.",
+          "Because much of Pinterest's content is visual, the teacher gets text from several sources: Pin titles and descriptions, linked-webpage titles and descriptions, synthetic image captions from BLIP, user-curated board titles, and high-engagement query tokens from historical searches.",
+          "The teacher is a pretrained LLM fine-tuned on human-annotated examples as a cross-encoder. Its representation of the combined input passes through an MLP that outputs scores for the 5 levels, and training uses cross-entropy loss. The article names QLoRA, mixed precision and gradient checkpointing as techniques that make training larger teachers more manageable and cheaper.",
+          "The teacher runs offline and generates soft labels for examples drawn from search logs of impressions and engagements, a source dataset with billions of rows. This combines knowledge distillation with semi-supervised learning. It also broadens coverage to queries from different countries and languages, plus changing interests and seasonal concepts that may be missing from the human-labelled set.",
+          "The student is a lightweight feed-forward network with 3 feature groups. Query features include interests, shopping intent and a SearchSAGE query embedding. Pin features include PinSAGE, visual and SearchSAGE Pin embeddings. Query-Pin features include text-matching scores, BM25 scores across text fields, and historical engagement rates for the pair.",
+          "Evaluation uses strict 5-level accuracy, where predicting L4 for a true L5 counts as an error, plus AUROC at relevance cutoffs L3, L4 and L5. The student's relevance score is combined with other engagement predictions in the final ranking."
+        ],
+        "seniorLens": "This is the standard pattern for putting LLM quality behind a latency budget: spend compute offline and serve a cheap model online. The student is limited by its features, though. It never sees the rich assembled text the teacher saw. It sees only embeddings, query attributes, lexical-match scores and engagement rates. Cases like 'egg-free birthday cake' versus a cake that requires eggs are where a teacher-student gap seems likely, and the article does not quantify that gap.\n\nSeveral risks go unaddressed:\n- **Circularity:** historical engagement appears both in the teacher's input (high-engagement query tokens) and as a student feature (pair engagement rates). Popularity bias can therefore leak into what is meant to be a separate relevance signal.\n- **Teacher error at scale:** labelling log-scale data multiplies any systematic teacher mistake.\n- **Selection bias:** log impressions reflect only what was already shown to users.\n- **Drift:** the article does not say how often the teacher is re-run as queries and seasons change.\n\nThe excerpt is cut off before the experiment results, so it reports no accuracy, AUROC, latency or cost figures. The title's '20 languages' and 'minimal training' are not backed by any specifics in the text. Finally, how the relevance score is weighted against engagement in the final ranking is left unspecified, and that decision is what actually drives product behaviour.",
+        "whyItMatters": "Teacher-student distillation over unlabelled production logs gets LLM-level relevance judgement into a live, latency-sensitive search path without running an LLM on every query-Pin pair. It also turns an expensive, small human-labelled set into training data at log scale.",
+        "forYou": "If you want LLM-quality classification in a hot path such as search, moderation or routing, consider this pipeline:\n1. Hand-label a small set.\n2. Fine-tune a large model on it.\n3. Have that model soft-label your logs offline.\n4. Train a small model on features you already serve.\n\nMeasure the gap between teacher and student before shipping. Also note how much the teacher depends on the input text assembled for it, not just on the choice of model.",
+        "questions": [
+          "Which five text sources does Pinterest combine to describe a Pin to the teacher model?",
+          "What are the three feature groups the student model uses, and name one feature in each?"
+        ],
+        "tags": [
+          "search",
+          "llm",
+          "knowledge-distillation",
+          "ranking"
+        ],
+        "verifyNotes": "tldr: changed 'labelled billions of rows' to 'soft-labelled examples from logs with billions of rows' (the source gives only the dataset size). BM25 and AUROC definitions limited to what the source states (removed 'rarer terms' and 'across all thresholds'). Coverage claim softened to 'may be missing' and 'changing interests' added. seniorLens: corrected the claim that the student sees 'only embeddings and lexical scores'; it also gets query interests, shopping intent and engagement rates. Noted that 'minimal training' is also unsupported. Removed 'prompt' from forYou because the source describes fine-tuning only.",
+        "kind": "deep",
+        "title": "How Pinterest Built LLM-Powered Search in 20 Languages With Minimal Training",
+        "source": "ByteByteGo",
+        "url": "https://blog.bytebytego.com/p/how-pinterest-built-llm-powered-search",
+        "track": "systems",
+        "publishedAt": "2026-12-01T16:30:38.000Z",
+        "minutes": 15,
+        "whySelected": "Explains the architecture Pinterest used to bring LLM-powered search to 20 languages with little training data, a useful search and ML system design case."
+      },
+      {
+        "id": "8bc07deb0c",
+        "tldr": "In a Pragmatic Engineer interview, Katelyn Lesse, who leads platform engineering at Anthropic, explains how a few engineers with no Rust experts rewrote the Python monolith behind the Claude Messages API in Rust in about five months. They relied on Claude and on shadowing production traffic instead of strict code review; she also covers agents in PR review routing, first-line on-call alert triage and onboarding, while planning effort and small system-owning teams have stayed the same.",
+        "beforeYouRead": [
+          {
+            "term": "Shadow traffic (shadowing)",
+            "explain": "A new system runs alongside the old one on production traffic, and the two systems' responses are compared. This validates a rewrite against real behaviour before cutover."
+          },
+          {
+            "term": "Monolith",
+            "explain": "A single service that handles many responsibilities. Here, one Python service did authentication, tokenisation, billing and safety checks before calling the GPU stack."
+          },
+          {
+            "term": "Two-pizza team",
+            "explain": "A team small enough to feed with two pizzas, which the article puts at around 5-8 people."
+          },
+          {
+            "term": "Test harness / oracle",
+            "explain": "A trusted reference that a new implementation's outputs can be checked against. The existing Python API played this role for the Rust version."
+          }
+        ],
+        "keyIdeas": [
+          "The Messages API serves all Claude tokens, both externally and for Claude Code and Claude Desktop. It handles authentication, tokenisation, billing and safety checks, then calls the GPU stack to generate tokens.",
+          "The API was built in Python in 2023, when Anthropic was still a research company and Python made integration with inference and infrastructure code easy. Optimising Python still left a large performance overhead. The monolith's CPU footprint became a growing problem, and a global CPU shortage makes adding CPU capacity tricky. OpenAI's API was also written in Python and later rewritten in Rust.",
+          "A few engineers, none of them Rust experts, did the rewrite in about five months. A year earlier the same team had picked Go for new services because they knew it. By 2026 they felt Claude was good enough at Rust, and Claude helped the engineers learn Rust during the rewrite.",
+          "The Rust API shadowed the Python one, and the team iterated until all responses were identical. Lesse estimates engineers looked closely at only about 20% of the generated code, on the principle that if something can be made verifiable, you don't have to read every line.",
+          "A Claude classifier runs on all pull requests and makes three decisions:\n- Whether human review is needed. Mechanical, low-risk changes such as an SDK version bump or using a newer model can skip it. For flaky-test fixes, another Claude reviews, merges and deploys the change.\n- How many human reviews a change needs, based on Claude's risk score plus additional rules.\n- Which teams should review it.",
+          "A Claude agent shadowed the API on-call rotation for months. It is now paged first and categorises incoming alerts as real or noise. Handling actual incidents without waking a human is a long-term goal that has not yet been reached.",
+          "What has not changed: teams are still two-pizza teams of about 5-8 people that own systems and get paged. Planning time is about the same as before AI, and the average engineer spends more time coordinating than implementing.",
+          "What has changed: onboarding is mostly 'talk to Claude', and engineers spend more time building their own tooling. Lesse's team phased out the coding interview after strong candidates kept failing it, and it is experimenting with interviews conducted alongside coding agents; design and project deep-dive interviews are unchanged. Promotions now weigh impact (CPU saved, latency reduced, incidents avoided) rather than time to complete a project."
+        ],
+        "seniorLens": "The rewrite worked because the team had an unusually strong oracle: a running production system whose responses the new one could be iterated against until they were identical. That is the real lesson, more than 'AI wrote Rust'. Many rewrites lack such an oracle, because outputs are non-deterministic or depend on side effects, or because the old behaviour is itself wrong.\n\nSeveral risks are glossed over:\n- **What shadowing does not prove:** matching responses does not show that latency, memory, failure handling or concurrency under load are correct.\n- **Side effects:** matching responses says nothing about writes such as billing, which presumably must not be duplicated during shadowing. The page does not say how that was handled.\n- **Unread code:** with only about 20% of the code read closely, the team may struggle to debug the rest during an incident. Humans still handle real incidents.\n- **Review waivers:** letting a classifier skip human review, and for flaky-test fixes letting another Claude merge and deploy, creates a single point of judgement whose false negatives are hard to notice. The 'mechanical' category includes 'using a newer model', which can hide behavioural changes.\n\nA seasoned engineer would want the misclassification rate, a rollback story and an audit trail. Finally, this is a sponsored podcast featuring Anthropic's own platform engineering lead. The episode page gives no numbers on CPU saved or latency gained, and those may only be in Anthropic's separate migration write-up.",
+        "whyItMatters": "It shows concretely where agentic tooling is trusted in a high-stakes production org: code generation, PR review routing, alert triage and onboarding. It also shows where it is not: planning and alignment, system ownership, and handling real incidents. Throughout, verifiability is what made a large AI-assisted rewrite safe.",
+        "forYou": "Before letting an agent produce a large change, build the verification first: golden outputs, shadow traffic or differential tests against the existing system. Keep practising system design and project deep-dives, since Lesse's team kept those interviews while dropping the hand-coding one. Frame your work by impact metrics such as CPU saved, latency reduced and incidents avoided, not by effort or duration.",
+        "questions": [
+          "How did the team verify the Rust rewrite of the Messages API without Rust experts or strict code review?",
+          "What three decisions does Anthropic's PR review classifier make?"
+        ],
+        "tags": [
+          "rust",
+          "migrations",
+          "ai-agents",
+          "engineering-culture"
+        ],
+        "verifyNotes": "tldr: removed the claim that agents 'handle interviews' (the team is only experimenting with interviews alongside coding agents) and noted the interview format. Corrected the classifier bullet: review, merge and deploy by another Claude applies to flaky-test fixes, not to all low-risk changes such as SDK bumps. Marked the 20% figure as Lesse's estimate. Split the mixed 'unchanged' bullet into unchanged and changed, scoped the interview change to Lesse's team, and added onboarding and tooling. seniorLens: replaced 'byte-comparable' with 'identical responses', limited auto-deploy to flaky-test fixes, clarified that the sponsors are third parties, and changed 'summary' to 'episode page'. whyItMatters: removed 'system design' as an area where agents are not trusted (unsupported) and replaced it with incident handling.",
+        "kind": "deep",
+        "title": "How Anthropic builds software in 2026 with Katelyn Lesse",
+        "source": "The Pragmatic Engineer",
+        "url": "https://newsletter.pragmaticengineer.com/p/how-anthropic-builds-software-in",
+        "track": "career",
+        "publishedAt": "2026-11-25T17:31:32.000Z",
+        "minutes": 13,
+        "whySelected": "An inside look at Anthropic rewriting the Claude API in Rust and how AI agents are changing its engineering process."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "6733922862",
+        "tldr": "Amazon S3 now makes each part of a multipart upload readable as soon as it arrives, through a new GetPart API that can return a full part or a byte range within a part. A new s3:MultipartUpload:PartUploaded event notification signals when each part is ready, so downstream processing can run in parallel with the rest of the upload.",
+        "keyIdea": "Each part of a multipart upload is now readable before the object upload completes, and GetPart works both during the upload and after it finishes. Applications can read and process each part as it lands, so uploading and processing overlap.",
+        "whyItMatters": "Pipelines such as media ingest, transcoding, analytics and AI transcription can start work before a large upload finishes. The GetPart API works with existing multipart upload workflows, so you do not need to change how you upload, and it is available for general purpose buckets in all AWS Regions.",
+        "tags": [
+          "aws",
+          "s3",
+          "data-pipelines"
+        ],
+        "verifyNotes": "keyIdea: replaced the definition of multipart upload and the 'previously could not be read' claim, which the source does not state, with source wording (readable before completion; GetPart works during and after the upload). whyItMatters: added source-stated availability (general purpose buckets, all Regions).",
+        "kind": "quick",
+        "title": "Amazon S3 now supports reading parts of multipart uploads in progress",
+        "source": "Hacker News",
+        "url": "https://aws.amazon.com/about-aws/whats-new/2026/11/amazon-s3-supports-reading-parts-multipart-uploads/",
+        "track": "general",
+        "publishedAt": "2026-11-30T04:25:25.000Z",
+        "minutes": 2,
+        "whySelected": "S3 can now read parts of a multipart upload before it completes, which changes how streaming and large-object pipelines can be designed."
+      },
+      {
+        "id": "05bb573220",
+        "tldr": "The new CSS corner-shape property, set to bevel, makes border-radius draw a diagonal line instead of a rounded quarter-circle. Because it changes the element's actual border box, borders, outlines and box-shadows follow the bevel, unlike clip-path, which is applied after them.",
+        "keyIdea": "corner-shape: bevel reshapes the real border box, so other box styling respects it. To colour the top and bottom three-sided edges separately, use ::before/::after pseudo-elements. Give each one border-radius on only its two outer corners, omit the inner border, and set its height equal to that radius, which produces a trapezoid that forms the top or bottom edge.",
+        "whyItMatters": "You can build beveled, octagonal UI with native box styling instead of clip-path, but you need to know its quirks. When one side has a different colour, the colour switches harshly at the centre of the bevel. A Chrome bug also makes adjacent borders of different colours overlap; it is fixed in Chrome Canary, and the fix ships in Chrome 159 on December 8th 2026.",
+        "tags": [
+          "css",
+          "frontend",
+          "ui"
+        ],
+        "verifyNotes": "keyIdea: clarified that the pseudo-element trick colours the three-sided top/bottom edges, and added the omitted inner border. whyItMatters: corrected the Chrome bug status (fixed in Canary, shipping in Chrome 159 on Dec 8 2026) and reworded the colour-split quirk to match the source.",
+        "kind": "quick",
+        "title": "Creating Beveled Corners with “corner-shape”",
+        "source": "Josh Comeau",
+        "url": "https://www.joshwcomeau.com/css/bevel-corners/",
+        "track": "frontend",
+        "publishedAt": "2026-12-01T11:00:00.000Z",
+        "minutes": 12,
+        "whySelected": "A deep practical look at the new CSS corner-shape property and the techniques needed to use it well."
+      },
+      {
+        "id": "224096a5af",
+        "tldr": "Astral has released ty 1.0, a Rust-based Python type checker and language server designed as an alternative to mypy, Pyright and Pyrefly, and now recommended for production use. At OpenAI, where it is the default type checker, migrating to ty gave a median 24x speedup and a 73% reduction in peak memory usage.",
+        "keyIdea": "ty is built on gradual and set-theoretic typing, with an incremental architecture, and aims to be more correct as well as faster. On the Python typing conformance suite it now records 14 false positives and 13 false negatives, down from 224 and 405 at Beta, against mypy's 190 and 109.",
+        "whyItMatters": "In Astral's benchmarks, ty was the fastest type checker on 16 of 18 ecosystem projects and the fastest language server on 14 of 17. It adds bidirectional inference and built-in support for Pydantic, Django, pytest and attrs. In Astral's examples it caught errors that other checkers missed or misreported.",
+        "tags": [
+          "python",
+          "type-checking",
+          "developer-tools"
+        ],
+        "verifyNotes": "whyItMatters: limited the bug-catching claim to Astral's examples. Changed 'positioned as' to 'designed as' to match the source.",
+        "kind": "quick",
+        "title": "Ty 1.0: Fast Python type checker and language server",
+        "source": "Hacker News",
+        "url": "https://astral.sh/blog/ty-1.0",
+        "track": "general",
+        "publishedAt": "2026-12-01T16:55:20.000Z",
+        "minutes": 15,
+        "whySelected": "Ty 1.0 is a fast new Python type checker and language server, relevant to anyone's Python tooling choices."
+      },
+      {
+        "id": "f0d8b04b84",
+        "tldr": "AT Protocol (atproto), the protocol behind Bluesky, has launched the public beta of spaces, which lets applications share data with a chosen group of people rather than the whole public internet. Spaces support is enabled across the network, with over 1,300 PDS hosts turning it on within 24 hours of release.",
+        "keyIdea": "A space is a lightweight, low-overhead, miniature version of the global atproto network. Data is still stored in each person's PDS and defined by lexicons, but a space defines a social context and a boundary around it that controls access. Any person or app granted access to a space can access all of the data within it.",
+        "whyItMatters": "Private and group data, such as personal collections, group chats and communities, can now be portable and interoperable across apps instead of locked into a single platform. Atmosphere Groups, a spec created by ecosystem developers, shows this in practice.",
+        "tags": [
+          "atproto",
+          "decentralization",
+          "privacy"
+        ],
+        "verifyNotes": "keyIdea: removed the glosses 'personal data server' and 'atproto's schemas', which the source does not provide. Changed 'anyone' to 'any person or app' to match the source. whyItMatters: added that Atmosphere Groups is a spec created by ecosystem developers.",
+        "kind": "quick",
+        "title": "ATProto's private data protocol is now in beta",
+        "source": "Hacker News",
+        "url": "https://atproto.com/blog/the-spaces-public-beta-is-now-live",
+        "track": "general",
+        "publishedAt": "2026-12-01T19:07:37.000Z",
+        "minutes": 5,
+        "whySelected": "ATProto, the protocol behind Bluesky, adds private data in beta, a notable design step for decentralised social protocols."
+      },
+      {
+        "id": "ed87db155d",
+        "tldr": "Security researchers submitted 85,520 private vulnerability reports on GitHub from January through August 2026, 8.4 times the full-year 2025 total. Maintainers made more triage decisions than in any previous full year, but those decisions covered only 59.9% of intake (versus a 73.4% average across 2024 and 2025), and the backlog rose from 6,256 reports (28.5%) at the end of 2025 to 40,440 (37.6%) at the end of August 2026.",
+        "keyIdea": "Private vulnerability reporting (PVR) gives researchers and maintainers a private channel to disclose, discuss and fix vulnerabilities in public repositories. Report volume is growing faster than maintainers can triage, although decisions often come days or weeks after submission, so a rapid rise in intake can temporarily lower the same-period triage ratio even if maintainer performance is unchanged.",
+        "whyItMatters": "The challenge is helping maintainers evaluate a rapidly growing volume of reports without letting important vulnerabilities go unnoticed. Advisories published from PVR reports submitted from January through August 2026 remain highly structured: all include severity and affected-version metadata, and 78.1% include a CVSS assessment.",
+        "tags": [
+          "security",
+          "open-source",
+          "github"
+        ],
+        "verifyNotes": "keyIdea: corrected 'adoption and report volume' outpacing triage to report volume only. Restated the triage-lag caveat as the source's 'can temporarily lower' rather than an asserted cause. tldr: added the 73.4% 2024–2025 baseline. whyItMatters: reframed the risk as the source's stated challenge and scoped the advisory stats to reports submitted Jan–Aug 2026, adding severity/affected-version metadata.",
+        "kind": "quick",
+        "title": "Private vulnerability reporting is reshaping open source security on GitHub",
+        "source": "GitHub Engineering",
+        "url": "https://blog.github.com/security/vulnerability-research/private-vulnerability-reporting-is-reshaping-open-source-security-on-github/",
+        "track": "systems",
+        "publishedAt": "2026-11-30T16:00:00.000Z",
+        "minutes": 13,
+        "whySelected": "GitHub data on how private vulnerability reporting is being adopted, and what that means for open source security."
+      },
+      {
+        "id": "297c6a54c3",
+        "tldr": "19 fake Meta Ads Manager apps from 19 developer accounts passed App Store review between November 18 and 30, 2026. Each showed reviewers a harmless decoy app, then a switch on the attacker's side turned it into a fake Facebook login that takes the user's logged-in session, and two of them bought Apple's top Search Ad slot for \"ads manager\" above Meta's real app.",
+        "keyIdea": "A review done once at submission cannot catch behaviour switched on remotely after approval. The app binary never changes and no update is submitted, so enforcing a rule against hidden features means watching what live apps actually do.",
+        "whyItMatters": "Because the apps load the real facebook.com login inside their own in-app browser, they can read Facebook session cookies such as c_user and xs, so two-factor authentication doesn't help. The same decoy-then-switch method works for any company whose customers log in.",
+        "tags": [
+          "security",
+          "mobile",
+          "phishing"
+        ],
+        "verifyNotes": "tldr: 'remote switch' changed to 'switch on the attacker's side'; 'steals session cookies' changed to 'takes the user's logged-in session' to match source. whyItMatters: 'read' changed to 'can read', since the source only says the apps contain the cookie names. Split into two sentences.",
+        "kind": "quick",
+        "title": "Fake Meta Ads Manager apps passed App Store review; two ran as Apple's top ad",
+        "source": "Hacker News",
+        "url": "https://husseinsaleh.com/2026/12/01/fake-meta-ads-manager-apps-pass-app-store-review-apple-ads/",
+        "track": "general",
+        "publishedAt": "2026-12-01T13:36:15.000Z",
+        "minutes": 26,
+        "whySelected": "Fake Meta Ads Manager apps passed App Store review, one of them as a top ad, showing the limits of app store vetting."
+      },
+      {
+        "id": "bb62c58269",
+        "tldr": "nvdriver (nvidia_rs.ko) is a clean-room, open-source #![no_std] Rust Linux kernel driver meant as a drop-in replacement for NVIDIA's proprietary kernel driver; it runs unmodified CUDA, PyTorch, NCCL, nvidia-smi and the stock companion modules. It removes NVIDIA's closed-driver software locks (such as P2P restrictions, NVENC session limits and vGPU allowlists), enables Resizable BAR1 by default and, on the tested Tesla V100 system, raises HBM2 clocks from 877.5 MHz to 1107 MHz for +26.2% memory bandwidth.",
+        "keyIdea": "Many NVIDIA GPU limits are product-tier gates in the closed driver, not hardware limits. On 8× V100-SXM2-32GB the replacement driver passed 77/77 CUDA parity checks. In single-GPU head-to-head tests it reached 1,041.72 GB/s STREAM Triad versus 821.85 GB/s on stock driver 580.178.04, while staying at parity on PCIe transfers.",
+        "whyItMatters": "Gains depend on workload. Memory-bound work improved most (+26.8% STREAM Triad, 1.23× faster LayerNorm + GELU), while FP32 GEMM gained only 1.3% and CUDA Graph replay was slightly slower at 95.0% parity, so benchmark your own workload before switching.",
+        "tags": [
+          "gpu",
+          "linux",
+          "rust"
+        ],
+        "verifyNotes": "tldr: Resizable BAR1 described as enabled by default, not as a removed lock; clock gain scoped to the tested system. keyIdea: separated the 8-GPU 77/77 parity result from the single-GPU STREAM Triad comparison, which the draft had conflated. whyItMatters: dropped the unsupported 'compute-bound' label; noted CUDA Graph replay was slower.",
+        "kind": "quick",
+        "title": "Nvdriver is a clean-room, open-source Rust Linux kernel driver for Nvidia GPUs",
+        "source": "Hacker News",
+        "url": "https://github.com/QuixiAI/nvdriver",
+        "track": "general",
+        "publishedAt": "2026-11-30T12:24:47.000Z",
+        "minutes": 16,
+        "whySelected": "A clean-room, open-source Rust kernel driver for Nvidia GPUs is a significant step for Rust in Linux and for GPU support."
+      },
+      {
+        "id": "840371f9b7",
+        "tldr": "Vinnie Falco, author of Boost.Beast and President of The C++ Alliance, wrote his new project Runvil in Rust rather than C++ because of schedule pressure, not memory safety. Within fifty days it reached 45 crates, 210,000 lines of Rust and 3,400 tests, largely by pulling in off-the-shelf Cargo libraries that in C++ either do not exist, share no common types, or take weeks of CMake work to compile across three operating systems.",
+        "keyIdea": "In production, \"general-purpose\" is measured by time to MVP. A language slips into niche when baseline expectations rise while its library stack stays thin, for example lacking a standard package workflow, async HTTP, JSON serialization and JSON Schema validation. Falco argues this holds even if C++ solved memory safety overnight.",
+        "whyItMatters": "Falco links this gap to C++ having no official SDK from MCP, OpenAI or Anthropic. The most-starred standalone C++ MCP library vendors 1.27 MB of httplib.h and json.hpp, falls back to blocking threads with TLS off by default, and is two spec generations behind, while Rust got current Streamable-HTTP MCP support in one Cargo.toml line.",
+        "tags": [
+          "cpp",
+          "rust",
+          "ecosystem"
+        ],
+        "verifyNotes": "tldr: added 'of Rust'; restated the three C++ library problems as the source gives them. keyIdea: tied the niche definition to the source's 'library stack' wording and framed the missing pieces as examples. whyItMatters: attributed the SDK explanation to the author, named the vendored files, and specified Streamable-HTTP.",
+        "kind": "quick",
+        "title": "C++ needs to catch up",
+        "source": "Hacker News",
+        "url": "https://www.vinniefalco.com/p/c-needs-to-catch-up-and-fast",
+        "track": "general",
+        "publishedAt": "2026-12-01T08:18:00.000Z",
+        "minutes": 27,
+        "whySelected": "A widely debated argument about where C++ lags other languages on safety and tooling."
+      },
+      {
+        "id": "968890e3b7",
+        "tldr": "The Explorer Pattern has one individual or small team (at most 5 people) build a working implementation that minimizes cross-team and cross-functional impact, then reconcile with other teams afterwards, accepting that this may mean substantial rework. Larson argues it fits a world where writing and reworking software is extremely cheap.",
+        "keyIdea": "Treat it like primary-replica database replication: the small group is the primary where all work stays internally consistent, and other teams learn of changes downstream and engage without blocking it. The group must publish progress in a public channel and make the narrowest viable changes to existing systems. Once a project goes beyond about 3 weeks, it needs an explicitly identifiable sponsor who would enthusiastically agree.",
+        "whyItMatters": "Many process habits, such as bringing engineering in late to protect their time, were designed as if writing code were the constraint. If rework is cheap, exploration can ship work that was never on an official roadmap, as Imprint did with financial aggregator support via Plaid.",
+        "tags": [
+          "engineering-management",
+          "process",
+          "product-development"
+        ],
+        "verifyNotes": "tldr: added cross-functional impact. keyIdea: sponsor requirement restated as explicitly identifiable and enthusiastic, per source; clarified downstream, non-blocking engagement. whyItMatters: 'would never reach a roadmap' corrected to 'was never on an official roadmap'; dropped the unsourced 'prototype-first' label.",
+        "kind": "quick",
+        "title": "The Explorer Pattern for product invention and development.",
+        "source": "Will Larson",
+        "url": "https://lethain.com/explorer-pattern/",
+        "track": "career",
+        "publishedAt": "2026-11-21T15:00:00.000Z",
+        "minutes": 7,
+        "whySelected": "Will Larson's Explorer Pattern offers a concrete model for building new products with minimal cross-team cost."
+      },
+      {
+        "id": "10f701649d",
+        "tldr": "Datasette 1.0a46 can import CSV or TSV files of any size through the browser upload tool. The file is streamed and parsed in the browser and sent to Datasette's insert API in batches.",
+        "keyIdea": "Streaming and parsing the file client-side and sending it in batches to the insert API lets browser uploads handle files of any size. The demo imports 26,000 rows of iNaturalist observation data in a few seconds.",
+        "whyItMatters": "Large CSV or TSV datasets can be loaded into Datasette from the browser and then analysed with faceting; the demo also shows a new UI for selecting and reordering table columns.",
+        "tags": [
+          "datasette",
+          "csv",
+          "sqlite"
+        ],
+        "verifyNotes": "keyIdea: 'removes the file-size limit' changed to 'handle files of any size', since the source does not mention an earlier limit. whyItMatters: removed the unsupported 'no separate import tooling' and 'immediately'; added the column-selection UI shown in the demo.",
+        "kind": "quick",
+        "title": "Large CSV imports in Datasette (Datasette Advent Day 1)",
+        "source": "Simon Willison",
+        "url": "https://simonwillison.net/2026/Dec/1/large-csv-imports-in-datasette-datasette-advent-day-1/",
+        "track": "ai",
+        "publishedAt": "2026-12-01T23:59:01.000Z",
+        "minutes": 2,
+        "whySelected": "Simon Willison shows how Datasette handles large CSV imports, a practical piece on ingesting data."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "a404d4615f",
+        "tldr": "GitHub rebuilt Copilot code review's Lite and Balanced tiers and added a Max tier, based on the finding that at a fixed price, several smaller, independent reviewers on complementary models often beat one reviewer on a stronger model. Copilot merges the reviewers' findings into one review using voting or agentic aggregation.",
+        "keyIdea": "If each independent reviewer catches a bug with probability p, at least one of n reviewers catches it with probability 1 − (1 − p)^n. With p = 0.6, that is 84% for two runs and 94% for three. Repeating the same reviewer shows diminishing returns after the third run, and each model has blind spots that repetition does not fix. Mixing models helps more: at $3 per pull request, combining GPT-6.1 Sol and Claude Opus 5.5 raised critical bugs caught on ReviewBench by 4.9 points, from 61.3% to 66.2%. The voting threshold trades precision against recall. In the worked example, a threshold of 1 gave 67% precision and 100% recall, 2 gave 100% and 100%, and 3 gave 100% and 50%.",
+        "whyItMatters": "This is a concrete ensemble pattern for any LLM check you build. Run cheap, diverse passes in parallel to raise recall, at the cost of waiting for the slowest reviewer. Then deduplicate and filter the findings. Use voting when cost and latency are tight. Use an aggregating agent that checks each finding when quality matters more, at the price of a slower, costlier review.",
+        "tags": [
+          "ai-code-review",
+          "llm-ensembles",
+          "precision-recall"
+        ],
+        "verifyNotes": "Cut tldr to 2 sentences; reframed the per-tier claim as the rationale the source gives. Softened the causal 'because' linking diminishing returns to blind spots. Added the 4.9-point gain. Moved the 'waiting for the slowest reviewer' cost from aggregation to parallel runs, where the source puts it.",
+        "kind": "ai",
+        "title": "More agents, fewer blind spots: Inside GitHub Copilot code review",
+        "source": "GitHub Engineering",
+        "url": "https://blog.github.com/ai-and-ml/github-copilot/more-agents-fewer-blind-spots-inside-github-copilot-code-review/",
+        "track": "systems",
+        "publishedAt": "2026-11-30T17:30:00.000Z",
+        "minutes": 10,
+        "whySelected": "How GitHub combines independent AI reviewers in Copilot code review to catch more bugs with less noise, a real multi-agent design."
+      },
+      {
+        "id": "61444d911f",
+        "tldr": "Over 30 days of coding-agent traffic, rebuilding expired prompt caches took 23.1% of the Claude bill but only 9.3% of the GPT bill. Both charge 0.05x input for cache reads and 1.25x for default writes on current models, so the gap comes from the default cache lifetime (TTL): 5 minutes for Claude versus a 30-minute minimum for GPT.",
+        "keyIdea": "Short pauses cost the most, not overnight ones. On Claude, 5–10 minute pauses alone ate 8.0% of the bill, more than all breaks over an hour combined (5.3%). Breaks of 5–30 minutes cost 15.2% on Claude versus 0.8% on GPT. Past 30 minutes both caches are gone and losses converge (7.8% versus 8.5%). At Anthropic's list price, one 8-minute pause on a 210,000-token Opus 5.5 session turns a $0.04 cache read into a $1.05 cache write. Anthropic and Vertex start the 5-minute clock when the request begins, so slow reasoning turns use up part of it.",
+        "whyItMatters": "Prompt-cache TTL is a hidden cost driver for agent workloads. Most coding tools rarely or never opt into Claude's 1-hour TTL (2.0x write cost): OpenCode sent 0% of large Claude writes at 1 hour, and Claude Code used it on 2% to 10% across most routes. Model your users' pause distribution before comparing per-token prices.",
+        "tags": [
+          "prompt-caching",
+          "llm-costs",
+          "coding-agents"
+        ],
+        "verifyNotes": "Added 'on current models' and 'at list price' qualifiers, plus the over-30-minute convergence figures. Replaced the unsupported claim that the 1-hour TTL 'would avoid many rewrites' with the source's adoption figures.",
+        "kind": "ai",
+        "title": "Claude 5-minute prompt cache vs GPT 30-minute cache: the cost of pauses",
+        "source": "Hacker News",
+        "url": "https://www.requesty.ai/blog/claude-5-minute-prompt-cache",
+        "track": "general",
+        "publishedAt": "2026-12-01T16:27:59.000Z",
+        "minutes": 15,
+        "whySelected": "Compares Claude's 5-minute and GPT's 30-minute prompt-cache lifetimes and what pauses cost in practice for LLM spend."
+      },
+      {
+        "id": "2fab1b5d17",
+        "tldr": "Amazon released Ergo, an open-weights agentic reasoning model aimed at enterprise agent and software-development work. Amazon says it ranks first among U.S. open-weights models on all seven coding benchmarks it reports, and first or second among all the open-weights models it compares.",
+        "keyIdea": "Ergo leads open-weights models on Amazon's held-out tests but mostly trails current-generation closed models. It scores 74.2 on DeepSWE, behind Kimi K3.1 Pro at 77.9 but ahead of Opus 5.5 (71.3) and GPT-6 Astra (71.2). On Amazon's held-out FMR-Bench it scores 65.4. That beats the previous-generation closed models GPT-5.5 (55.3) and Opus 4.8 (40.8) but trails Opus 5.5 (85.3) and GPT-6 Astra (80.8). It is weak on science: 21.3 on Terminal-Bench Science 0.1, versus 61.2 for Opus 5.5 and 67.9 for GPT-6 Astra. Results not marked as independent leaderboard runs are Amazon's own runs.",
+        "whyItMatters": "Open weights let you run the model on your own hardware or customise it with your own data. Read the benchmarks per domain and check who ran them before swapping it in for a closed model.",
+        "tags": [
+          "open-weights",
+          "llm-benchmarks",
+          "coding-agents"
+        ],
+        "verifyNotes": "Replaced the editorial 'strong but not frontier' with a sourced comparison. Added that Ergo beats Opus 5.5 and GPT-6 Astra on DeepSWE. Added GPT-6 Astra's Terminal-Bench Science score.",
+        "kind": "ai",
+        "title": "Amazon Ergo: A fast, cost-effective open-weights model",
+        "source": "Hacker News",
+        "url": "https://www.aboutamazon.com/amazon-ergo",
+        "track": "general",
+        "publishedAt": "2026-12-01T17:52:30.000Z",
+        "minutes": 8,
+        "whySelected": "Amazon's Ergo, a 1.1T-parameter open-weights model, is a major new release with a lot of community discussion."
+      },
+      {
+        "id": "8ce253a3f8",
+        "tldr": "Ai2 released DR Tulu 2, a 4B-parameter open deep research agent trained without distillation that sets a new state of the art among open deep research agents on 9 of 10 benchmarks. It also released DR-Anything, a framework that builds simulated, offline search environments for training such agents with reinforcement learning (RL).",
+        "keyIdea": "DR-Anything builds the training environment from a document collection plus a small set of seeds. It generates training questions and grading criteria, adds mined web pages so the collection looks more like the real web, and uses a deliberately weaker BM25 retriever. Serving search locally instead of through commercial APIs cut search API costs from $4,548 to $17.52 in Ai2's experiments. It also cut the average time a rollout waited on search from 186 seconds to 0.8 seconds. Ai2 observed no sim-to-real gap when the agent moved to the live web, and as few as 100 questions improved performance on a new task.",
+        "whyItMatters": "Third-party search APIs, not training compute, become the bottleneck for RL on long research tasks. Running search locally made it feasible to train with a 128,000-token context window and up to 150 tool calls per attempt.",
+        "tags": [
+          "deep-research-agents",
+          "reinforcement-learning",
+          "simulated-environments"
+        ],
+        "verifyNotes": "Cut tldr to 2 sentences. Corrected 'per-search wait' to the average rollout wait on search. Noted the cost figures come from Ai2's experiments.",
+        "kind": "ai",
+        "title": "Introducing DR Tulu 2: An open deep research agent trained in diverse simulated environments",
+        "source": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/allenai/dr-tulu2",
+        "track": "ai",
+        "publishedAt": "2026-12-01T15:56:55.000Z",
+        "minutes": 12,
+        "whySelected": "DR Tulu 2 is an open deep-research agent trained across varied simulated environments, with a transparent method."
+      },
+      {
+        "id": "8b8a419f00",
+        "tldr": "Google DeepMind's Melvin Johnson and Omar Sanseviero discuss how Gemini 4 learns to do real engineering work, covering grading like an engineering reviewer, multi-day agent tasks, and how 100,000+ internal Antigravity users shape post-training. The source text is mainly a chapter outline, so detail is limited.",
+        "keyIdea": "One segment covers why a correct patch can still fail a mergeability test, and another covers grading like an engineering reviewer. The outline does not say how that grading is done.",
+        "whyItMatters": "When you evaluate coding agents, functional correctness may not be enough. The episode points to mergeability, judged the way a reviewer would judge it, as a separate bar.",
+        "tags": [
+          "gemini",
+          "post-training",
+          "coding-agents"
+        ],
+        "verifyNotes": "Cut tldr to 2 sentences and changed 'post-trained' to the source's 'learns'. Softened keyIdea and whyItMatters, which went beyond the chapter titles to claim how the model is graded and what decides usability.",
+        "kind": "ai",
+        "title": "How Gemini 4 Put Google DeepMind Back at the Frontier — Melvin Johnson & Omar Sanseviero",
+        "source": "Latent Space",
+        "url": "https://latent.space/p/how_gemini_4_put_google_deepmind_back_at_the_frontier_melvin_johnson_omar_sanseviero/",
+        "track": "ai",
+        "publishedAt": "2026-12-01T20:18:12.000Z",
+        "minutes": 2,
+        "whySelected": "Google DeepMind engineers explain how Gemini 4 is trained to do real engineering work."
+      }
+    ],
+    "concept": {
+      "track": "System Design",
+      "title": "Message Queues and Kafka: Partitions, Offsets, and Delivery Guarantees",
+      "minutes": 13,
+      "intro": "Most systems that outgrow a single database end up with a log or queue between services. It absorbs traffic spikes, separates producers from consumers, and lets several downstream systems (search indexing, analytics, notifications, caches) react to the same event independently. Kafka is the most common choice for this, and its failure modes are subtle: duplicate charges, silently lost events, consumers stuck in rebalance loops, ordering bugs that show up only under load. To design with it, you need to know exactly what a partition, an offset, and an ack guarantee, and what they do not guarantee.",
+      "sections": [
+        {
+          "heading": "Queue vs log: two different models",
+          "body": "A traditional message queue (RabbitMQ, SQS) hands a message to one consumer. The broker tracks per-message acknowledgement and deletes the message once it is acked. This model is good for work distribution: 'resize this image', 'send this email'. Consumers compete for messages, and once a message is processed it is gone.\n\nKafka is a distributed append-only log. Messages (records) are written to the end of a file and kept for a retention period (default 7 days) or a size limit, whether or not anyone has read them. The broker does not track which messages each consumer has processed. Each consumer tracks its own position, called an offset. As a result, many independent consumer groups can read the same data, a new service can replay history from the beginning, and a buggy consumer can be rewound to reprocess.\n\nThe trade-off: Kafka gives you high throughput (hundreds of MB/s per cluster is routine), replay, and fan-out. It has no per-message acks, no per-message delays or priorities, and no built-in dead-letter queue; you build those yourself. If you need 'process each task once, with retries and a DLQ, at modest volume', SQS or RabbitMQ is often simpler. If you need an event stream that several systems consume and can replay, use Kafka."
+        },
+        {
+          "heading": "Topics, partitions, and ordering",
+          "body": "A topic is a named stream, for example 'orders'. Each topic is split into N partitions. A partition is an independent, ordered log stored on one broker as the leader, with copies on other brokers. Partitions are Kafka's unit of parallelism and its unit of ordering. Ordering is guaranteed only within a partition, never across the whole topic.\n\nA producer chooses the partition, usually by hashing the record key: partition = hash(key) % numPartitions. All events for order_id=123 then land in the same partition, in order. With no key, recent clients use a 'sticky' partitioner that fills a batch for one partition before moving to the next, which improves batching but gives no per-entity ordering.\n\nChoosing N: within one consumer group, a partition is consumed by at most one consumer at a time, so N caps your consumer parallelism. Twelve partitions means at most 12 useful consumers in a group; a 13th sits idle. A common sizing approach is to measure per-partition throughput (often around 10 MB/s, but benchmark your own setup), divide target throughput by it, then add headroom. Adding partitions later is allowed but changes hash(key) % N, so keys move to new partitions and per-key ordering breaks during the transition. Over-provision moderately at the start (for example 12-48 for a busy topic, not 1,000). Every partition costs file handles, memory, replication traffic, and recovery time.\n\nHot keys are a real failure mode. If one tenant produces 40% of traffic, one partition and one consumer carry 40% of the load no matter how many partitions you have. The fixes are to salt the key (tenant_id + bucket), which gives up strict per-tenant ordering, or to isolate large tenants on their own topic."
+        },
+        {
+          "heading": "Offsets and consumer groups",
+          "body": "An offset is a record's sequence number within a partition: 0, 1, 2, and so on. It is unique only per partition, so 'offset 500' means nothing without the topic and partition. A consumer group is a set of consumers sharing a group.id. Kafka assigns each partition to exactly one member of the group. Each group stores its committed offset per partition in an internal topic called __consumer_offsets. The committed offset is the next record to read, not the last one processed.\n\nWhen consumers join, leave, or crash, the group rebalances and partitions are reassigned. A consumer is considered dead if it stops heartbeating (session.timeout.ms, default 45s) or if it fails to call poll() within max.poll.interval.ms (default 5 minutes). The second case is the classic production bug: one slow batch, such as a 6-minute API call, gets the consumer kicked out. Its partitions move to another consumer, which reprocesses from the last commit. The original consumer then gets an error when it tries to commit. To avoid this, use smaller max.poll.records, keep processing time bounded, or move slow work off the poll thread. The cooperative-sticky assignor and static membership (group.instance.id) reduce the cost of rebalances during deploys.\n\nConsumer lag is the log-end offset minus the committed offset, per partition. It is the most important consumer metric. Alert on lag growth rate and on time-based lag ('we are 10 minutes behind'), not just on a raw count."
+        },
+        {
+          "heading": "Replication and durability: acks, ISR, min.insync.replicas",
+          "body": "Each partition has a replication factor, typically 3: one leader and two followers. Producers write to the leader, and followers fetch from it. The ISR (in-sync replicas) is the set of replicas that are caught up with the leader. A follower drops out of the ISR if it falls behind by more than replica.lag.time.max.ms.\n\nThe producer setting acks controls when a write counts as successful. With acks=0 the producer does not wait at all, so data loss is likely. With acks=1 the leader alone has the write; if the leader dies before followers copy it, the write is lost even though the producer was told it succeeded. With acks=all, every current ISR member has the write. acks=all by itself is not enough. If the ISR shrinks to just the leader, acks=all degenerates to acks=1. Pair it with min.insync.replicas=2 on the topic. Writes then fail with NotEnoughReplicas when fewer than 2 replicas are in sync, so you trade availability for durability, which is usually the right trade for business data.\n\nThe standard durable setup is replication.factor=3, min.insync.replicas=2, acks=all, and unclean.leader.election.enable=false. That last setting stops an out-of-date replica from becoming leader and silently truncating data. This setup tolerates one broker failure with no data loss and no write outage. Note that Kafka acknowledges after the write reaches the page cache on each replica, not after fsync. Durability comes from replication across machines, not from disk flushes, so spread replicas across availability zones (rack awareness)."
+        },
+        {
+          "heading": "Delivery guarantees: at-most-once, at-least-once, exactly-once",
+          "body": "On the consumer side, the guarantee depends on when you commit relative to processing. Commit before processing and you get at-most-once: a crash after the commit loses the message. Process, then commit, and you get at-least-once: a crash after processing but before the commit causes reprocessing and duplicates. At-least-once plus idempotent processing is the default design for most real systems. Idempotent processing means using a unique event ID with an upsert, or a processed-IDs table, or a dedupe key on the side effect (for example, the payment provider's idempotency key). Be careful with enable.auto.commit=true. It commits on a timer during poll(), so if you hand records to another thread and poll again, offsets can be committed for work that has not finished.\n\nOn the producer side, retries can create duplicates: the write succeeds, the ack is lost, and the producer retries. The idempotent producer (enable.idempotence=true, the default since Kafka 3.0, together with acks=all) fixes this. The broker tracks a producer ID and a per-partition sequence number and discards duplicates. It also preserves ordering with up to 5 in-flight requests. Its scope is one producer session writing to Kafka.\n\nExactly-once in Kafka means transactions. A producer with a transactional.id can atomically write to several partitions and commit consumer offsets in the same transaction (sendOffsetsToTransaction). Downstream consumers use isolation.level=read_committed to skip aborted data. This gives true exactly-once for read-from-Kafka, process, write-to-Kafka pipelines, which is what Kafka Streams uses. It does not extend to external side effects. If your consumer sends an email or calls Stripe, Kafka cannot roll that back. For those cases you still need idempotency keys, or the transactional outbox pattern on the producing side (write the event to your database in the same transaction as the state change, and let a relay publish it). Transactions also add latency and complexity, so use them where duplicates inside Kafka actually matter."
+        },
+        {
+          "heading": "What a senior engineer does differently",
+          "body": "Design the key first. The key determines ordering, load distribution, and compaction behaviour. Write down 'ordering is guaranteed per X' explicitly, and make sure consumers do not assume more than that.\n\nAssume duplicates and reordering at the boundaries anyway. Make every consumer idempotent, and include event IDs and entity version numbers in payloads so consumers can drop stale updates (for example, ignore version 5 if version 7 has already been applied).\n\nPlan for poison messages. A record that always throws will block its partition forever, because offsets are sequential and you cannot skip it without an explicit decision. Use bounded retries, then publish the record to a dead-letter topic and commit past it. Version schemas with a schema registry (Avro or Protobuf) and backward-compatible changes. Use log compaction (cleanup.policy=compact) for 'latest state per key' topics, which keeps the newest record per key indefinitely. Monitor under-replicated partitions, ISR shrink rate, consumer lag, and request latency. Modern Kafka runs on KRaft and no longer needs ZooKeeper (ZooKeeper was removed in 4.0), so do not design new clusters around it."
+        }
+      ],
+      "diagram": "Topic: orders (3 partitions, RF=3)   Producer: key=order_id -> hash % 3\n\n P0 [0][1][2][3][4][5]  <- leader B1, followers B2,B3\n P1 [0][1][2][3]        <- leader B2, followers B3,B1\n P2 [0][1][2][3][4]     <- leader B3, followers B1,B2\n\n Consumer group 'billing'          Consumer group 'search'\n   C1 <- P0 (committed=4)            S1 <- P0,P1,P2\n   C2 <- P1 (committed=4)            (own offsets, own pace)\n   C3 <- P2 (committed=2)  lag=3\n\n acks=all + min.insync.replicas=2 -> write OK only if >=2 replicas have it",
+      "commonMistakes": [
+        "Assuming topic-wide ordering. Ordering exists only within a partition, so events for one entity must share a key, and increasing the partition count later remaps keys and breaks per-key ordering during the transition.",
+        "Setting acks=all but leaving min.insync.replicas=1 (or enabling unclean leader election), so a shrunken ISR lets acknowledged writes be lost when a broker fails.",
+        "Believing 'exactly-once' covers side effects. Kafka transactions cover Kafka-to-Kafka pipelines only; database writes, emails, and payment calls still need idempotency keys or an outbox pattern.",
+        "Doing slow work inside the poll loop or relying on auto-commit with async processing, which causes max.poll.interval.ms rebalance storms, duplicate processing, or offsets committed for unfinished work."
+      ],
+      "interviewQuestions": [
+        "Design an order-events pipeline where each order's events must be processed in order but total throughput is 200k events/sec. How do you partition it? Hint: key by order_id, size partitions from per-partition throughput, and discuss hot keys and the cost of repartitioning.",
+        "A consumer reports that some payments were charged twice after a deploy. What happened and how do you fix it? Hint: at-least-once redelivery after a rebalance between processing and commit; fix with idempotency keys and a dedupe table, not by hoping for exactly-once.",
+        "Your durability requirement is that no acknowledged write is ever lost if one broker fails. Which settings do you choose and what is the trade-off? Hint: RF=3, min.insync.replicas=2, acks=all, unclean election off, rack-aware placement; writes fail when two replicas are down."
+      ],
+      "questions": [
+        "Why does the number of partitions limit consumer parallelism within one consumer group, and what happens to extra consumers?",
+        "What is the difference between at-most-once and at-least-once on the consumer side, in terms of when offsets are committed?",
+        "What does the idempotent producer prevent, and why does it not make an end-to-end pipeline with external side effects exactly-once?"
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "swamped",
+        "level": "basic",
+        "pos": "adj",
+        "ipa": "/swɒmpt/",
+        "syllables": "swamped",
+        "meaning": "Having far too much work or too many things to deal with at once.",
+        "examples": [
+          "I'm swamped this week with the release, so can we move our 1:1 to Monday?",
+          "After the holidays, my inbox was completely swamped."
+        ],
+        "synonyms": [
+          "snowed under",
+          "overloaded",
+          "flat out"
+        ],
+        "commonMistake": "Saying 'I am swamping' instead of 'I am swamped'. You are swamped by work; the work swamps you.",
+        "etymology": "From 'swamp' (wet, marshy land), so the idea is being flooded or sunk under something.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "slip",
+        "level": "basic",
+        "pos": "verb",
+        "ipa": "/slɪp/",
+        "syllables": "slip",
+        "meaning": "(Of a deadline or schedule) to move later than planned.",
+        "examples": [
+          "If the API changes aren't merged by Thursday, the launch date will slip by a week.",
+          "Don't let small tasks slip, or they pile up fast."
+        ],
+        "synonyms": [
+          "be delayed",
+          "fall behind",
+          "get pushed back"
+        ],
+        "commonMistake": "Saying 'we slipped the deadline' to mean 'we met it'. 'The deadline slipped' always means it was missed or moved later.",
+        "etymology": "Middle English, probably from Middle Low German 'slippen' (to slide).",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "spot",
+        "level": "basic",
+        "pos": "verb",
+        "ipa": "/spɒt/",
+        "syllables": "spot",
+        "meaning": "To notice or find something, especially something easy to miss.",
+        "examples": [
+          "Good catch. I didn't spot that off-by-one error in the loop.",
+          "Can you spot the difference between these two photos?"
+        ],
+        "synonyms": [
+          "notice",
+          "catch",
+          "detect"
+        ],
+        "commonMistake": "Using 'spot' for a long search. It suggests noticing quickly. Use 'track down' for a long investigation.",
+        "etymology": "Middle English 'spot' (a small mark), possibly from Middle Dutch 'spotte'. The verb later came to mean 'to pick out by sight'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "chase up",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/tʃeɪs ʌp/",
+        "syllables": "chase up",
+        "meaning": "To contact someone again to remind them to do something they promised, or to get something you are waiting for.",
+        "examples": [
+          "I'll chase up the design team about the final mockups today.",
+          "Can you chase up the plumber? He still hasn't sent the invoice."
+        ],
+        "synonyms": [
+          "follow up on",
+          "nudge",
+          "remind"
+        ],
+        "commonMistake": "Using it in formal writing to senior people, where it can sound pushy. 'Follow up on' is softer.",
+        "etymology": "From Old French 'chacier' (to hunt), from Latin 'captare' (to try to catch).",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "last-minute",
+        "level": "basic",
+        "pos": "adj",
+        "ipa": "/ˌlɑːstˈmɪnɪt/",
+        "syllables": "last-min-ute",
+        "meaning": "Done or happening at the latest possible moment before something.",
+        "examples": [
+          "We had a last-minute change to the requirements, so the QA cycle was rushed.",
+          "We booked a last-minute trip to the coast."
+        ],
+        "synonyms": [
+          "eleventh-hour",
+          "late",
+          "rushed"
+        ],
+        "commonMistake": "Dropping the hyphen before a noun ('a last minute fix'). Hyphenate it when it comes before a noun; write 'at the last minute' without one.",
+        "etymology": "An English compound of 'last' and 'minute' (the final minute before an event).",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "granular",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈɡrænjʊlə/",
+        "syllables": "gran-u-lar",
+        "meaning": "Very detailed, broken down into small, specific parts.",
+        "examples": [
+          "We need more granular metrics, per endpoint and not just per service, to find the slow calls.",
+          "Let's not get too granular in the kickoff. We can discuss details later."
+        ],
+        "synonyms": [
+          "detailed",
+          "fine-grained",
+          "specific"
+        ],
+        "commonMistake": "Using it for physical texture in professional talk when you mean 'detailed'. 'Grainy' describes texture; 'granular' in meetings means level of detail.",
+        "etymology": "From Latin 'granulum', meaning 'small grain'.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "overhead",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈəʊvəhed/",
+        "syllables": "o-ver-head",
+        "meaning": "The extra cost, time or effort needed to do something, beyond the useful work itself.",
+        "examples": [
+          "Adding another microservice brings operational overhead that a team of three can't really support.",
+          "Daily status reports add a lot of overhead for very little value."
+        ],
+        "synonyms": [
+          "extra cost",
+          "burden",
+          "added effort"
+        ],
+        "commonMistake": "Confusing it with 'overheads' (British, plural), which usually means a company's fixed running costs such as rent.",
+        "etymology": "From 'over' + 'head'. The business sense ('overhead charges' spread over everything) dates from the early 20th century.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "brittle",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈbrɪtl/",
+        "syllables": "brit-tle",
+        "meaning": "Easily broken by small changes. Not flexible or resilient.",
+        "examples": [
+          "These end-to-end tests are brittle: any UI text change makes them fail.",
+          "The old plastic chair had become brittle in the sun."
+        ],
+        "synonyms": [
+          "fragile",
+          "fragile to change",
+          "flaky"
+        ],
+        "commonMistake": "Using it for systems that fail randomly. 'Flaky' means unpredictable; 'brittle' means it breaks when something changes.",
+        "etymology": "From Old English 'breotan', meaning 'to break'.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "ambiguous",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/æmˈbɪɡjuəs/",
+        "syllables": "am-big-u-ous",
+        "meaning": "Open to more than one meaning. Not clear.",
+        "examples": [
+          "The ticket is ambiguous: 'user' could mean the admin or the end customer.",
+          "His reply was a bit ambiguous, so I asked him to confirm."
+        ],
+        "synonyms": [
+          "unclear",
+          "vague",
+          "open to interpretation"
+        ],
+        "commonMistake": "Confusing it with 'ambivalent', which means having mixed feelings. A message is ambiguous; a person is ambivalent.",
+        "etymology": "From Latin 'ambiguus', from 'ambigere', meaning 'to waver, go around'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "attribute to",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/əˈtrɪbjuːt tuː/",
+        "syllables": "at-trib-ute to",
+        "meaning": "To say or believe that something is caused by, or comes from, a particular thing or person.",
+        "examples": [
+          "I'd attribute most of the 30% speed-up to the new caching layer, not the database upgrade.",
+          "She attributes her good health to walking every day."
+        ],
+        "synonyms": [
+          "credit to",
+          "put down to",
+          "ascribe to"
+        ],
+        "commonMistake": "Mixing up the stress. The verb is at-TRIB-ute; the noun ('a key attribute') is AT-tri-bute.",
+        "etymology": "From Latin 'attribuere', meaning 'to assign to'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "bolster",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈbəʊlstə/",
+        "syllables": "bol-ster",
+        "meaning": "To strengthen or support something, such as an argument, a system or someone's confidence.",
+        "examples": [
+          "We bolstered our case for the migration with six months of incident data.",
+          "Winning that small contract really bolstered the team's morale."
+        ],
+        "synonyms": [
+          "strengthen",
+          "reinforce",
+          "boost"
+        ],
+        "commonMistake": "Using it for creating something from nothing. You bolster something that already exists.",
+        "etymology": "From Old English 'bolster', meaning 'a long pillow' (something that supports).",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "lean on",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/liːn ɒn/",
+        "syllables": "lean on",
+        "meaning": "To depend on someone or something for help or support.",
+        "examples": [
+          "For the payments work, we leaned heavily on the platform team's existing retry library.",
+          "I really leaned on my friends when I moved to a new city."
+        ],
+        "synonyms": [
+          "rely on",
+          "depend on",
+          "draw on"
+        ],
+        "commonMistake": "Forgetting that 'lean on someone' can also mean pressuring them ('they leaned on him to sign'). Context decides which meaning applies.",
+        "etymology": "From Old English 'hleonian', meaning 'to bend, recline'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "surface",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈsɜːfɪs/",
+        "syllables": "sur-face",
+        "meaning": "To bring something such as a problem or information to people's attention, or for it to become visible.",
+        "examples": [
+          "The load test surfaced a memory leak we'd never seen in staging.",
+          "Please surface any risks early instead of waiting for the retro."
+        ],
+        "synonyms": [
+          "bring up",
+          "reveal",
+          "raise"
+        ],
+        "commonMistake": "Pronouncing it 'sur-FACE'. The stress is on the first syllable: SUR-fis.",
+        "etymology": "From French 'sur' (above) + 'face'. The verb sense 'come to the top' extended to 'become known'.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "weigh up",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/weɪ ʌp/",
+        "syllables": "weigh up",
+        "meaning": "To think carefully about the advantages and disadvantages of something before deciding.",
+        "examples": [
+          "We weighed up building it in-house against buying a SaaS tool, and cost of ownership decided it.",
+          "I'm still weighing up whether to take the job offer."
+        ],
+        "synonyms": [
+          "consider",
+          "evaluate",
+          "assess"
+        ],
+        "commonMistake": "Saying 'weigh up on'. It is 'weigh up the options', with no 'on'. 'Weigh in on' is different and means to give your opinion.",
+        "etymology": "From Old English 'wegan', meaning 'to carry, to weigh'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "prerequisite",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/priːˈrekwəzɪt/",
+        "syllables": "pre-req-ui-site",
+        "meaning": "Something that must exist or be done before something else can happen.",
+        "examples": [
+          "Upgrading to Node 20 is a prerequisite for adopting the new SDK.",
+          "A valid passport is a prerequisite for the visa application."
+        ],
+        "synonyms": [
+          "requirement",
+          "precondition",
+          "must-have"
+        ],
+        "commonMistake": "Confusing it with 'perquisite' ('perk'), which means a benefit of a job.",
+        "etymology": "From Latin 'prae' (before) + 'requisitus' (required).",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "throughput",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈθruːpʊt/",
+        "syllables": "through-put",
+        "meaning": "The amount of work, data or items a system or team can process in a given time.",
+        "examples": [
+          "Batching the writes tripled our throughput, from 2k to 6k events per second.",
+          "The new checkout lanes improved the store's throughput at peak hours."
+        ],
+        "synonyms": [
+          "capacity",
+          "output rate",
+          "processing rate"
+        ],
+        "commonMistake": "Using it as a synonym for latency. Latency is how long one request takes; throughput is how many are handled per unit of time.",
+        "etymology": "A 20th-century English compound of 'through' + 'put', modeled on 'output' and 'input'.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "sustainable",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/səˈsteɪnəbl/",
+        "syllables": "sus-tain-a-ble",
+        "meaning": "Able to continue for a long time without causing damage or burnout.",
+        "examples": [
+          "Working weekends to hit this date isn't sustainable. We need to cut scope.",
+          "I'm trying to find a sustainable exercise routine, not a crash plan."
+        ],
+        "synonyms": [
+          "maintainable over time",
+          "viable",
+          "long-term"
+        ],
+        "commonMistake": "Using it only for environmental topics. At work it often means 'a pace or approach we can keep up'.",
+        "etymology": "From Latin 'sustinere', meaning 'to hold up, endure'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "phase out",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/feɪz aʊt/",
+        "syllables": "phase out",
+        "meaning": "To stop using something gradually, in stages, rather than all at once.",
+        "examples": [
+          "We're phasing out the v1 endpoints over the next two quarters.",
+          "The city is phasing out plastic bags."
+        ],
+        "synonyms": [
+          "wind down",
+          "retire",
+          "gradually remove"
+        ],
+        "commonMistake": "Using it for an immediate stop. 'Phase out' implies a gradual process; for an instant change, say 'drop' or 'remove'.",
+        "etymology": "From Greek 'phasis', meaning 'appearance', via 'phase' (a stage in a process).",
+        "tier": "workplace and meeting language"
+      }
+    ],
+    "grammar": {
+      "topic": "Reported speech: relaying what someone said",
+      "minutes": 6,
+      "explanation": "Reported (indirect) speech is how you tell others what someone said without quoting their exact words. Key rules: (1) Use 'say' without a person ('She said that...') and 'tell' with a person ('She told me that...'). (2) When the reporting verb is in the past ('said', 'told'), the tense usually moves one step back: present simple → past simple, present continuous → past continuous, will → would, can → could, past simple / present perfect → past perfect. (3) If the information is still true or still relevant now, you may keep the original tense ('He said the API is down' is fine if it is still down). (4) Change pronouns and time/place words to fit the new viewpoint: 'today' → 'that day', 'tomorrow' → 'the next day', 'here' → 'there'. (5) Reported questions use statement word order and no question mark: 'Is it ready?' → 'She asked if it was ready.' / 'When will you deploy?' → 'He asked when I would deploy.' (6) Reported requests and commands use ask/tell + object + to-infinitive: 'Please review my PR' → 'She asked me to review her PR.' Examples: 'The PM said that the deadline had moved to Friday.' | 'Raj told us he was working on the login bug.' | 'The client asked whether we could support SSO.' | 'My manager told me not to merge before the tests passed.' | 'She said the build is still failing.' (still true now)",
+      "commonErrors": [
+        {
+          "wrong": "He said me that the server was down.",
+          "right": "He told me that the server was down.",
+          "why": "'Say' is not followed directly by a person. Use 'tell + person', or 'say to + person'."
+        },
+        {
+          "wrong": "She asked me when will the release be ready.",
+          "right": "She asked me when the release would be ready.",
+          "why": "Reported questions use statement word order (subject before verb), and 'will' becomes 'would'."
+        },
+        {
+          "wrong": "The lead asked do we have test coverage.",
+          "right": "The lead asked if we had test coverage.",
+          "why": "Yes/no questions are reported with 'if' or 'whether', without the auxiliary 'do'."
+        },
+        {
+          "wrong": "He told that he will fix it tomorrow.",
+          "right": "He said that he would fix it the next day.",
+          "why": "'Tell' needs an object, so use 'said'. 'Will' becomes 'would', and 'tomorrow' becomes 'the next day' when the time has passed."
+        },
+        {
+          "wrong": "My manager said me to update the docs.",
+          "right": "My manager told me to update the docs.",
+          "why": "For instructions, use 'tell/ask + person + to-infinitive'. 'Say' cannot take this pattern."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "Direct: 'I am fixing the payment bug.' → Reported: Anna said she ___ the payment bug.",
+          "answer": "was fixing",
+          "explanation": "Present continuous (am fixing) moves back to past continuous (was fixing)."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "Direct: 'Can you join the call?' → Reported: Tom asked me if I ___ join the call.",
+          "answer": "could",
+          "explanation": "'Can' becomes 'could', and the yes/no question is introduced with 'if'."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "Direct: 'Please don't push to main.' → Reported: The lead told us ___ push to main.",
+          "answer": "not to",
+          "explanation": "Negative commands use 'tell + person + not to + verb'."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "The client asked what time does the demo start.",
+          "answer": "The client asked what time the demo started.",
+          "explanation": "Reported questions drop 'do/does' and use statement word order. The present tense moves back to the past."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "She said me that the migration has finished.",
+          "answer": "She told me that the migration had finished.",
+          "explanation": "Use 'tell + person'. Present perfect (has finished) moves back to past perfect (had finished)."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "He told he will send the report tomorrow.",
+          "answer": "He said he would send the report the next day.",
+          "explanation": "'Tell' needs an object, so use 'said'. 'Will' becomes 'would', and 'tomorrow' becomes 'the next day'. If you report it on the same day, 'He said he would send the report tomorrow' is also correct."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "In a stand-up, report what a teammate who is absent asked you to share. They told you three things: they finished the API refactor, they are blocked on database access, and they will need a code review tomorrow. Relay all three clearly.",
+        "tips": [
+          "Start with 'Priya asked me to share an update...' and then use 'she said' or 'she mentioned' for each point.",
+          "Shift tenses consistently (finished → had finished, are blocked → was blocked, will → would). You can keep the present tense for things that are still true now."
+        ],
+        "usefulPhrases": [
+          "She asked me to pass on that...",
+          "She mentioned that she was blocked on...",
+          "She said she would need a review by..."
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "Summarise a client call for your team. The client asked whether you could deliver the feature by March, said that performance was their main concern, and told you to prioritise mobile users. Report this, then suggest a next step.",
+        "tips": [
+          "Use 'asked whether', 'said that' and 'told us to' to show the type of each statement: a question, a fact, or an instruction.",
+          "Separate what the client said from your own opinion by using 'In my view...' when you suggest the next step."
+        ],
+        "usefulPhrases": [
+          "The client asked whether we could...",
+          "They made it clear that...",
+          "They told us to focus on..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "An interviewer asks: 'Tell me about a time you received difficult feedback.' Answer by reporting what your manager or reviewer said to you, how you responded, and what changed afterwards.",
+        "tips": [
+          "Report the feedback accurately with past tenses ('My manager told me my PRs were too large').",
+          "Use the STAR structure (Situation, Task, Action, Result) and finish with a measurable result."
+        ],
+        "usefulPhrases": [
+          "My lead pointed out that...",
+          "She suggested that I break my changes into...",
+          "He told me I needed to..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Explain a tech topic simply: an interviewer who is not technical asks, 'What is an API?' Explain it in under 90 seconds. Include one sentence that reports how a senior engineer once explained it to you.",
+        "tips": [
+          "Use an everyday analogy, such as a waiter who takes your order to the kitchen and brings back your food.",
+          "Use reported speech naturally: 'A senior engineer once told me that an API was like...'"
+        ],
+        "usefulPhrases": [
+          "Put simply, an API is...",
+          "Someone once explained to me that...",
+          "In practice, this means..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Tell a friend about a conversation you had with your landlord or a neighbour this week: what they asked, what they said, and what they asked you to do.",
+        "tips": [
+          "Mix verbs such as 'asked', 'told', 'said', 'mentioned' and 'explained' so you don't repeat 'said' every time.",
+          "Remember there is no question word order in reported questions: 'He asked where I parked', not 'where did I park'."
+        ],
+        "usefulPhrases": [
+          "So he asked me if...",
+          "She mentioned that...",
+          "He wanted me to..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Explain a tech topic simply: a family member asks what 'the cloud' means. Explain it simply, then report a question they might ask, such as 'Is my data safe there?', and answer it.",
+        "tips": [
+          "Avoid jargon. Compare the cloud to renting storage space in someone else's secure building.",
+          "Practise reporting their question back: 'You asked whether your photos were safe, and the answer is...'"
+        ],
+        "usefulPhrases": [
+          "Basically, the cloud is...",
+          "You asked whether...",
+          "Think of it like..."
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a short Slack message (60–80 words) to your team that summarises what the product manager said in today's planning meeting about priorities and deadlines. Use at least three reported speech structures.",
+        "tip": "Vary your reporting verbs (said, mentioned, asked us to, confirmed that), and check that each verb has the right pattern: 'tell + person', 'say + that'."
+      },
+      {
+        "prompt": "Write a short email (80–100 words) to a client that confirms what was agreed on a call. Report their requests and questions, and your answers.",
+        "tip": "Use phrases like 'As you mentioned...' and 'You asked whether...' to sound polite and precise. Reported questions should use statement word order."
+      }
+    ]
+  }
+}
