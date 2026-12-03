@@ -147,7 +147,26 @@
     "61444d911f",
     "2fab1b5d17",
     "8ce253a3f8",
-    "8b8a419f00"
+    "8b8a419f00",
+    "5a91428378",
+    "9142f57b8e",
+    "e6d5385239",
+    "27debf0821",
+    "18d4d40cfb",
+    "25748569bd",
+    "709d3af123",
+    "4b8bb2e5f3",
+    "47bfeb9e9f",
+    "e23951d3f9",
+    "49e090c305",
+    "0450cacd3b",
+    "2047e283ed",
+    "1bc54e0215",
+    "caea716448",
+    "408e34ea7e",
+    "622a06fa28",
+    "96ef6843da",
+    "1892b127ca"
   ],
   "words": [
     "nuance",
@@ -293,7 +312,25 @@
     "prerequisite",
     "throughput",
     "sustainable",
-    "phase out"
+    "phase out",
+    "hassle",
+    "rushed",
+    "get back to",
+    "workload",
+    "in charge of",
+    "nail down",
+    "take stock",
+    "in hindsight",
+    "at the expense of",
+    "instrumental",
+    "cross-functional",
+    "decouple",
+    "roll back",
+    "backward-compatible",
+    "upstream",
+    "nitpick",
+    "lingering",
+    "preemptive"
   ],
   "seenTitles": [
     {
@@ -1035,6 +1072,101 @@
       "id": "8b8a419f00",
       "title": "How Gemini 4 Put Google DeepMind Back at the Frontier — Melvin Johnson & Omar Sanseviero",
       "date": "2026-12-02"
+    },
+    {
+      "id": "5a91428378",
+      "title": "How we secure Figma’s multiplayer agent platform",
+      "date": "2026-12-03"
+    },
+    {
+      "id": "9142f57b8e",
+      "title": "TreeWalker: Avoiding redundant work across rows and trees",
+      "date": "2026-12-03"
+    },
+    {
+      "id": "e6d5385239",
+      "title": "Solving the 1 Billion Concurrent Connections (C1B) Problem On My Laptop",
+      "date": "2026-12-03"
+    },
+    {
+      "id": "27debf0821",
+      "title": "Inside Shopify’s 2026 BFCM skate game",
+      "date": "2026-12-03"
+    },
+    {
+      "id": "18d4d40cfb",
+      "title": "Tests as data: ensuring AI-generated code does what we want",
+      "date": "2026-12-03"
+    },
+    {
+      "id": "25748569bd",
+      "title": "Lawmakers Probe Data Security at ID Verification Firms",
+      "date": "2026-12-03"
+    },
+    {
+      "id": "709d3af123",
+      "title": "B.C. home suspected of hosting North Korean 'laptop farm' raided by RCMP",
+      "date": "2026-12-03"
+    },
+    {
+      "id": "4b8bb2e5f3",
+      "title": "Zig gets improved float parser/formatter",
+      "date": "2026-12-03"
+    },
+    {
+      "id": "47bfeb9e9f",
+      "title": "HTML esoterica - en-GB vs en_GB",
+      "date": "2026-12-03"
+    },
+    {
+      "id": "e23951d3f9",
+      "title": "Varlock is joining Cloudflare",
+      "date": "2026-12-03"
+    },
+    {
+      "id": "49e090c305",
+      "title": "Monads in Lean",
+      "date": "2026-12-03"
+    },
+    {
+      "id": "0450cacd3b",
+      "title": "Cumulative Measurement Error",
+      "date": "2026-12-03"
+    },
+    {
+      "id": "2047e283ed",
+      "title": "Nvidia partners with SpaceX to launch datacenters into space",
+      "date": "2026-12-03"
+    },
+    {
+      "id": "1bc54e0215",
+      "title": "Laravel Go",
+      "date": "2026-12-03"
+    },
+    {
+      "id": "caea716448",
+      "title": "How LLMs See a Picture",
+      "date": "2026-12-03"
+    },
+    {
+      "id": "408e34ea7e",
+      "title": "How Ramp builds with AI",
+      "date": "2026-12-03"
+    },
+    {
+      "id": "622a06fa28",
+      "title": "Introducing MolmoWeb 2: Advancing open visual web agents with reinforcement learning",
+      "date": "2026-12-03"
+    },
+    {
+      "id": "96ef6843da",
+      "title": "We are (still) not giving agents good context",
+      "date": "2026-12-03"
+    },
+    {
+      "id": "1892b127ca",
+      "title": "EVA-Bench Goes Multilingual: What English Scores Don't Tell You",
+      "date": "2026-12-03"
     }
   ]
 }

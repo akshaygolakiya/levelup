@@ -1,0 +1,1119 @@
+{
+  "schema": 1,
+  "date": "2026-12-03",
+  "generatedAt": "2026-12-03T04:40:35.787Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "5a91428378",
+        "tldr": "Figma secures AI agents in shared multiplayer files by giving each editor their own sandbox per file and enforcing authorization in trusted infrastructure outside the sandbox. Credentials are narrowly scoped per prompt, file access is restricted in the central permissions system, outbound network traffic is limited, and tokens are bound to the sandbox they were issued to.",
+        "beforeYouRead": [
+          {
+            "term": "Sandbox",
+            "explain": "An isolated execution environment for running untrusted code, so that code cannot freely touch the host or other workloads."
+          },
+          {
+            "term": "JSON Web Token (JWT)",
+            "explain": "A signed token that carries claims such as user and expiry. Receivers verify the signature, so the holder can present the token but cannot change its claims without detection."
+          },
+          {
+            "term": "Model Context Protocol (MCP)",
+            "explain": "A protocol through which agents call connected external tools. Here the calls go through Figma's MCP proxy, and for OAuth-based MCP servers they use the acting user's own OAuth connections."
+          },
+          {
+            "term": "Least privilege",
+            "explain": "Granting a user, process or service only the minimum permissions it needs for its task."
+          },
+          {
+            "term": "Egress control",
+            "explain": "Restricting where outbound network traffic from a workload can go and what it can carry."
+          },
+          {
+            "term": "Prompt injection",
+            "explain": "Untrusted content, such as file contents, that steers an AI agent into actions its user did not intend."
+          }
+        ],
+        "keyIdeas": [
+          "Figma defines two threats. The first is a misaligned agent acting against its own user's intent through mistakes, bugs or prompt injection. The second is a malicious collaborator using shared file content to reach another editor's credentials or connected tools.",
+          "The Nimbus service gives every editor their own sandbox per file. A shared sandbox would let collaborator-written code read credentials from the shared environment and act as another user.",
+          "FigJWTs are signed tokens issued by trusted backend services. They express who the agent acts for, which workload it runs and which file it can access. AgentControl, the service that coordinates agents, mints one per prompt with a token profile, such as make-generic or make-cached-preview.",
+          "Consuming services enforce token profiles through YAML policies. For example, make-cached-preview can reach only the backend through the AI gateway, not LLM or MCP, and Sinatra route policies narrow it further, for example to the thumbnail route.",
+          "To narrow token scopes safely, Figma first logged which capabilities each token actually used. New policies then ran in shadow mode, and enforcement was enabled gradually behind feature flags.",
+          "File-scope checks inside individual endpoints left a gap: a shared helper could check the user's access to file B even though the token was scoped to file A. Figma moved enforcement into the centralized permissions DSL with a DenyAccessToOtherFiles policy, so every downstream check sees the scope.",
+          "By default, request bodies may go only to allowlisted hosts. All other hosts get GET, HEAD or OPTIONS with no body and URLs capped at 10 KB. AI gateway FigJWTs expire after two hours, and credentials are supplied just in time with each prompt rather than when the sandbox starts."
+        ],
+        "seniorLens": "The core lesson is that enforcement must sit in trusted infrastructure outside the sandbox. Two observations from the article support this. First, with coding agents on Figma engineers' laptops, prompt instructions telling agents to inspect scripts before running them did not hold. Second, agents tend to probe every credential and API they can reach, which turns least privilege from a guardrail into a hard requirement. The file-scope bug resembles a confused-deputy pattern (a trusted component tricked into using its authority on behalf of a caller who should not have it): per-endpoint checks fail when shared helpers re-check access using the user's broader permissions. Passing the token's scope into the central permissions system as a deny policy closes that gap for every downstream check, including those in helpers. The article admits several residual risks. Read requests can still leak small amounts of data through URLs and headers, so the 10 KB cap limits exfiltration but does not stop it. The original design exposed plaintext FigJWTs to sandboxes in environment variables, because Figma built on vendor infrastructure to move fast and providers could not yet route traffic through Figma's egress proxy. This enabled LLMjacking: new accounts created Make files, copied tokens from their own sandboxes and reused them against the AI gateway. Short lifetimes and plan spend limits bounded each token but did not stop reuse spread across rotating accounts. The fix involved working with sandbox providers to route all sandbox HTTPS through Figma's own egress proxy and encrypting tokens before delivery. The provided text cuts off mid-explanation, so the exact binding mechanism is not described here. The rollout discipline is worth copying: telemetry first, then shadow mode, then feature-flagged enforcement.",
+        "whyItMatters": "Agents that run generated code with a user's authority in shared state are a new threat model, and plain sandboxing does not answer who the code acts for. This article gives concrete patterns for scoped tokens, central authorization, egress limits and per-user isolation.",
+        "forYou": "If you build anything that runs untrusted or LLM-generated code, use these patterns. Issue short-lived, signed, capability-scoped tokens per task rather than reusing user sessions. Enforce scope in your central authorization layer, not in individual handlers. Default-deny outbound request bodies. Avoid putting plaintext secrets in environment variables of untrusted environments. When tightening permissions on a live system, measure actual usage and run new policies in shadow mode before enforcing them.",
+        "questions": [
+          "Why did per-endpoint file-scope checks fail, and where did Figma move enforcement instead?",
+          "What outbound requests can a Make sandbox send to a non-allowlisted host, and what limits apply?"
+        ],
+        "tags": [
+          "security",
+          "ai-agents",
+          "sandboxing",
+          "authorization"
+        ],
+        "verifyNotes": "tldr: replaced vague 'enforcing everything outside the sandbox' with 'enforcing authorization in trusted infrastructure outside the sandbox'. MCP definition: clarified that OAuth connection lookup applies to OAuth-based MCP servers and uses the acting user's connections. keyIdeas: added AgentControl's role; noted that the make-cached-preview restriction is the AI gateway mapping and that the thumbnail route is an example; added 'By default' to the egress rule. seniorLens: attributed the prompt-instruction failure to coding agents on engineers' laptops; framed confused-deputy as an analogy; removed 'glossed over'; corrected the env-var reason to include providers' lack of egress-proxy routing; added that abusers created Make files; changed 'requires' to 'involved' and clarified token encryption before delivery; removed the unsupported trade-off claim linking per-user sandboxes to 'tens of thousands' of sandboxes.",
+        "kind": "deep",
+        "title": "How we secure Figma’s multiplayer agent platform",
+        "source": "Figma Engineering",
+        "url": "https://www.figma.com/blog/how-we-secure-figmas-multiplayer-agent-platform/",
+        "track": "systems",
+        "publishedAt": "2026-12-02T22:45:00.000Z",
+        "minutes": 16,
+        "whySelected": "Covers how Figma isolates agents and limits their authority when they act for a user in a shared, real-time document, which goes beyond ordinary sandboxing."
+      },
+      {
+        "id": "9142f57b8e",
+        "tldr": "TreeWalker is Shopify's open-source Rust inference engine for LightGBM and XGBoost tree ensembles; it avoids repeating tree decisions across groups of related rows and across trees, and in internal model-scoring measurements it scored Shopify's delivery model 3.96× faster than its current evaluator. The benefit grows with group size, but setup costs can make it slower than its own full walk, mostly for small groups.",
+        "beforeYouRead": [
+          {
+            "term": "Gradient Boosted Decision Trees (GBDT)",
+            "explain": "An ensemble, or forest, of many decision trees whose leaf scores are summed, combined with a base score and transformed into an output. For binary-logistic models, a sigmoid turns the score into a probability."
+          },
+          {
+            "term": "Discrete-time hazard model",
+            "explain": "A model that predicts the conditional probability that an event happens on each future date, given it has not happened yet. Here the event is a package arriving."
+          },
+          {
+            "term": "Partial evaluation",
+            "explain": "Specialising a computation using inputs already known to be shared, then doing only the remaining work that depends on the inputs that vary."
+          },
+          {
+            "term": "Bitmask",
+            "explain": "A compact set representation that uses one bit per item. Set intersection becomes a fast bitwise AND."
+          }
+        ],
+        "keyIdeas": [
+          "One delivery forecast scores several rows through the same tree ensemble, one row per time horizon. Shipment facts such as carrier and weight stay fixed, while horizon and calendar features vary, and checkout scores multiple shipping methods within a small latency budget.",
+          "The producer supplies a group of rows and guarantees which features are constant across it. TreeWalker resolves matching prefixes of tests on constant features once for the whole group, and reuses a prepared answer when several trees ask the same question, such as 'horizon ≤ 6'.",
+          "Active rows are tracked with a row mask, one bit per row. Intersecting it with a predicate's prepared mask splits the rows between branches. When all active rows take the same branch, the empty sibling is skipped without a recursive branch (the 'unsplit shortcut'), and original row positions are preserved.",
+          "At model load time, TreeWalker identifies repeated predicates and matching prefixes. For each input group, it sorts values once per varying numeric feature and sweeps the distinct thresholds to build reusable masks. Training is unchanged.",
+          "A naive implementation that copies lists of rows at each decision point would be slower than plain LightGBM. Shopify instead focused on compact representations, good L2 cache use and minimal branching, with compact nodes and a preferred child placed next to its parent.",
+          "On the SUPPORT and FLCHAIN survival datasets, speedup over TreeWalker's own full walk ranges from roughly parity at one row to 7.7–9.1× at 104–128 rows. A fitted curve S(G) = (G + c) / (a + bG), calibrated on those same measurements, has a largest pointwise discrepancy of about 6.5%.",
+          "Across 712 configurations, grouped traversal lost to its own full walk in 33 Intel and 78 Arm configurations, mostly small groups. TL2cgen was faster in 122 of the 712 Intel configurations. On 128 what-if variants of each UCI credit record, raising the number of varied dimensions from 1 to 8 cut speedup from 15.2× to 8.1× on Intel and from 9.2× to 6.2× on Arm."
+        ],
+        "seniorLens": "The headline 3.96× measures model scoring in internal tests against Shopify's current evaluator, not end-to-end service latency. The paper's figures are single-core model-scoring measurements, compared mostly against TreeWalker's own full walk, on an Intel Xeon Platinum 8581C and Google Axion. The authors are candid that setup costs (sorting, threshold sweeping, mask storage) can outweigh sharing. Small groups lose, more varying dimensions shrink the gain, and the compiled engine TL2cgen wins in a subset of configurations. The right baseline is whatever engine you already run, so benchmark on your own model and group sizes before adopting it. Correctness depends on the producer's guarantee that constant features really are identical across the group, which is a contract you must uphold upstream. Some costs cannot be removed: every active row still gets a leaf addition per tree, and wider groups need more mask words. The timed evaluator used ordinary floating-point accumulation with exact-sum mode disabled, so if you depend on exact numeric reproducibility, check that mode and its cost. The fitted curve is descriptive and calibrated on the same points it describes, so its 6.5% error is not predictive accuracy.",
+        "whyItMatters": "Many production ML workloads score batches of near-identical inputs, such as forecast horizons, search results for one query, or what-if variants. Exploiting that structure can cut model scoring time substantially without retraining. It also shows that whether algorithmic sharing pays off depends on an implementation that respects CPU cache and branching costs.",
+        "forYou": "Look for places your services score many related rows, such as ranking results for one query or computing per-date predictions, and check whether a group-aware engine like TreeWalker could cut model scoring time. More broadly, apply the pattern elsewhere: compute shared work once, represent subsets as bitmasks, and benchmark against your existing baseline across realistic batch sizes, since the gain depends on group size.",
+        "questions": [
+          "What is a 'group' in TreeWalker, and who guarantees which features are constant within it?",
+          "On the survival datasets, how did speedup change from 1 row to 104–128 rows, and in what kind of configurations did grouped traversal lose to its own full walk?"
+        ],
+        "tags": [
+          "machine-learning",
+          "inference",
+          "performance",
+          "rust"
+        ],
+        "verifyNotes": "tldr: condensed from 3 sentences to 2 and specified 'its own full walk' and model-scoring measurements. keyIdeas: clarified that matching prefixes are resolved once; described the unsplit shortcut accurately as skipping the empty sibling without a recursive branch; separated load-time predicate identification from per-group sorting and sweeping of distinct thresholds; softened 'were all needed' to what the source states; clarified that the 6.5% figure is the largest discrepancy on the calibration points; added that the credit variants were per UCI credit record. seniorLens: removed the claim that lleaves sometimes wins, since only TL2cgen wins are reported. whyItMatters and forYou: changed 'inference cost/latency' to 'model scoring time' and softened 'only pays off'.",
+        "kind": "deep",
+        "title": "TreeWalker: Avoiding redundant work across rows and trees",
+        "source": "Shopify Engineering",
+        "url": "https://shopify.engineering/treewalker",
+        "track": "systems",
+        "publishedAt": "2026-12-02T14:22:05.000Z",
+        "minutes": 12,
+        "whySelected": "Explains how Shopify's Rust inference engine avoids redundant work across rows and trees to run tree-model scoring nearly 4x faster in production."
+      },
+      {
+        "id": "e6d5385239",
+        "tldr": "The author holds just over 1 billion idle HTTP Server-Sent Events connections on a 16 GB laptop with a 1 GbE NIC by running TCP in user space instead of the kernel stack and shrinking each connection's state to about 13.4 bytes. The approach uses SYN cookies, a cuckoo hash table that stores only part of each address, no per-connection timers or buffers, and no TLS.",
+        "beforeYouRead": [
+          {
+            "term": "C10k / C1M / C10M",
+            "explain": "Milestones for how many concurrent connections one server can hold: ten thousand, one million and ten million. C10k was solved with non-blocking sockets and event APIs, and for C10M Robert Graham argued the network stack must move out of the kernel."
+          },
+          {
+            "term": "epoll / kqueue",
+            "explain": "Linux and BSD APIs that tell one thread which of many non-blocking sockets are ready. They replaced the one-thread-per-connection model."
+          },
+          {
+            "term": "Kernel bypass",
+            "explain": "Handling packets in your own user-space code instead of the OS TCP/IP stack. This lets you control exactly what state is kept per connection."
+          },
+          {
+            "term": "SYN cookie",
+            "explain": "A technique where the server encodes the half-open connection's state into its initial sequence number. The client must echo that number back, so the server stores nothing until the handshake completes."
+          },
+          {
+            "term": "Cuckoo hashing",
+            "explain": "A hash table scheme where each key has two candidate buckets. Lookups only check those two places."
+          },
+          {
+            "term": "Server-Sent Events (SSE)",
+            "explain": "A plain HTTP response with Content-Type text/event-stream that stays open. The server writes events into it as they happen."
+          }
+        ],
+        "keyIdeas": [
+          "Kernel cost on Linux 6.8 for one idle server-side TCP connection is about 4 KB: tcp_sock 2,368 B, socket inode 832 B, struct file 256 B, dentry 192 B, epoll entry 128 B. At 1 billion connections that is about 4 TB, 250x the laptop's 16 GB.",
+          "The budget is 16 GB / 1 billion = 16 bytes per connection. The bare TCP minimum (IPv4 address 4 B, port 2 B, two sequence numbers 4 B each) already uses 14 bytes.",
+          "The 48-bit IP:port is scrambled with a keyed, reversible shuffle. The top 26 bits pick the bucket and are never stored. Only the low 22 bits plus a 1-bit cuckoo tag are stored, 23 bits in total.",
+          "The full record is 101 bits (about 12.6 bytes): address 23, two sequence numbers 32 + 32, county 12, missed-keepalive age 2. Records are packed ten per 128-byte bucket (12.8 B per slot), and because buckets were not quite full this came to 13.4 B per connection in the real run.",
+          "State that was eliminated: no handshake state (SYN cookies), no per-connection timers (a background sweep sends keepalives based on record position), no per-connection buffers (every message fits in one 536-byte packet), and no TLS.",
+          "Network math: 1 Gbit/s / 1 billion = 1 bit/s per connection in each direction. An 84-byte keepalive every 30 minutes uses 37% of the link. An alert to a county with 1 million subscribers takes about 6 s, and an alert to all 1 billion takes over 1.5 hours.",
+          "Simulated localhost run: 1,000,000,000 connections held with 0 lost, 12.51 GiB, filled in 62 minutes (about 264,000 conn/s), 482 ns random lookup. Real-link run: 1,018,637,006 connected (99.87%), 12.54 GiB, 70,205 dropped by mistake (0.007%) over 17 hours."
+        ],
+        "seniorLens": "This is a memory-density proof, not a TCP stack. The clients are stubs with spoofed IPs on a single link, and the server is single-threaded on a raw socket/TUN path. So the 99.87% and 0.007% figures come from a controlled lab, not the public internet. The design works because it throws away nearly everything TCP normally tracks: options, window scaling, per-connection buffers and per-connection timers. It also assumes every push fits in one 536-byte packet. The article does not explain what happens when a pushed packet is lost and must be retransmitted, given there is no per-connection buffer to resend from. It skips TLS, and the author says the keys alone would be several times the record size. Fan-out is the real bottleneck: an alert to all billion subscribers takes over 1.5 hours. One box holding a billion clients is also a single point of failure, and the article does not discuss reconnect storms after a restart. Filling the table would take about 50 minutes at line rate in theory, but the real run took 3 hours 5 minutes to pass one billion because a single load generator could only fill about 20% of the link. What carries over to other systems: count bytes per entity, derive bits from position instead of storing them, replace per-object timers with a sweep, and make handshakes stateless.",
+        "whyItMatters": "It shows that the cost of holding idle connections is mostly per-connection kernel bookkeeping, not anything inherent to push. Napkin math on bytes and bits per connection tells you early whether a push architecture is feasible.",
+        "forYou": "Before choosing polling or long-lived connections (SSE, WebSockets), estimate memory per connection (about 4 KB kernel-side on Linux before any data buffers) and bandwidth per connection, and multiply by your client count. Study SYN cookies for stateless handshakes, and the 'position is free storage' hashing trick, which applies to any large in-memory hash table. For a practical alternative to polling, look at vwatch, which sits in front of any versioned artifact, centralises the upstream polling and lets clients make one blocking HTTP request; the author also points to Pushpin as the main real-world example of this kind of system.",
+        "questions": [
+          "Which five kernel structures make up the ~4 KB cost of one idle Linux TCP connection, and why does that rule out 1 billion connections in 16 GB?",
+          "How does the keyed reversible shuffle let the server store only 23 bits of a 48-bit IP:port, and how is the original address recovered?"
+        ],
+        "tags": [
+          "networking",
+          "performance",
+          "linux",
+          "tcp"
+        ],
+        "verifyNotes": "tldr: replaced 'bypassing the kernel' with user-space TCP (real run used a raw socket, 'not a proper kernel bypass'); replaced vague 'compressed' hash table. C10k term: removed unsupported claim that every milestone needed a new design (none given for C1M) and attributed the C10M claim to Robert Graham. keyIdeas: added the 'buckets not quite full' reason for 13.4 B, 'in each direction' for 1 bit/s, and 'localhost' for the simulated run. seniorLens: specified per-connection buffers and timers; changed 'at line rate' fan-out wording; explained the 3 h 5 min fill was limited by the single load generator (~20% link use). forYou: SYN cookies do not apply to in-memory indexes; the source does not say Pushpin centralises polling, so that is now attributed to vwatch only.",
+        "kind": "deep",
+        "title": "Solving the 1 Billion Concurrent Connections (C1B) Problem On My Laptop",
+        "source": "Lobsters",
+        "url": "https://kyle.cascade.family/posts/solving-the-1-billion-concurrent-connections-c1b-problem-on-my-laptop/",
+        "track": "general",
+        "publishedAt": "2026-12-03T03:49:09.000Z",
+        "minutes": 12,
+        "whySelected": "Works through the kernel, memory and file-descriptor limits you hit when pushing a single machine towards a billion concurrent connections."
+      },
+      {
+        "id": "27debf0821",
+        "tldr": "Shopify built a multiplayer skateboarding game around its BFCM 2026 live globe that runs in the browser at 4K 120fps, fits in under 20 MB and also supports mobile. It uses three.js, react-three-fiber, WebGPU, Rapier physics and WebTransport, with much of the engineering aimed at cutting draw calls, texture weight and shadow cost.",
+        "beforeYouRead": [
+          {
+            "term": "Draw call",
+            "explain": "One CPU-to-GPU command to render a batch of geometry with a given material. Fewer draw calls usually means better performance, especially on mobile."
+          },
+          {
+            "term": "WebGPU",
+            "explain": "A modern browser graphics and compute API, the successor to WebGL. It supports compute shaders and HDR output."
+          },
+          {
+            "term": "Uber shader",
+            "explain": "A single large shader that handles many material types through parameters. Many objects can share it instead of each needing its own shader."
+          },
+          {
+            "term": "Triplanar mapping",
+            "explain": "Projecting a texture or pattern onto a surface from three axes. Surfaces need no hand-made UV coordinates."
+          },
+          {
+            "term": "Shadow mapping (cascaded vs virtual)",
+            "explain": "Cascaded shadow maps render several shadow textures at different distances. Virtual shadow maps split the world into many small tiles and only render and cache the tiles the camera currently needs."
+          },
+          {
+            "term": "WebTransport",
+            "explain": "A browser API that can send unreliable, UDP-like datagrams to a server. This suits fast-changing data such as player positions."
+          }
+        ],
+        "keyIdeas": [
+          "Live globe: on Black Friday, 95% of orders appeared on the globe within 2.2 seconds. Over the BFCM weekend, more than 25,500 merchants got their first sale and 127,600+ had their best-ever sales day.",
+          "Stack: three.js with react-three-fiber v10 alpha (a React app) on the new WebGPU renderer, and Rapier physics with a capsule collider. The game took three months, with all 3D assets made by hand.",
+          "Draw calls are kept low with an uber shader that generates procedural patterns (checkerboard, wood, concrete) with grain and splotch layers. Patterns are authored in Blender with a custom plugin, and many surfaces use triplanar mapping with no UVs.",
+          "There are very few textures. The ones that exist use KTX2 compression, which avoids render-thread hitches on load (unlike PNG) and lowers VRAM use.",
+          "The level went through 300+ handmade versions. It is under 500K triangles, mostly one merged mesh, with no LODs. The look comes from a toon shader, an outline pass with thickness and a subtle uneven wobble that fades with distance, and SMAA.",
+          "Baked shadows meant huge or blurry textures, and cascaded shadow maps were too costly on mobile. Virtual Shadow Mapping uses WebGPU compute shaders to render only newly visible tiles and cache them, costing 0.1 ms on desktop and 1 ms on mobile.",
+          "Each character's head, top, bottom and shoes are merged on the fly into one skinned mesh (~0.15 ms), and inverse kinematics adds procedural leaning and crouching to base animations. Player positions are broadcast to a relay server over WebTransport using UDP-style datagrams. Players came from over 170 countries."
+        ],
+        "seniorLens": "The performance work is disciplined: one shader family, almost no textures, a merged mesh, a single shared shader for all the data billboards, and continuous benchmarking on several physical phones. Some risks are not addressed. The team shipped a time-boxed event on an alpha release of r3f (v10) and a new WebGPU renderer. The article does not say what happens on browsers without WebGPU or WebTransport. A single merged mesh with no LODs works for a level under 500K triangles but would not scale to larger worlds. An uber shader trades fewer draw calls for one more complex shader, which is harder to change. The relay server is mentioned but not explained: capacity, room sharding, anti-cheat and the fallback when datagrams are blocked are all left out. Using agents in a loop to trim and combine shaders is intriguing, but nothing is said about how their changes were validated. The live-globe latency figure (95% within 2.2 s) is the production-relevant number, yet the article gives no details of that pipeline.",
+        "whyItMatters": "It shows that a polished 3D multiplayer experience can run in a browser and on phones within a strict download and frame budget, using standard web tools including React. The techniques work because they target the real costs: draw calls, texture size, shadow cost and network transport.",
+        "forYou": "If you work in React, react-three-fiber gives you a familiar way into 3D. Learn to profile by draw calls and milliseconds per pass, and test on real phones rather than only on your desktop. The same principles apply to ordinary web apps: compress assets in GPU-friendly formats so they don't block the render thread, and batch work to cut per-item overhead. For real-time features where only the latest value matters, such as positions, consider WebTransport's unreliable datagrams instead of reliable streams.",
+        "questions": [
+          "Why did Shopify choose Virtual Shadow Mapping over baked shadows and cascaded shadow maps, and what did it cost on desktop versus mobile?",
+          "Which two techniques did the team use to keep draw calls low for the environment and for the characters?"
+        ],
+        "tags": [
+          "webgpu",
+          "frontend",
+          "graphics",
+          "performance"
+        ],
+        "verifyNotes": "tldr: cut from 3 sentences to 2; the source says 4K 120fps and mobile support separately, so it no longer implies 4K 120fps on mobile; 'most of the engineering' (unsupported) changed to 'much of'. keyIdeas: outline pass now includes thickness and uneven wobble; the character merge lists head/top/bottom/shoes; IK is described as adding procedural lean and crouch; positions are 'broadcast'. seniorLens: removed unsupported 'high-traffic'. forYou: 'main/render thread' changed to 'render thread', as the source names only the render thread.",
+        "kind": "deep",
+        "title": "Inside Shopify’s 2026 BFCM skate game",
+        "source": "Shopify Engineering",
+        "url": "https://shopify.engineering/bfcm-skate-game",
+        "track": "systems",
+        "publishedAt": "2026-12-02T16:22:01.000Z",
+        "minutes": 5,
+        "whySelected": "Shows the frontend budget trade-offs (assets, networking, rendering) behind fitting a multiplayer browser game into under 20 MB at BFCM traffic."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "18d4d40cfb",
+        "tldr": "When AI agents write both production code and tests, developers lose confidence in the tests because the AI refactors them as the code evolves, and AI-generated tests often rely heavily on mocks and stubs and tend to confirm the current implementation, bugs included. Vaccari argues that customer tests, not developer tests, should become the primary human–AI contract, kept as test data (such as tables) rather than test code so they are easier to protect from unexpected changes by coding agents.",
+        "keyIdea": "When AI writes the code, developers become its customers, so the contract should be human-readable customer tests stored as data. This is now practical because AI makes the DSL parsers and custom test runners it needs cheap to build.",
+        "whyItMatters": "Mock-heavy tests may only prove that 'invoking function A invokes function B' rather than 'input X gives output Y'. They break on harmless refactors and may not catch the code doing the wrong thing, so passing tests may give little assurance of correctness.",
+        "tags": [
+          "testing",
+          "generative ai",
+          "tdd"
+        ],
+        "verifyNotes": "Removed unsupported definition of customer tests; softened 'cannot quietly change them' to 'easier to protect from unexpected changes'; separated mock coupling from confirming-bugs claim; changed 'often' to 'may' and softened 'green suite stops meaning correct' to match source hedging.",
+        "kind": "quick",
+        "title": "Tests as data: ensuring AI-generated code does what we want",
+        "source": "Martin Fowler",
+        "url": "https://martinfowler.com/articles/tests-as-data.html",
+        "track": "design",
+        "publishedAt": "2026-11-11T15:17:00.000Z",
+        "minutes": 39,
+        "whySelected": "Fowler on keeping tests a trustworthy specification when an AI writes both the code and the tests."
+      },
+      {
+        "id": "25748569bd",
+        "tldr": "After a breach at IDScan.net exposed scans of more than 153 million US and Canadian driver's licences, a bipartisan group of House and Senate lawmakers questioned five ID verification firms about their data security, sharing and retention practices. IDScan.net's default for new customers is to retain all records, which cannot be changed on the Basic tier; limiting retention is only available on its more expensive tiers.",
+        "keyIdea": "Analyst Craig Allen Keefner of The Industry Group calls the underlying problem an architectural default: the ID scan is treated as a record to archive rather than a transient input to a yes/no decision. A kiosk that verifies an ID and keeps nothing cannot become the source of a mass leak.",
+        "whyItMatters": "A TIG review of 26 vendors found ten publish no ID-image retention information, and tokenized or pass-through modes are typically buried in documentation or gated behind higher plan tiers. TIG expects vendors to shift to leading with 'we keep nothing' and charging for retention instead, aligning pricing with security.",
+        "tags": [
+          "security",
+          "privacy",
+          "data retention"
+        ],
+        "verifyNotes": "Specified default applies to new customers and Basic tier can't change it; attributed the 'architectural default' view to Keefner/TIG and used 'kiosk' per source; added 'buried in documentation'; replaced unsupported 'rather than an upsell' conclusion with TIG's actual prediction.",
+        "kind": "quick",
+        "title": "Lawmakers Probe Data Security at ID Verification Firms",
+        "source": "Krebs on Security",
+        "url": "https://krebsonsecurity.com/2026/12/lawmakers-probe-data-security-at-id-verification-firms/",
+        "track": "security",
+        "publishedAt": "2026-12-02T15:17:48.000Z",
+        "minutes": 6,
+        "whySelected": "Shows the security risk of ID-verification vendors that hold large stores of identity documents, now under congressional scrutiny."
+      },
+      {
+        "id": "709d3af123",
+        "tldr": "In April the RCMP raided a Surrey, B.C. home suspected of being a 'laptop farm', where a local facilitator hosts company laptops so remote North Korean IT workers appear to be working from inside Canada. The occupant said a person he met on Fiverr offered him 20 per cent, and the fifth estate, with researcher Nick Bax, linked his biweekly crypto transfers to a North Korean cryptocurrency address.",
+        "keyIdea": "North Korean IT workers fraudulently obtain remote jobs, often helped by local facilitators who may register bank accounts, sit interviews or accept delivery of company laptops, often with no idea who they are helping. Most of the money earned flows up to fund the regime.",
+        "whyItMatters": "The RCMP warns that hiring these workers could bring legal consequences under Canadian sanctions and expose an organisation to data theft and corporate espionage. One laptop in this case was doing a job for Telus, which said the worker was hired by a third party, had no access to customer data, and posed no risk.",
+        "tags": [
+          "security",
+          "insider threat",
+          "remote hiring"
+        ],
+        "verifyNotes": "Attributed crypto tracing to the fifth estate and Nick Bax; changed 'the earnings' to 'most of the money'; softened facilitator duties to 'may'; replaced 'sanctions penalties' with 'legal consequences under Canadian sanctions'; added Telus's statement for accuracy.",
+        "kind": "quick",
+        "title": "B.C. home suspected of hosting North Korean 'laptop farm' raided by RCMP",
+        "source": "Hacker News",
+        "url": "https://www.cbc.ca/news/canada/north-korea-remote-workers-home-raid-9.7432396",
+        "track": "general",
+        "publishedAt": "2026-12-02T16:35:22.000Z",
+        "minutes": 9,
+        "whySelected": "A concrete case of North Korean remote-worker laptop farms, a real insider threat for hiring and access control."
+      },
+      {
+        "id": "4b8bb2e5f3",
+        "tldr": "Zig merged a new float formatting and parsing implementation ('fp') based on the algorithms described at research.swtch.com/fp, extended to arbitrary float types. It is about 2x faster than Ryu at formatting, roughly matches zmij, produces smaller binaries, and fixes very slow parsing of floats larger than f64.",
+        "keyIdea": "The author chose this approach because formatting and parsing can use the same primitives. A 64-bit engine handles floats up to 64 bits and a 128-bit engine handles larger ones; in the benchmark, f128 parsing dropped from about 1,117,268 ns with the old big-integer fallback to about 120 ns.",
+        "whyItMatters": "The change improves speed, size and correctness together: shortest f64 formatting went from 28.64 ns to 14.49 ns, the f64 engine in small builds shrank from 30.4 KiB to 10.6 KiB, f16 and f32 were tested exhaustively against std, and f64, f80 and f128 were fuzz-tested.",
+        "tags": [
+          "zig",
+          "floating point",
+          "performance"
+        ],
+        "verifyNotes": "Removed unsupported claim about serialisation and logging; generalised slow-parsing fix to floats larger than f64; framed shared primitives as the author's rationale; noted figures are benchmark results.",
+        "kind": "quick",
+        "title": "Zig gets improved float parser/formatter",
+        "source": "Hacker News",
+        "url": "https://codeberg.org/ziglang/zig/pulls/37793",
+        "track": "general",
+        "publishedAt": "2026-12-02T18:42:21.000Z",
+        "minutes": 33,
+        "whySelected": "Float parsing and formatting is a subtle correctness and performance problem, and Zig's rewrite is a good case study of it."
+      },
+      {
+        "id": "47bfeb9e9f",
+        "tldr": "HTML's lang attribute takes a BCP 47 language tag, which uses a hyphen (en-GB), while Open Graph's og:locale uses the language_TERRITORY format with an underscore (en_GB). The author concludes the difference reflects that a language and a locale are different things.",
+        "keyIdea": "A language tag identifies only the language, while a locale also covers conventions such as date-and-time format, monetary symbol and numeric representation. As far as the author can tell, the underscore form comes from POSIX, standardised in ISO/IEC 15897.",
+        "whyItMatters": "BCP 47 tags allow only letters, digits and hyphens, so an underscore value is not a valid lang tag. The author argues og:locale is useful at most for number formatting and suggests deprecating it in favour of lang on specific meta elements.",
+        "tags": [
+          "html",
+          "i18n",
+          "open graph"
+        ],
+        "verifyNotes": "Removed 'POSIX-style' label from the tldr's format description and kept the author's hedging on the underscore's origin; framed the language-vs-locale explanation as the author's conclusion; replaced vague 'mixing up produces invalid values' with the supported point that underscores are invalid in BCP 47; aligned recommendation with the author's wording.",
+        "kind": "quick",
+        "title": "HTML esoterica - en-GB vs en_GB",
+        "source": "Lobsters",
+        "url": "https://www.htmhell.dev/adventcalendar/2026/1/",
+        "track": "general",
+        "publishedAt": "2026-12-03T02:49:30.000Z",
+        "minutes": 4,
+        "whySelected": "Covers a small but real interoperability trap between BCP 47 language tags (en-GB) and POSIX locale names (en_GB)."
+      },
+      {
+        "id": "e23951d3f9",
+        "tldr": "Varlock, an open-source (MIT) toolkit for managing environment variables and secrets, is joining Cloudflare and will stay open source and vendor-neutral. Work that would have gone into a hosted Varlock will instead go into Cloudflare Secrets Store, and the team wants .env.schema and the @env-spec syntax to become an open standard.",
+        "keyIdea": "Replace a stale .env.example with a committed .env.schema file. It uses decorator comments such as @required, @sensitive and @type to declare types and rules, and function calls to load secrets from external vaults or encrypted local files, which gives the project one validated source of truth for configuration.",
+        "whyItMatters": "Without a single source of truth, secrets sit in plaintext .env files, get passed around in chat and copied into dashboards, and rotation gets put off; coding agents turn that fragile setup into an immediate security risk.",
+        "tags": [
+          "secrets-management",
+          "security",
+          "configuration"
+        ],
+        "verifyNotes": "clean",
+        "kind": "quick",
+        "title": "Varlock is joining Cloudflare",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/varlock-joins-cloudflare/",
+        "track": "systems",
+        "publishedAt": "2026-12-02T14:00:00.000Z",
+        "minutes": 4,
+        "whySelected": "Schema validation and guardrails for environment variables address a common cause of config errors and leaked secrets."
+      },
+      {
+        "id": "49e090c305",
+        "tldr": "The post builds a division-safe expression evaluator in Lean 4 and shows how repeated 'if none, stop; else continue' checks reduce to a helper function, which turns out to be the bind operation of a monad. That leads to Lean's >>= operator, do notation, and a generic evaluator that works with any monad, such as Option or Except.",
+        "keyIdea": "A monad needs two functions: pure, which wraps a plain value, and bind (m α → (α → m β) → m β), which passes a wrapped value into the next computation. This separates what each step does from how the steps are sequenced and how their side effects are combined.",
+        "whyItMatters": "Once you recognise the pattern, you can replace nested error-checking with do notation and write the evaluator once, generic over a monad, then use it with Option or Except (similar to Rust's Result) without rewriting it.",
+        "tags": [
+          "functional-programming",
+          "monads",
+          "lean"
+        ],
+        "verifyNotes": "Removed claim that logging behaviour can be swapped into the generic evaluator; the source excerpt builds a separate LoggedOption structure and does not show it reusing evalM.",
+        "kind": "quick",
+        "title": "Monads in Lean",
+        "source": "Eli Bendersky",
+        "url": "https://eli.thegreenplace.net/2026/monads-in-lean/",
+        "track": "backend",
+        "publishedAt": "2026-11-11T03:25:00.000Z",
+        "minutes": 12,
+        "whySelected": "A hands-on introduction to monads in Lean 4 that links functional abstractions to code you can verify."
+      },
+      {
+        "id": "0450cacd3b",
+        "tldr": "When each measurement is chained off the previous one, the uncertainties of uncorrelated errors add in quadrature (the square root of the sum of squares), so errors accumulate instead of cancelling out. At 1° standard deviation per turn, 17 chained right-angle turns give a standard deviation of about 4.12°, while building each angle fresh from the baseline keeps every angle within the error of a single measurement.",
+        "keyIdea": "Keep the chain from each result back to the trusted reference as short as possible. Measurements should form a wide, branching tree, or better a cross-checked web, rather than a long chain of copies of copies.",
+        "whyItMatters": "Even zero-mean random errors grow along a chain, and systematic bias makes them grow faster still, so how you structure the chain of derivations from a reference determines how much error you end up with.",
+        "tags": [
+          "error-propagation",
+          "measurement",
+          "statistics"
+        ],
+        "verifyNotes": "Clarified that uncertainties, not errors, add in quadrature; changed '4.12° of error' to 'standard deviation of about 4.12°'.",
+        "kind": "quick",
+        "title": "Cumulative Measurement Error",
+        "source": "Aphyr",
+        "url": "https://aphyr.com/posts/431-cumulative-measurement-error",
+        "track": "systems",
+        "publishedAt": "2026-11-28T22:54:29.000Z",
+        "minutes": 6,
+        "whySelected": "Aphyr's geometric illustration of how small errors compound applies directly to drift in distributed and numerical systems."
+      },
+      {
+        "id": "2047e283ed",
+        "tldr": "At GTC DC 2026, Nvidia unveiled Kyber Galaxy, a space-qualified system designed with SpaceX that is about a third the size of the Vera Rubin NVL72 rack, with 72 Rubin GPUs and 32 Vera CPUs at the same density, and is due to launch next year in SpaceX's solar-powered Starmind satellites. It is the foundation of Nvidia's new Space Computing Platform, which adds geospatial AI tools (GeoNeMo, CuGeo, cuRF).",
+        "keyIdea": "Orbital datacenters are pitched as a way around terrestrial limits on power, space and local opposition, but the US GAO cites real hurdles: the economics, cooling (space does not cool systems efficiently) and managing the huge number of satellites. Boston Consulting Group expects a cost premium over Earth-based datacenters that falls from as much as 3X to 1.5X over a decade but does not disappear.",
+        "whyItMatters": "Nvidia, Google, Microsoft, Amazon and Blue Origin are all pursuing orbital compute and the US government is backing the push, though Boston Consulting Group says only some use cases, such as latency-tolerant inference and processing satellite-generated data, may suit it.",
+        "tags": [
+          "datacenters",
+          "ai-infrastructure",
+          "space"
+        ],
+        "verifyNotes": "Cut tldr from 3 sentences to 2; attributed hurdles to the GAO and changed 'launch economics are hard' to 'the economics'; changed 'US government pursuing' to 'backing'; softened BCG claim from use cases that 'fit it best' to use cases that may suit it, since the source does not rank them.",
+        "kind": "quick",
+        "title": "Nvidia partners with SpaceX to launch datacenters into space",
+        "source": "Hacker News",
+        "url": "https://www.nextplatform.com/compute/2026/12/02/nvidia-partners-with-spacex-to-launch-datacenters-into-space/5313880",
+        "track": "general",
+        "publishedAt": "2026-12-02T15:41:51.000Z",
+        "minutes": 6,
+        "whySelected": "Gives a reason to work through the real power, cooling, latency and repair constraints of putting datacenters in orbit."
+      },
+      {
+        "id": "1bc54e0215",
+        "tldr": "Laravel for Go is an MIT-licensed full-stack web framework for Go. It ships routing, request validation, session and cache back-ends, an ORM, database-agnostic schema migrations, background jobs, concurrent task management, durable workflows, real-time event broadcasting and Inertia frontend integration.",
+        "keyIdea": "It brings Laravel's approach to Go: the foundational pieces of modern web development come out of the box with the framework.",
+        "whyItMatters": "Go developers get one integrated framework covering persistence, background work, fault-tolerant workflows and frontend integration, with tools aimed at large, robust applications.",
+        "tags": [
+          "go",
+          "web-frameworks",
+          "backend"
+        ],
+        "verifyNotes": "Removed unsupported claim that the pieces would otherwise be assembled from separate libraries; added omitted session/cache back-ends to the feature list.",
+        "kind": "quick",
+        "title": "Laravel Go",
+        "source": "Hacker News",
+        "url": "https://github.com/laravel/go",
+        "track": "general",
+        "publishedAt": "2026-12-02T18:16:11.000Z",
+        "minutes": 2,
+        "whySelected": "Raises the backend question of what porting Laravel's conventions to Go gains or loses compared with idiomatic Go."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "caea716448",
+        "tldr": "A transformer only processes numerical representations, so an LLM can handle images if they are turned into a suitable sequence of vectors: the image is split into grid patches, each patch becomes an embedding, and a vision encoder such as a Vision Transformer (ViT) uses attention and positional information to relate patches to each other. Feeding image-derived numbers into a language model does not by itself give visual understanding; the architecture and training must connect visual features to language.",
+        "keyIdea": "Images become a sequence of patch embeddings, the same kind of input a transformer gets from text tokens. The number of patches depends on image size (after any resize, crop or pad) and patch size, and a patch is a grid cell, not an object, so meaning comes from attention across patches plus positional information.",
+        "whyItMatters": "Knowing that image size and patch size determine how long a sequence the model processes, and that patches do not line up with objects, explains how multimodal models handle visual input and why uploaded file dimensions do not always determine what the model receives.",
+        "tags": [
+          "multimodal",
+          "transformers",
+          "computer-vision"
+        ],
+        "verifyNotes": "whyItMatters: changed 'do not directly set' to 'do not always determine' to match source; 'resolution' to 'size'.",
+        "kind": "ai",
+        "title": "How LLMs See a Picture",
+        "source": "ByteByteGo",
+        "url": "https://blog.bytebytego.com/p/how-llms-see-a-picture",
+        "track": "systems",
+        "publishedAt": "2026-12-02T16:30:42.000Z",
+        "minutes": 14,
+        "whySelected": "Explains how vision-language models turn an image into patch tokens, a prerequisite for understanding multimodal LLMs."
+      },
+      {
+        "id": "408e34ea7e",
+        "tldr": "Ramp's CTO and Head of Applied AI describe their internal systems: Inspect (a coding harness and cloud dev environment), Laminar (managed agents platform) and Router (smart model routing). They also cover agent-based code review and their cost tactics: automatically switching to the OpenAI and Anthropic flex tiers off-peak, targeting the few people, features or models that drive most spend, and mostly dropping fine-tuning.",
+        "keyIdea": "AI spend is concentrated: a small share of people, features or models drives most of it, so a few well-targeted interventions cut costs more than many small tweaks. For example, OpenAI's Luna model is about 50x cheaper per task than OpenAI Astra, so hundreds of Luna users can cost less than a handful of Astra users.",
+        "whyItMatters": "It shows concrete trade-offs a team faces when running AI in production: review thoroughness against token cost, fine-tuning against future model improvements, and guaranteed time-to-first-token against price.",
+        "tags": [
+          "ai-agents",
+          "code-review",
+          "cost-optimization"
+        ],
+        "verifyNotes": "Renamed 'Ramp Router' to 'Router' (source spells it 'Ramo Router'/'Router'); corrected 'aiming at the long tail' to targeting the few drivers of most spend; replaced the vague 50x example with the source's Luna vs Astra comparison and removed flex tiers from keyIdea, as they don't illustrate spend concentration; 'latency' made specific as time-to-first-token.",
+        "kind": "ai",
+        "title": "How Ramp builds with AI",
+        "source": "The Pragmatic Engineer",
+        "url": "https://newsletter.pragmaticengineer.com/p/how-ramp-builds-with-ai",
+        "track": "career",
+        "publishedAt": "2026-12-02T16:56:36.000Z",
+        "minutes": 11,
+        "whySelected": "First-hand account of building an in-house coding agent and automated code review at a fintech, with the decisions behind them."
+      },
+      {
+        "id": "622a06fa28",
+        "tldr": "Ai2 released MolmoWeb 2, open visual web agents built on Qwen3.5 in three sizes from 4B to 27B, trained with two stages of supervised fine-tuning (SFT) and then reinforcement learning (RL) on live websites, with weights, data and code included. RL raised the 27B model's Online-Mind2Web success from 64.8% to 75.3% and its perfect completion on Odysseys from 37.8% to 46.0%, and 4K one-step refusal examples raised its harmful-request refusal rate from 61.9% to 95.5%.",
+        "keyIdea": "SFT broadens what the agent can do, and RL teaches it when to apply those skills. Practical engineering made RL on live sites workable: an asynchronous setup made each training step about 3x faster than a synchronous one, and the judge scores a whole browsing attempt in one call instead of one call per screenshot. A small amount of refusal data improved safety, and that improvement held through RL even though RL did not explicitly reward safe behaviour.",
+        "whyItMatters": "It gives an open, reproducible recipe for building capable web agents, and it shows why safety has to be measured separately from task success.",
+        "tags": [
+          "ai-agents",
+          "reinforcement-learning",
+          "ai-safety"
+        ],
+        "verifyNotes": "Added 'three sizes' and 'one-step' for precision; specified 3x is versus synchronous; changed 'did not reward' to 'did not explicitly reward' per source.",
+        "kind": "ai",
+        "title": "Introducing MolmoWeb 2: Advancing open visual web agents with reinforcement learning",
+        "source": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/allenai/molmoweb2",
+        "track": "ai",
+        "publishedAt": "2026-12-02T15:59:23.000Z",
+        "minutes": 8,
+        "whySelected": "An open visual web agent trained with reinforcement learning, useful for understanding how browser-using agents are actually built."
+      },
+      {
+        "id": "96ef6843da",
+        "tldr": "DX research shows AI spend per developer up 20x in a year and PR throughput up 75%, yet ease of delivery rose only 3%, and PRs in high-adoption orgs wait more than twice as long for review. The author and DX argue poor context is a major blocker: in a controlled experiment, all runs reached the right answer after human corrections, but the runs with deliberately bad context used about 2x the tokens on average (900K vs 470K).",
+        "keyIdea": "Bad context acts as a token tax. The agent may still get the answer right, but it searches, re-reads, guesses and gets corrected, which roughly doubles token use. In the author's experience, unclear success criteria in the ticket are a common cause.",
+        "whyItMatters": "Clearer tickets, definitions of done and better docs can cut agent token use, and survey data links lacking context with developers rating AI as less useful. It also makes token spend a poor measure of adoption.",
+        "tags": [
+          "ai-agents",
+          "context-engineering",
+          "developer-productivity"
+        ],
+        "verifyNotes": "Attributed the context-as-blocker claim to the author and DX; added that correct answers came after human corrections and that 2x is an average; cost changed to token use; attributed the success-criteria cause to the author's experience; replaced the vague 'more than token spend suggests' with the source's Stack Overflow correlation finding.",
+        "kind": "ai",
+        "title": "We are (still) not giving agents good context",
+        "source": "Refactoring",
+        "url": "https://refactoring.fm/p/we-are-still-not-giving-agents-good",
+        "track": "career",
+        "publishedAt": "2026-12-02T11:01:02.000Z",
+        "minutes": 4,
+        "whySelected": "Research data from DX on context, token use and definitions of done that explains why coding agents underperform."
+      },
+      {
+        "id": "1892b127ca",
+        "tldr": "EVA-Multilingual extends the EVA-Bench voice agent benchmark to all 213 enterprise scenarios in 9 languages, localizing caller-facing data and adding language-aware guidance, written with native-speaker linguists, to its LLM judges. It targets failures English-only tests cannot surface: entity recognition (such as letter–digit homophones), grammatical agreement and formality, and carrying identifiers across languages and scripts.",
+        "keyIdea": "A voice agent can complete a task correctly in English and still fail in other languages, for example by writing a digit when a Japanese caller specified a letter (Q and 9 can both be read kyū), using masculine verb forms despite a female persona, or adding an extra letter to an application name spelled in Hindi when converting it to Latin script. English scores cannot reveal these failures.",
+        "whyItMatters": "Enterprise voice agents serve callers in many languages, so English-only evaluation leaves real failure modes in entity capture, grammatical agreement and formality, and backend lookups unmeasured.",
+        "tags": [
+          "voice-agents",
+          "evaluation",
+          "multilingual"
+        ],
+        "verifyNotes": "Merged tldr from 3 sentences to 2; corrected the homophone example (source transcript says the agent wrote a digit for a specified letter, with Q/9 as the general example); made the gender and script examples match the source; replaced the vague 'tone' with grammatical agreement and formality.",
+        "kind": "ai",
+        "title": "EVA-Bench Goes Multilingual: What English Scores Don't Tell You",
+        "source": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/ServiceNow-AI/eva-bench-goes-multilingual",
+        "track": "ai",
+        "publishedAt": "2026-12-02T15:06:47.000Z",
+        "minutes": 14,
+        "whySelected": "Shows how English-only benchmark scores can hide multilingual weaknesses, which matters for evaluating models you ship."
+      }
+    ],
+    "concept": {
+      "track": "Backend",
+      "title": "Idempotency, Retries and the Exactly-Once Illusion",
+      "minutes": 13,
+      "intro": "Every network call has three possible outcomes: it succeeded, it failed, or you don't know. A timeout is the third case. The server may have charged the card and the response got lost, or the request may never have arrived. Your only safe recovery is to retry, and a retry is only safe if the operation is idempotent. Most production incidents involving double charges, duplicate emails, oversold inventory or retry storms that take down a recovering service come from treating 'unknown' as 'failed', or from retrying without limits. This lesson covers how to make operations safe to repeat, how to retry without amplifying outages, and why 'exactly-once' is always at-least-once delivery combined with deduplication.",
+      "sections": [
+        {
+          "heading": "Why retries are unavoidable: the unknown outcome",
+          "body": "The client sends a request, the server commits a database write, then the TCP connection resets before the 200 reaches the client. The client sees an error, but the effect already happened. The reverse also occurs: the request is dropped before reaching the server, and the client sees the same error. From the client's side these two cases are indistinguishable. This is a practical form of the Two Generals problem: over an unreliable channel, no finite number of messages gives both sides certainty.\n\nThere are two delivery guarantees available. At-most-once means you never retry, so you may lose work. At-least-once means you retry until you get an acknowledgement, so you may duplicate work. Payments, orders and message processing usually cannot accept loss, so they choose at-least-once and then make duplicates harmless. Making duplicates harmless is what idempotency means."
+        },
+        {
+          "heading": "Idempotency: same effect, not same response",
+          "body": "An operation is idempotent if applying it N times has the same effect on server state as applying it once. 'SET balance = 100' is idempotent. 'balance = balance + 10' is not. Note that the definition covers effect, not response. A second DELETE /orders/42 may return 404 instead of 204, and that is still idempotent because the state is the same.\n\nHTTP defines GET, HEAD, PUT, DELETE and OPTIONS as idempotent, and GET and HEAD as 'safe', meaning they have no intended side effects. POST and PATCH are not idempotent by spec. These are promises your implementation must keep. A GET that increments a view counter in the same transaction, or a PUT that appends to a list, breaks the contract, and proxies, browsers and client libraries that auto-retry idempotent methods will then cause bugs.\n\nIdempotency often comes for free if you design for it. Use client-generated IDs, so that 'create order with id=uuid' becomes an insert that fails on a unique constraint on retry. Use upserts. Use conditional state transitions: UPDATE orders SET status='paid' WHERE id=? AND status='pending' affects 0 rows the second time. Use optimistic concurrency with a version column. Prefer these natural forms before reaching for extra machinery."
+        },
+        {
+          "heading": "Idempotency keys for non-idempotent operations",
+          "body": "When the operation is inherently 'do something new', such as charging a card or sending a transfer, the client generates a unique key (usually a UUIDv4) per logical operation and sends it in a header such as Idempotency-Key. The client reuses the same key on every retry of that operation. Stripe popularised this pattern and retains keys for at least 24 hours.\n\nA correct server implementation has the following steps.\n(1) Insert a row (key, scope e.g. account_id, request_fingerprint, status='in_progress') protected by a unique constraint.\n(2) If the insert conflicts and the row is completed, return the stored response verbatim.\n(3) If the row is still in progress, return 409 or block briefly. Never run the operation twice concurrently.\n(4) If the fingerprint (a hash of method, path and body) differs, return 422. The same key with a different payload is a client bug.\n(5) Perform the work and store the response in the same database transaction as the business write where possible.\n\nIf the side effect lives in another system, such as a payment provider, you cannot share a transaction with it. In that case, pass your key downstream (most payment APIs accept one), and record progress in steps so that a crash mid-way can resume rather than restart.\n\nRetention is a trade-off. The key's time-to-live (TTL) must exceed the longest realistic retry window, including clients that come back online hours later. Storage grows with request volume. At 1,000 writes per second with a 24-hour TTL you hold about 86 million rows, so partition the table or let a TTL index expire old keys. Scope keys per tenant, so that one customer's key can never collide with or reveal another's."
+        },
+        {
+          "heading": "Retrying without making outages worse",
+          "body": "Only retry errors that might succeed on a later attempt: connection failures, timeouts, 502, 503, 504, and 429 (honouring the Retry-After header). Do not retry 400, 401, 403, 404 or 422. Use exponential backoff with jitter. The AWS 'full jitter' scheme is sleep = random(0, min(cap, base * 2^attempt)), for example base 100ms and cap 10s. Without jitter, thousands of clients that failed together retry together, producing synchronised spikes that keep knocking a recovering service over (the thundering herd problem).\n\nRetry amplification is the main failure mode in microservices. Suppose service A calls B, B calls C, and each layer makes up to 3 attempts. A single user request can then produce 27 calls to C, and this happens exactly when C is already struggling. Several mitigations help:\n- Retry at one layer only, usually the outermost layer or the client closest to the failure.\n- Use a retry budget, for example retries limited to 10% of total requests per client, as gRPC and Finagle support.\n- Use circuit breakers that fail fast after a sustained error rate.\n- Propagate deadlines, so downstream services stop work the caller has already abandoned.\n\nTimeouts must also be ordered. If the outer timeout is 2s, inner calls must be shorter, or the outer layer retries while the inner attempt is still running and you get concurrent duplicates."
+        },
+        {
+          "heading": "Exactly-once is at-least-once plus deduplication",
+          "body": "No system can guarantee exactly-once delivery over a network. What vendors call 'exactly-once' is exactly-once effect within a boundary they control. Kafka's idempotent producer, enabled by default since 3.0, attaches a producer ID and per-partition sequence numbers so that the broker drops duplicate appends caused by producer retries. Kafka transactions then make 'consume, process, produce, commit offset' atomic. That guarantee holds only for data that stays inside Kafka. If your consumer also writes to Postgres or calls an email API, Kafka cannot roll that back. SQS FIFO deduplicates by message deduplication ID only within a 5-minute window, and a duplicate sent after the window is delivered again.\n\nFor side effects outside the broker, you build the guarantee yourself. The inbox pattern records processed message IDs in a table, inside the same database transaction as the business change. A redelivered message then hits the unique constraint and is skipped. An alternative is to store the consumer offset in the same database as the results and commit both atomically.\n\nThe mirror problem on the producing side is the dual write: 'update DB, then publish event' loses the event if you crash in between. The transactional outbox fixes this. You write the event to an outbox table in the same transaction as the business write, and a relay (polling, or change data capture such as Debezium) publishes it. The relay is itself at-least-once, so consumers must still deduplicate. Duplicates are pushed to the edges and absorbed there; they are never eliminated."
+        },
+        {
+          "heading": "What a senior engineer does differently",
+          "body": "Design every write API and every message handler as if it will run twice, because over enough volume it will. At 10 million messages per day, even a 0.01% redelivery rate produces 1,000 duplicates daily.\n\nPut deduplication in the database transaction, not in Redis next to it. A 'check Redis, then write to Postgres' sequence has a race window and a crash window. Redis is acceptable as a fast pre-filter, but the unique constraint is the real guard.\n\nFor non-reversible external effects such as emails, SMS and pushes, accept that some duplicates will occur, and minimise them with a sent-log keyed by a business ID.\n\nMake dedup and retries observable. Emit metrics for idempotent replays, 409 conflicts, retry counts and circuit breaker state, so that a retry storm shows up on a dashboard before it becomes an outage."
+        }
+      ],
+      "diagram": "Client                     API Server                    DB\n  | POST /charge             |                            |\n  | Idempotency-Key: K1      |                            |\n  |------------------------->| INSERT key K1 in_progress  |\n  |                          |--------------------------->|\n  |                          | charge + store response    |\n  |                          |--------------------------->| COMMIT\n  |      (response lost)  X<-|                            |\n  | timeout -> backoff+jitter|                            |\n  | POST /charge  Key: K1    |                            |\n  |------------------------->| key K1 exists, completed   |\n  |<-------------------------| return stored response     |\n  |   200 (same charge id)   |  (no second charge)        |",
+      "commonMistakes": [
+        "Treating a timeout as a failure and retrying a non-idempotent POST without an idempotency key, which causes double charges or duplicate orders.",
+        "Implementing idempotency keys as 'SELECT, then INSERT' without a unique constraint or in-progress state, so two concurrent retries both execute the operation.",
+        "Retrying at every layer of a call chain with no jitter, budget or circuit breaker, which turns a brief downstream blip into a 27x load spike that prevents recovery.",
+        "Believing Kafka or SQS 'exactly-once' covers side effects in your database or third-party APIs, and skipping consumer-side deduplication."
+      ],
+      "interviewQuestions": [
+        "Design a payment API that never double-charges even when clients retry on timeouts. Hint: client-generated idempotency key, unique constraint with an in-progress state, stored response, fingerprint check, and the key passed downstream to the payment processor.",
+        "Your service publishes an event after a DB write and sometimes events go missing or duplicate. How do you fix it? Hint: transactional outbox with a CDC or polling relay, plus consumer-side deduplication because the relay is at-least-once.",
+        "A downstream service recovers from an outage and immediately falls over again under load. What is happening and how do you prevent it? Hint: synchronised retries and retry amplification; use exponential backoff with full jitter, retry budgets, circuit breakers and deadline propagation."
+      ],
+      "questions": [
+        "Why is DELETE considered idempotent even though a second call may return 404 instead of 204?",
+        "What must an idempotency-key implementation do when a second request arrives with the same key while the first is still in progress, and when the same key arrives with a different request body?",
+        "What exactly does Kafka's exactly-once semantics guarantee, and what does it not cover?"
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "hassle",
+        "level": "basic",
+        "pos": "noun",
+        "ipa": "/ˈhæs.əl/",
+        "syllables": "has-sle",
+        "meaning": "Something annoying that takes extra time or effort.",
+        "examples": [
+          "Updating every config file by hand is a real hassle, so let's write a script for it.",
+          "Getting a parking spot downtown is such a hassle that I just take the train."
+        ],
+        "synonyms": [
+          "nuisance",
+          "pain",
+          "inconvenience"
+        ],
+        "commonMistake": "Saying 'a hassle work'. As a noun use 'a hassle' or 'a lot of hassle'. As a verb it means to pester someone ('stop hassling him'), not to struggle with a task.",
+        "etymology": "American English from the 1940s; origin uncertain.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "rushed",
+        "level": "basic",
+        "pos": "adj",
+        "ipa": "/rʌʃt/",
+        "syllables": "rushed",
+        "meaning": "Done too quickly, without enough time or care.",
+        "examples": [
+          "The last release felt rushed, and we paid for it with three hotfixes.",
+          "Sorry if I seemed rushed on the phone. I was about to board a flight."
+        ],
+        "synonyms": [
+          "hurried",
+          "hasty"
+        ],
+        "commonMistake": "Confusing 'I was rushed' (someone hurried me) with 'I was in a rush' (I was short on time).",
+        "etymology": "From Anglo-Norman 'russher', 'to drive back, push'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "get back to",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ɡet ˈbæk tuː/",
+        "syllables": "get back to",
+        "meaning": "To reply to someone later, usually after finding out more.",
+        "examples": [
+          "I don't know the exact numbers yet. Can I get back to you by Friday?",
+          "She never got back to me about the apartment."
+        ],
+        "synonyms": [
+          "follow up with",
+          "respond to",
+          "reply to"
+        ],
+        "commonMistake": "Dropping 'to': 'I'll get back you'. You also can't say 'get back to me the answer'; say 'get back to me with the answer'.",
+        "etymology": "Built from 'get' (Old Norse 'geta') plus 'back' and 'to'.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "workload",
+        "level": "basic",
+        "pos": "noun",
+        "ipa": "/ˈwɜːrk.loʊd/",
+        "syllables": "work-load",
+        "meaning": "The amount of work a person or team has to do.",
+        "examples": [
+          "With two people on leave, the team's workload has nearly doubled this sprint.",
+          "My workload is lighter in December, so I'll finally take some time off."
+        ],
+        "synonyms": [
+          "load",
+          "volume of work"
+        ],
+        "commonMistake": "Saying 'a lot of workloads'. In everyday speech it is usually singular: 'a heavy workload'. In tech, 'workloads' can also mean jobs running on a system.",
+        "etymology": "Compound of 'work' and 'load', from the 1940s.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "in charge of",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ɪn ˈtʃɑːrdʒ əv/",
+        "syllables": "in charge of",
+        "meaning": "Responsible for managing or controlling something.",
+        "examples": [
+          "I was in charge of the payments migration from design to launch.",
+          "Who's in charge of booking the venue for the team offsite?"
+        ],
+        "synonyms": [
+          "responsible for",
+          "leading",
+          "running"
+        ],
+        "commonMistake": "Saying 'in charge for' or 'charged of'. The correct form is 'in charge of'.",
+        "etymology": "'Charge' comes from Old French 'chargier', 'to load'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "nail down",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/neɪl ˈdaʊn/",
+        "syllables": "nail down",
+        "meaning": "To make something definite, fixed or fully agreed.",
+        "examples": [
+          "Before we start building, we need to nail down the API contract with the mobile team.",
+          "We still haven't nailed down a date for the wedding."
+        ],
+        "synonyms": [
+          "finalize",
+          "settle",
+          "pin down"
+        ],
+        "commonMistake": "Using it for small, finished tasks. It means getting agreement or certainty, not just completing work.",
+        "etymology": "From literally fastening something in place with nails.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "take stock",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/teɪk ˈstɑːk/",
+        "syllables": "take stock",
+        "meaning": "To stop and think carefully about a situation before deciding what to do next.",
+        "examples": [
+          "Halfway through the quarter, let's take stock of what's shipped and what's slipping.",
+          "After the move, I took stock and realized I needed a better routine."
+        ],
+        "synonyms": [
+          "reassess",
+          "review",
+          "evaluate"
+        ],
+        "commonMistake": "Saying 'take a stock'. There is no article: 'take stock of something'.",
+        "etymology": "From shopkeepers counting their stock, meaning their inventory.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "in hindsight",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ɪn ˈhaɪnd.saɪt/",
+        "syllables": "in hind-sight",
+        "meaning": "Looking back at a past event with what you know now.",
+        "examples": [
+          "In hindsight, we should have load-tested before the launch rather than after.",
+          "In hindsight, taking that job was the best decision I made."
+        ],
+        "synonyms": [
+          "looking back",
+          "with hindsight",
+          "in retrospect"
+        ],
+        "commonMistake": "Saying 'in the hindsight'. Use 'in hindsight' or 'with hindsight'. It is useful in interviews for showing you learned from a mistake.",
+        "etymology": "Originally the rear sight on a gun (1850s), later used figuratively.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "at the expense of",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/æt ði ɪkˈspens əv/",
+        "syllables": "at the ex-pense of",
+        "meaning": "Causing harm or loss to something else in order to gain something.",
+        "examples": [
+          "We optimized for speed at the expense of readability, and new hires struggled with the code.",
+          "Don't grow the business at the expense of your health."
+        ],
+        "synonyms": [
+          "at the cost of",
+          "to the detriment of"
+        ],
+        "commonMistake": "Saying 'on the expense of'. The preposition is always 'at'.",
+        "etymology": "From Latin 'expensa', 'money spent'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "instrumental",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˌɪn.strəˈmen.təl/",
+        "syllables": "in-stru-men-tal",
+        "meaning": "Very important in making something happen.",
+        "examples": [
+          "I was instrumental in cutting our build time from 20 minutes to 6.",
+          "Her advice was instrumental in my decision to change careers."
+        ],
+        "synonyms": [
+          "key",
+          "pivotal",
+          "influential"
+        ],
+        "commonMistake": "Using 'instrumental for'. The usual pattern is 'instrumental in doing something'.",
+        "etymology": "From Latin 'instrumentum', 'tool'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "cross-functional",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˌkrɔːsˈfʌŋk.ʃən.əl/",
+        "syllables": "cross-func-tion-al",
+        "meaning": "Involving people from different teams or areas of expertise.",
+        "examples": [
+          "I led a cross-functional group of engineers, designers and legal to ship the consent flow.",
+          "Cross-functional projects take longer to coordinate but often produce better results."
+        ],
+        "synonyms": [
+          "interdisciplinary",
+          "multi-team",
+          "cross-team"
+        ],
+        "commonMistake": "Using it for people on the same team with the same role. It means different functions working together.",
+        "etymology": "A 20th-century business term combining 'cross' and 'functional'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "decouple",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/diːˈkʌp.əl/",
+        "syllables": "de-cou-ple",
+        "meaning": "To separate two things so that changes in one don't affect the other.",
+        "examples": [
+          "We decoupled the notification service from checkout so a failure in one doesn't take down the other.",
+          "Try to decouple your sense of self-worth from your job title."
+        ],
+        "synonyms": [
+          "separate",
+          "detach",
+          "isolate"
+        ],
+        "commonMistake": "Saying 'decouple A and B together'. Say 'decouple A from B'.",
+        "etymology": "'De-' plus 'couple', from Latin 'copula', 'link'.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "roll back",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/roʊl ˈbæk/",
+        "syllables": "roll back",
+        "meaning": "To return something to an earlier state or version, often after a problem.",
+        "examples": [
+          "Error rates spiked after the deploy, so we rolled back within ten minutes.",
+          "The city rolled back the fare increase after public complaints."
+        ],
+        "synonyms": [
+          "revert",
+          "undo",
+          "reverse"
+        ],
+        "commonMistake": "Mixing up the verb 'roll back' (two words) with the noun 'rollback' (one word): 'We rolled back' versus 'The rollback took ten minutes'.",
+        "etymology": "Literal 'roll' plus 'back'; the database sense comes from transaction processing.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "backward-compatible",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˌbæk.wərd kəmˈpæt.ə.bəl/",
+        "syllables": "back-ward-com-pat-i-ble",
+        "meaning": "Able to work with older versions, data or clients without breaking them.",
+        "examples": [
+          "The new field is optional, so the API change is fully backward-compatible.",
+          "My new console is backward-compatible, so I can still play my old games."
+        ],
+        "synonyms": [
+          "backwards-compatible",
+          "non-breaking",
+          "legacy-compatible"
+        ],
+        "commonMistake": "Saying 'back-compatible to'. Say 'backward-compatible with'. Hyphenate it before a noun ('a backward-compatible change').",
+        "etymology": "A computing term from the mid-20th century.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "upstream",
+        "level": "intermediate",
+        "pos": "adj/adv",
+        "ipa": "/ˌʌpˈstriːm/",
+        "syllables": "up-stream",
+        "meaning": "Earlier in a process or chain. In systems, it means a service or source that yours depends on.",
+        "examples": [
+          "The bug wasn't ours. An upstream service started sending null timestamps.",
+          "If we fix data quality upstream, we won't need all these cleanup jobs."
+        ],
+        "synonyms": [
+          "earlier in the chain",
+          "at the source"
+        ],
+        "commonMistake": "Reversing it with 'downstream'. Upstream sends to you; downstream receives from you.",
+        "etymology": "From river imagery: toward where the water comes from.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "nitpick",
+        "level": "intermediate",
+        "pos": "verb/noun",
+        "ipa": "/ˈnɪt.pɪk/",
+        "syllables": "nit-pick",
+        "meaning": "To point out very small, unimportant faults. As a noun, it means one of those small faults.",
+        "examples": [
+          "Just a nitpick: the variable name could be clearer, but the logic looks good.",
+          "He nitpicks everything I cook, so I've stopped inviting him."
+        ],
+        "synonyms": [
+          "quibble",
+          "split hairs",
+          "fuss over details"
+        ],
+        "commonMistake": "Thinking it is always rude. In code reviews, labeling a comment 'nit:' or 'nitpick' politely signals that it is minor and optional.",
+        "etymology": "From picking nits (lice eggs) out of hair; recorded from the 1950s.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "lingering",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈlɪŋ.ɡər.ɪŋ/",
+        "syllables": "lin-ger-ing",
+        "meaning": "Continuing to exist for longer than expected, slowly fading.",
+        "examples": [
+          "We fixed the main issue, but there are still some lingering timeouts in the EU region.",
+          "I had a lingering cough for weeks after the flu."
+        ],
+        "synonyms": [
+          "persistent",
+          "remaining",
+          "residual"
+        ],
+        "commonMistake": "Using it for things that are fully active and strong. It suggests something that remains after most of it is gone.",
+        "etymology": "From Middle English 'lengeren', 'to dwell, stay'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "preemptive",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/priˈemp.tɪv/",
+        "syllables": "pre-emp-tive",
+        "meaning": "Done in advance to prevent an expected problem.",
+        "examples": [
+          "We added a preemptive rate limit before the marketing campaign went live.",
+          "I took a preemptive painkiller before the long flight."
+        ],
+        "synonyms": [
+          "preventive",
+          "proactive",
+          "anticipatory"
+        ],
+        "commonMistake": "Confusing it with 'premature' (too early, often a mistake). Preemptive is deliberate and usually sensible.",
+        "etymology": "From Latin 'prae' ('before') and 'emere' ('to buy'); pre-emption was the right to buy first.",
+        "tier": "workplace and meeting language"
+      }
+    ],
+    "grammar": {
+      "topic": "Present perfect vs simple past: when to use which in work updates",
+      "minutes": 6,
+      "explanation": "Use the SIMPLE PAST (verb + -ed / irregular form) when the action is finished AND linked to a specific, finished time: yesterday, last sprint, on Monday, two hours ago, in 2023, when I joined. Use the PRESENT PERFECT (have/has + past participle) when the time is unfinished or not mentioned, and the result matters now: today, this week, this sprint, so far, already, yet, just, since, for, ever/never. Key rule: if you say WHEN it happened (a finished time), use simple past. If you focus on the result or experience now, use present perfect. A good pattern for stand-ups is to open with present perfect and add details in simple past. Examples: (1) 'I've fixed the login bug. I pushed the fix yesterday afternoon.' (2) 'We've already deployed three releases this sprint.' (3) 'I worked on the payment service last week.' (4) 'Have you reviewed my PR yet?' / 'Yes, I reviewed it this morning.' (said in the afternoon, so the morning is finished) (5) 'I've worked here for two years.' (I still work here) vs 'I worked at Infosys for two years.' (I don't work there anymore).",
+      "commonErrors": [
+        {
+          "wrong": "I have finished the migration yesterday.",
+          "right": "I finished the migration yesterday.",
+          "why": "'Yesterday' is a specific finished time, so you must use simple past. Never use the present perfect with yesterday, last week, ago, or in 2022."
+        },
+        {
+          "wrong": "I work here since 2022.",
+          "right": "I've worked here since 2022.",
+          "why": "For a situation that started in the past and continues now, use present perfect with 'since' or 'for'. The present simple is wrong here."
+        },
+        {
+          "wrong": "Did you finish the ticket already?",
+          "right": "Have you finished the ticket yet? / Have you already finished the ticket?",
+          "why": "In British and international English, 'already' and 'yet' normally go with the present perfect. American English accepts the simple past here, but the present perfect is safer in global teams."
+        },
+        {
+          "wrong": "I have joined the company two years ago.",
+          "right": "I joined the company two years ago. / I've been with the company for two years.",
+          "why": "'Ago' always needs simple past. To describe how long something has lasted until now, use present perfect + 'for'."
+        },
+        {
+          "wrong": "This sprint we completed five stories so far.",
+          "right": "This sprint we've completed five stories so far.",
+          "why": "'This sprint' is still ongoing and 'so far' means 'up to now', so use present perfect."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "I ______ (merge) the feature branch two hours ago.",
+          "answer": "merged",
+          "explanation": "'Two hours ago' is a finished, specific time, so use simple past."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "We ______ (not / receive) any feedback from the client yet.",
+          "answer": "haven't received",
+          "explanation": "'Yet' plus a result that matters now (we are still waiting) means present perfect."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "She ______ (lead) the backend team since March.",
+          "answer": "has led",
+          "explanation": "'Since March' describes something that started in the past and continues now, so use present perfect. 'Has been leading' is also correct."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "Last sprint we have reduced the API latency by 30%.",
+          "answer": "Last sprint we reduced the API latency by 30%.",
+          "explanation": "'Last sprint' is a finished time period, so use simple past."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "I never used Kubernetes in production, but I studied it a lot.",
+          "answer": "I've never used Kubernetes in production, but I've studied it a lot.",
+          "explanation": "This describes your life experience up to now, with no specific time, so use present perfect. This is very common in interviews."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "When did you have deployed the hotfix?",
+          "answer": "When did you deploy the hotfix?",
+          "explanation": "Questions with 'when' ask about a specific time, so use simple past ('did' + base verb). Never mix 'did' with 'have + participle'."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "Give a 1-minute daily stand-up update. Say what you've done since yesterday's stand-up, what you did yesterday in detail, any blockers, and your plan for today.",
+        "tips": [
+          "Start with present perfect for the result ('I've finished...'), then give details in simple past ('I tested it on staging yesterday evening').",
+          "Keep it to 3 parts (done, blockers, next) and pause briefly between them so listeners can follow."
+        ],
+        "usefulPhrases": [
+          "Since yesterday's stand-up, I've...",
+          "Yesterday I spent most of the day on...",
+          "I haven't been able to... yet because..."
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "Present a 2-minute sprint review to stakeholders. Summarise what the team has delivered this sprint, mention one problem you faced and how you solved it, and say what has changed for users.",
+        "tips": [
+          "Use 'This sprint we've delivered...' for the summary, and switch to simple past when you tell the story of the problem ('On Tuesday we noticed...').",
+          "Focus on user impact rather than technical details: say what users can now do."
+        ],
+        "usefulPhrases": [
+          "This sprint, we've shipped...",
+          "Midway through the sprint, we ran into...",
+          "As a result, users can now..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Answer the interview question 'Tell me about yourself' in about 90 seconds. Cover your current role, a past job or project, and why you're interested in this position.",
+        "tips": [
+          "Use present perfect for your current role ('I've been a backend engineer at X for three years') and simple past for previous jobs ('Before that, I worked at Y').",
+          "End with one clear sentence that links your experience to the role you're applying for."
+        ],
+        "usefulPhrases": [
+          "I've been working as... for the past...",
+          "Before that, I spent two years at...",
+          "Over the last few years, I've become really interested in..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Answer the question 'Tell me about a production incident you handled.' Use the STAR structure (Situation, Task, Action, Result) and finish with what you've changed since then.",
+        "tips": [
+          "Tell the story in simple past ('The database crashed at 2 a.m., so I rolled back...').",
+          "Switch to present perfect at the end to show lasting learning ('Since then, we've added alerting for...')."
+        ],
+        "usefulPhrases": [
+          "It happened during a release last year, when...",
+          "The first thing I did was...",
+          "Since then, we've put in place..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Explain what an API is to a non-technical friend or family member in under 2 minutes, using a simple everyday analogy such as a restaurant waiter.",
+        "tips": [
+          "Avoid jargon. If you must use a technical word, explain it immediately in plain language.",
+          "Check understanding halfway through with a question like 'Does that make sense so far?'"
+        ],
+        "usefulPhrases": [
+          "Think of it like a waiter in a restaurant...",
+          "In simple terms, it's a way for two programs to...",
+          "For example, when you book a cab on your phone..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Tell a colleague over coffee about your week so far, then about something you did last weekend. Talk for about 1-2 minutes.",
+        "tips": [
+          "Notice the switch: 'This week has been busy, I've had lots of meetings' (unfinished time) versus 'Last weekend I went hiking' (finished time).",
+          "Add a feeling or opinion to each point so the conversation sounds natural, not like a report."
+        ],
+        "usefulPhrases": [
+          "This week has been pretty hectic. I've...",
+          "Last weekend I finally got a chance to...",
+          "Have you ever tried...?"
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a 5-6 sentence Slack update to your manager about a feature you're working on. Include what you've completed so far, one thing you finished yesterday, and what's still pending.",
+        "tip": "Lead with the present perfect summary ('I've completed the API layer'), add one simple past detail with a time marker ('I finished the unit tests yesterday'), and end with 'I haven't... yet' for pending work."
+      },
+      {
+        "prompt": "Write a short 'Experience' paragraph (4-5 sentences) for your LinkedIn profile or a cover letter, covering your current role and one previous role.",
+        "tip": "Use present perfect for your current position and achievements up to now ('I've built...', 'I've led...'), and simple past for anything at previous companies ('At X, I designed...')."
+      }
+    ]
+  }
+}
