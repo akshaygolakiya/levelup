@@ -166,7 +166,26 @@
     "408e34ea7e",
     "622a06fa28",
     "96ef6843da",
-    "1892b127ca"
+    "1892b127ca",
+    "81b772761e",
+    "6c61a9f0c6",
+    "cd9728a25c",
+    "e2e4c1f1e6",
+    "82acb73ac3",
+    "177f268015",
+    "01976fb406",
+    "aee9a77e6c",
+    "c52c004cbf",
+    "f5bb61af02",
+    "21a1c7e9f8",
+    "63dd18772d",
+    "578d1335f4",
+    "e095c6061f",
+    "ec02305e0a",
+    "e320273d07",
+    "69a7a6e56b",
+    "386f9e1a00",
+    "89c5d2b005"
   ],
   "words": [
     "nuance",
@@ -330,7 +349,25 @@
     "upstream",
     "nitpick",
     "lingering",
-    "preemptive"
+    "preemptive",
+    "go-ahead",
+    "mix-up",
+    "doable",
+    "in the meantime",
+    "pitch in",
+    "leverage",
+    "drawback",
+    "at scale",
+    "contentious",
+    "proactive",
+    "deterministic",
+    "spin up",
+    "trace back to",
+    "plausible",
+    "concede",
+    "outweigh",
+    "hand-wavy",
+    "inherent"
   ],
   "seenTitles": [
     {
@@ -1167,6 +1204,101 @@
       "id": "1892b127ca",
       "title": "EVA-Bench Goes Multilingual: What English Scores Don't Tell You",
       "date": "2026-12-03"
+    },
+    {
+      "id": "81b772761e",
+      "title": "Project Quantum Leap: Cloudflare will be fully post-quantum in 2027",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "6c61a9f0c6",
+      "title": "System Design Interview Question: Design a Distributed Key-Value Store",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "cd9728a25c",
+      "title": "Subminute CI",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "e2e4c1f1e6",
+      "title": "Using AI to Expand the Cryptanalytic Frontiers of AEGIS-128L",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "82acb73ac3",
+      "title": "What to Make of the NSA Advisory",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "177f268015",
+      "title": "Show HN: misa77 – Up to 3x faster decompression than zstd, with better ratios",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "01976fb406",
+      "title": "UK Forced to Admit it Served Apple with a Secret Decryption Order",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "aee9a77e6c",
+      "title": "How I almost found the eMudhra d=4 Private Key",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "c52c004cbf",
+      "title": "NixOS 26.11",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "f5bb61af02",
+      "title": "Wax: A User-Friendly Syntax for WebAssembly",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "21a1c7e9f8",
+      "title": "Launching S3 Wormhole",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "63dd18772d",
+      "title": "How to prevent drift in your design system",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "578d1335f4",
+      "title": "What would Postgres do?",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "e095c6061f",
+      "title": "A fictional, and simplified, account of an AI-enabled attack",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "ec02305e0a",
+      "title": "How we measure alignment",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "e320273d07",
+      "title": "How Far Behind Are Open-Weight Models?",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "69a7a6e56b",
+      "title": "Agent harnesses need their eBPF",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "386f9e1a00",
+      "title": "MiniMax-M4, an open-weight, natively multimodal Mixture-of-Experts model",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "89c5d2b005",
+      "title": "VisionPsy2: Pushing the Sub-1B Frontier for On-Device VLMs",
+      "date": "2026-12-04"
     }
   ]
 }
