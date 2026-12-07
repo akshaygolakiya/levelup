@@ -1,0 +1,1122 @@
+{
+  "schema": 1,
+  "date": "2026-12-07",
+  "generatedAt": "2026-12-07T00:33:59.470Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "2188180bad",
+        "tldr": "Meta treats long user engagement history as a retrieval problem, borrowing the query/index/retrieve/augment structure of RAG to select a small, relevant and diverse slice of history for ads ranking. In production since 2025, it delivered a 1% CTR lift on Facebook Feed and Reels and a 1.2% conversion-rate lift, while being 5-10x more compute-efficient than scaling history linearly.",
+        "beforeYouRead": [
+          {
+            "term": "RAG (retrieval-augmented generation)",
+            "explain": "A pattern in which a model's input is supplemented with documents retrieved from an external store at query time, rather than relying only on what the model learned in training. The pipeline is query, index, retrieval, and augmentation."
+          },
+          {
+            "term": "LastN history",
+            "explain": "The default way to feed user history into a recommender: keep only the last N events or days. It is simple and filters noise, but it discards relevant older history and applies the same cutoff to everyone."
+          },
+          {
+            "term": "Catastrophic forgetting",
+            "explain": "When a model is trained on rolling windows of recent data, it gradually overwrites older patterns and can forget important context from older events."
+          },
+          {
+            "term": "Maximal Marginal Relevance (MMR)",
+            "explain": "A selection method that scores each candidate on how well it fits the current decision and how different it is from items already selected. It trades some top-match relevance for diversity and penalises near-duplicates."
+          },
+          {
+            "term": "CTR, CVR and Normalized Entropy (NE)",
+            "explain": "CTR is click-through rate and CVR is conversion rate. NE is an offline metric for model performance; lower NE is better."
+          },
+          {
+            "term": "Quantization",
+            "explain": "Storing learned numeric representations, such as embeddings, in compact lower-precision formats. This cuts memory and bandwidth at some cost in precision."
+          }
+        ],
+        "keyIdeas": [
+          "Results: a 1% click-through rate lift for ads on Facebook Feed and Reels, a 1.2% conversion-rate lift, better NE in CTR and CVR models than linear history scaling, and 5-10x more compute efficiency than linear history scaling (described as 5-10x better modeling ROI when combined with system improvements), with minimal end-to-end serving overhead. It has been in production for major ads ranking models since 2025.",
+          "Three challenges with history beyond LastN: picking the relevant subset without diluting it with everything else; storage, serving and processing costs that grow linearly to quadratically with history length; and catastrophic forgetting from training on rolling windows of recent data.",
+          "The RAG mapping works like this. Each ad request produces a query encoding signals such as recency, user cohort, ad category and interest topics. History is indexed into units across time and topic, each summarising engagement from one data source over a defined time period. A retrieval model scores those units against the query. The retrieved entries augment the ranking model as embeddings, training examples, or events for user sequence models and GEM.",
+          "Top-k similarity alone fails because recent behaviour repeats, so the closest matches are near-copies of one recent interest and crowd out older signals. MMR scores candidates on fit, measured against both the user's current interests and the ad being ranked, and penalises candidates that duplicate ones already selected.",
+          "Four infrastructure levers keep retrieval overhead minimal within the ranking latency budget: grouping consecutive days of history into weekly units; quantising learned representations into compact formats; nearest-neighbour search over a vector index instead of scanning full history; and asynchronous indexing and preparation before the request arrives.",
+          "There are two applications on a shared pipeline. At inference, retrieved historical embeddings serve as extra ranking features. At training, older examples are retrieved and replayed in a second training pass to counter forgetting. The two applications reinforce each other, and because they share infrastructure, improvements to one can benefit the other.",
+          "Future work: bring long history directly into user sequence models by condensing it into fixed-length sequences at both the raw-event and learned latent-representation levels, improve model-infrastructure co-design, scale to longer histories, and capture seasonal patterns that recur year over year."
+        ],
+        "seniorLens": "The core move is reframing 'more context' as 'better selection'. Because the cost of storing, serving and processing history grows linearly to quadratically with its length, selective retrieval bends the cost curve where brute-force scaling cannot. The article leaves several things unsaid. It gives no absolute latency, storage, or retrieval-budget numbers ('minimal overhead' is unquantified). The 5-10x ROI figure is described as 'combined with system improvements', so the modeling gain and the infrastructure gain are not separated. The NE improvement is asserted without any numeric values. Several risks deserve attention. Asynchronous indexing means retrieved context can be stale relative to very recent behaviour. Weekly chunking and quantisation are lossy, and the article does not say what fine-grained signal is lost. MMR introduces a relevance-versus-diversity trade-off that must be tuned, and a poor setting can surface irrelevant old interests. Replaying old training examples to fight forgetting also risks over-weighting outdated preferences, and the article does not describe how replay is weighted or which examples are chosen. Operationally, a shared retrieval pipeline serving both training and inference creates coupling: an index bug can corrupt features and training data at the same time. If building this, I would want per-component ablations, staleness monitoring on the index, and a guardrail metric for recommendations driven by obsolete interests.",
+        "whyItMatters": "It shows that recommendation quality can be scaled through selective retrieval of long history rather than only through bigger models or longer raw sequences, at 5-10x better efficiency than linear history scaling. The same pattern applies wherever context is large but the latency budget is tight.",
+        "forYou": "The pattern generalises to features like personalisation, search, or feeds: precompute and chunk history offline, store compact (quantised) embeddings in a vector index, retrieve top candidates at request time, and apply MMR so results are not ten near-duplicates. If you build RAG for an LLM feature, adding MMR re-ranking and time-based chunking is a cheap, concrete improvement. Keep index preparation off the request path, as Meta does.",
+        "questions": [
+          "What three challenges does Meta list for scaling user history beyond LastN?",
+          "Why does Meta use Maximal Marginal Relevance instead of selecting only the closest matches, and what two things is each candidate's fit measured against?"
+        ],
+        "tags": [
+          "recommendation-systems",
+          "rag",
+          "vector-search",
+          "ml-infrastructure"
+        ],
+        "verifyNotes": "Corrected seniorLens claim that NE appears 'only in a figure' (the text states better NE in CTR and CVR models, without values); added the NE result and the 'combined with system improvements' qualifier to keyIdeas; added the missing future-work items (bringing history into user sequence models, model-infrastructure co-design); aligned the LastN, catastrophic forgetting, MMR, NE and quantization definitions with source wording; and made minor precision fixes to the query/index and infrastructure descriptions.",
+        "kind": "deep",
+        "title": "Meta Long Memory Search Modeling: How Meta Is Scaling Extended History Context for Ads Recommendation Modeling",
+        "source": "Meta Engineering",
+        "url": "https://engineering.fb.com/2026/12/04/ml-applications/meta-long-memory-search/",
+        "track": "systems",
+        "publishedAt": "2026-12-04T18:56:54.000Z",
+        "minutes": 9,
+        "whySelected": "Meta's own account of serving much longer user-history context in ads ranking, a real large-scale ML infrastructure trade-off between model quality and latency or cost."
+      },
+      {
+        "id": "b245a27942",
+        "tldr": "Shopify reports BFCM '26 peak-load numbers: 13.1M requests per second at the edge, served for the first time across two CDNs (Cloudflare and Google); 71.2M MySQL queries per second; and $18.1B in merchant sales, up 24% year over year. The post is a short culture piece about the war room, where Shopify put a camera this year, so it gives scale figures rather than architecture details.",
+        "beforeYouRead": [
+          {
+            "term": "BFCM",
+            "explain": "Black Friday Cyber Monday, the peak retail weekend. For commerce platforms it is the annual worst-case load event."
+          },
+          {
+            "term": "CDN / edge",
+            "explain": "A content delivery network serves and caches traffic from servers close to users, the 'edge', before requests reach origin infrastructure."
+          },
+          {
+            "term": "Memcached",
+            "explain": "An in-memory key-value cache used to absorb read load that would otherwise hit the database."
+          },
+          {
+            "term": "Spanner",
+            "explain": "Google's globally distributed, strongly consistent database service."
+          },
+          {
+            "term": "Webhooks",
+            "explain": "HTTP callbacks a platform sends to third-party apps when data changes, so the apps do not have to poll."
+          }
+        ],
+        "keyIdeas": [
+          "The edge peaked at 13.1M requests per second, served for the first time across two CDNs, Cloudflare and Google. Edge throughput reached 3.42 Tbps on Black Friday, and the weekend totalled 3.6 trillion edge requests and 117 PB of data served.",
+          "Data-tier peaks: MySQL at 71.2M queries per second, Memcached at 315M commands per second, and Spanner at 8.2M requests per second. Weekend totals were 20.8 trillion database queries and 3.5 trillion database writes.",
+          "Background work peaked at 698K jobs per second, with 183B jobs over the weekend turning orders into receipts, fulfillment and analytics.",
+          "API surface: 969K GraphQL API requests per second at peak, 711K webhooks per second notifying merchants' apps of changes, and 252K Shopify Functions executions per second at peak for custom merchant discounts and rules. Shopify Search, a new search engine, averaged 19.2K queries per second across billions of products.",
+          "Observability ingested about 305 GB of logs, traces and exceptions per second. The platform ran on 4.3M CPU cores and 22 PB of memory.",
+          "Merchant outcomes: $18.1B in sales (up 24% year over year) from more than 94M shoppers, peaking at $6.8M per minute at 12:01 p.m. EST on Black Friday. More than 25,500 entrepreneurs made their first sale.",
+          "Shop Pay was used for 46% of online orders, and sales through Shop Pay grew 44% year over year. AI-referred traffic grew 5.8x, and orders from AI channels grew 6.6x year over year."
+        ],
+        "seniorLens": "These are vanity-grade peak numbers with no latency percentiles, error rates, incident counts, or cost data, so they show scale but not how well the system performed. The useful signals sit in the ratios, read with care. Memcached served 315M commands per second against MySQL's 71.2M queries per second, about 4 to 1, which suggests heavy reliance on caching, though commands and queries are not directly equivalent units. Observability ingest of about 305 GB per second is itself a major system with its own capacity needs. Webhooks at 711K per second mean merchants' third-party apps are also under load, and slow receivers become a backpressure risk. The multi-CDN move is the notable architectural change, but the post omits how traffic was split, how failover worked, and how caching consistency was handled across two providers, which are the hard parts. The 6.6x year-over-year growth in AI-channel orders hints at a new traffic class, but the post does not say whether that traffic behaves differently. Treat this as a benchmark of scale, not a design reference.",
+        "whyItMatters": "It gives a rare concrete picture of the load profile of a large commerce platform at peak, from the edge through cache, database, jobs, webhooks and observability. It also records Shopify's first use of a multi-CDN edge.",
+        "forYou": "Use the numbers to build intuition for proportions in a large web stack. At Shopify's peak, cache commands outnumbered MySQL queries roughly 4 to 1, background jobs handled post-order work such as receipts and fulfillment, and telemetry volume was large enough to need its own capacity planning. For your own peak events, plan capacity per tier (edge, cache, database, queue, webhooks, observability), not just for app servers, and consider how redundant edge providers would change your failure modes.",
+        "questions": [
+          "What was Shopify's peak edge request rate during BFCM '26, and which two CDNs served it?",
+          "What were the peak rates for MySQL, Memcached and Spanner?"
+        ],
+        "tags": [
+          "scalability",
+          "ecommerce",
+          "cdn",
+          "databases"
+        ],
+        "verifyNotes": "Changed 'merchants made their first sale' to 'entrepreneurs' per source; added the missing 'year over year' qualifiers to the Shop Pay and AI growth figures; replaced 'video' in the tldr with the source's 'put a camera in there'; qualified the Memcached-to-MySQL comparison (the units differ) and replaced the unsupported 'typical web stack' generalisation in forYou with Shopify-specific ratios; and added source detail on Search, Functions and webhooks.",
+        "kind": "deep",
+        "title": "Inside Shopify's BFCM war room",
+        "source": "Shopify Engineering",
+        "url": "https://shopify.engineering/bfcm-war-room",
+        "track": "systems",
+        "publishedAt": "2026-12-04T16:25:40.000Z",
+        "minutes": 2,
+        "whySelected": "Covers the infrastructure and operations behind 13.1M requests per second at peak, with concrete scale numbers; this is the infrastructure story, distinct from the earlier skate-game piece."
+      },
+      {
+        "id": "ee15c5b8f7",
+        "tldr": "LLM-generated interfaces fill up with decoration that serves no purpose, such as purple gradients, monospace eyebrows, pulsing badges, emoji and marketing copy, much like an unmotivated camera move in film. The guide explains why models produce this, catalogues eight smells, and gives a checklist: every animation, gradient and border must communicate state or hierarchy, or it gets cut.",
+        "beforeYouRead": [
+          {
+            "term": "RLHF (Reinforcement Learning from Human Feedback)",
+            "explain": "A tuning step where humans rate model outputs and the model is trained to produce outputs that score higher. Whatever raters reward at a glance, the model learns to produce more of."
+          },
+          {
+            "term": "Glassmorphism",
+            "explain": "A visual style that uses semi-transparent panels with a background blur filter to imitate frosted glass."
+          },
+          {
+            "term": "Eyebrow label",
+            "explain": "A small label placed above a heading, often uppercase and letter-spaced. The article objects to monospace eyebrows used as decoration, such as '// 02 — CONFIGURATION MODULE'."
+          },
+          {
+            "term": "Distributional convergence",
+            "explain": "Because an LLM generates the most probable next token, its unconstrained output drifts toward the statistical average of its training data. Here, that average is the generic Tailwind, Dribbble and tutorial pages scraped between 2019 and 2024: purple gradients, rounded cards, Inter font and 3-column feature grids."
+          }
+        ],
+        "keyIdeas": [
+          "Core rule ('the motivated move'): a flourish stays only if it communicates a state change or guides attention to a high-priority action. Otherwise it is visual noise.",
+          "The article gives three root causes: distributional convergence toward generic Tailwind/Dribbble/tutorial pages scraped 2019–2024; RLHF raters rewarding output that looks flashy and high-effort; and context leakage, where prompt instructions bleed into user-facing copy (for example, 'make this run client-side' becomes '100% Client-Side WebAssembly Processing').",
+          "Badges belong only to exceptional states such as DISCONNECTED, ERROR or 'SYNCING (3 items left)'. Normal, perpetual states get no badge, and a badge is animated only when it represents an in-flight background process.",
+          "The purple monoculture is #6366f1 / #8b5cf6 primaries, 135° diagonal gradients and aurora blobs. The fix is high-contrast neutrals plus one deliberate brand accent, with flat colour wherever it works better than a gradient.",
+          "'Card inception' means nesting cards inside cards inside a 'repeat(auto-fit, minmax(280px, 1fr))' grid, wrapping everything in bordered containers like 'border border-slate-200 rounded-xl p-4 shadow-sm'. Use spacing, divider rules and typographic hierarchy instead, with a large asymmetric primary workspace and compact secondary details.",
+          "The guide bans emoji in controls and headings. Use one consistent single-weight icon set (Lucide, Phosphor, Heroicons), and only where the icon adds clarity.",
+          "A second-order 'tasteful AI' trap is the over-correction: cream #FBF9F5 backgrounds, Fraunces/Playfair/Cormorant serifs with JetBrains Mono, terracotta, clay or sage accents, and '//' headings. This has itself become a statistical average."
+        ],
+        "seniorLens": "The strongest part is the diagnosis of leakage: the model cannot separate instructions given to it from what the user needs to read. Database fields ('relation: known' becoming 'Save 3 contacts as known people') and server state ('Not processed yet') reach the UI because nobody translated the system model into the user's model. That can happen in human-written code too, so audit strings in review rather than only blaming the model. The article qualifies the 'processed locally' example as being 'on an internal utility', but its checklist flags 'Processed client-side in browser' without that qualifier. On a public tool, a privacy guarantee may be exactly what users need to read, so the test is the audience, not the phrase. The fix for the second-order trap ('match the design language to the actual medium and problem domain') is the vaguest rule in the guide. Its own diagnosis, that the counter-trend has become a statistical average, suggests any fixed house style handed to an LLM risks becoming the next average. The guide offers no user-testing data or metrics; it is a taste-based argument by example. Its practical value is as a review checklist and as negative constraints for prompts and lint-style rules, such as banned verbs, no emoji in headings, and no animated badges on static state.",
+        "whyItMatters": "Teams increasingly ship LLM-generated UI, and these patterns make products look generic and can mislead users with fake status signals. A concrete taxonomy gives reviewers names for what to remove.",
+        "forYou": "Turn the checklist into your design review. Grep generated components for 'animate-pulse', gradient classes, emoji in headings, and verbs like Elevate, Unleash and Supercharge. When prompting, keep implementation instructions apart from product copy, and audit every string for leaked architecture or database terms. Practise rewriting copy into literal nouns and verbs, for example 'Assign bugs, track progress, and ship updates.'",
+        "questions": [
+          "What three causes does the article give for LLMs generating UI slop, and what is an example of context leakage?",
+          "According to the guide, when is it acceptable to show a status badge, and when is it acceptable to animate one?"
+        ],
+        "tags": [
+          "frontend",
+          "ui-design",
+          "llm",
+          "ux-writing"
+        ],
+        "verifyNotes": "Corrected distributional convergence: source says pages scraped 2019–2024, not a '2019–2024 look'; added its examples. Tldr checklist rule now matches source wording (animation, gradient, border). Added 'no badge for normal, perpetual states'. Clarified card inception and added compact secondary details; added clay accent. seniorLens: leakage diagnosis now uses the source's wording; noted the checklist flags 'Processed client-side' without the internal-utility qualifier; fixed fix-quote wording; softened the overreaching 'implies any house style' claim.",
+        "kind": "deep",
+        "title": "LLM UI smells and how to avoid them",
+        "source": "Hacker News",
+        "url": "https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb",
+        "track": "general",
+        "publishedAt": "2026-12-06T13:36:11.000Z",
+        "minutes": 8,
+        "whySelected": "A frontend and product-design look at common failure patterns in LLM interfaces and how to fix them, well discussed on HN."
+      },
+      {
+        "id": "a76e023376",
+        "tldr": "Shopify uses LLMs to standardise product options that merchants describe inconsistently (Color, Colour, Style: Black/M, Couleur: Noir) across more than 100 million product groups in Shopify Catalog. A Build pipeline extends Shopify's Standard Product Taxonomy into a shared vocabulary with mappings, an Apply pipeline uses them to standardise variants, and Option Mining and Value Filling recover missing choices and values.",
+        "beforeYouRead": [
+          {
+            "term": "Option / variant",
+            "explain": "A variant is a purchasable version of a product. An option is the choice between variants, made of a name and a value, such as Color and Black."
+          },
+          {
+            "term": "Taxonomy, attribute, value",
+            "explain": "A taxonomy is a shared vocabulary of categories, attributes (properties like Color) and values (like Black). Shopify open-sources its Standard Product Taxonomy."
+          },
+          {
+            "term": "Text embeddings",
+            "explain": "Numeric vector representations of text where similar meanings sit close together. Here they are used to retrieve plausible matches cheaply, without comparing every pair."
+          },
+          {
+            "term": "Distillation",
+            "explain": "Training a smaller 'student' model on outputs from a larger 'teacher' model, so a focused task runs more cheaply at scale."
+          },
+          {
+            "term": "Metafield",
+            "explain": "A Shopify custom field for extra product details, such as 'custom.color-name' holding 'White'."
+          }
+        ],
+        "keyIdeas": [
+          "Scale: millions of merchants publish billions of listings. Shopify Catalog has more than 100 million product groups, and merchants use more than 200 million distinct option name/value combinations.",
+          "There are two failure modes. Leaving equivalent concepts separate shows buyers duplicate choices, and merging distinct concepts loses detail. Size can mean clothing size, storage capacity or package weight, and shirt size differs from collar size.",
+          "Build aggregates option names and observed values by product category and keeps the original forms as aliases. It resolves the attribute first, choosing to reuse, propose or reject, and then resolves values within that attribute and its type (sizing system, number plus unit, named values, numeric or boolean).",
+          "Embeddings retrieve candidate duplicate attributes, and an LLM judges equivalence. Interior Color and Lining Color may merge, but Strap Color stays distinct. Later passes revisit attributes within a category and then across compatible categories, using the standardised values as better evidence.",
+          "Every merge must update the mappings. Four LLM judges (attribute precision, attribute uniqueness, value precision, value uniqueness) were calibrated on taxonomist and annotator decisions. Shopify reports they matched the quality of expert taxonomists' decisions and applied the rules more consistently than the annotators.",
+          "Option Mining fixes 'option collisions', where variants in the same store and group have identical option sets, such as three shoe listings whose only option is Size. It reads related listings together to extract a supported option like Color, and it uses a distilled student LLM for cost.",
+          "Apply picks a primary merchant per group and, when that merchant supplies a matching key or value, uses its wording for display labels. Value Filling may only select among values already present in other listings in the group, and only with evidence specific to the target variant. Standardised options appear in Shopify Catalog and do not change the merchant's own store data; merchants can set the option names Catalog shows buyers."
+        ],
+        "seniorLens": "The key architectural decision is splitting Build (a taxonomy plus mappings, released together as one version) from Apply (repeatable application of one released version). It cuts repeated LLM calls because one mapping serves many variants with the same category and attribute context. It also gives evaluation two concrete artefacts to inspect, the released vocabulary and mappings and the product choices they produce. The constraints are deliberately conservative. LLMs may reject input, Option Mining avoids arbitrary labels for collisions with no supported answer, and Value Filling cannot create a new name or arbitrary value and leaves a gap unresolved when evidence is insufficient. This trades coverage for precision, which is the right call when a wrong merge hides information buyers need. The article says 'retrieval limits the comparisons but doesn't establish equivalence', which is the correct division of labour between retrieval and judgement. What the excerpt glosses over: the claim that the judges matched expert quality comes with no agreement rates or sample sizes. The distillation result is described only as an increased share of products whose mined options were all correct, with no figures. The excerpt is cut off at 'Evaluate quality', so quality metrics are missing. Taxonomy versioning, migration of existing mappings after merges, and drift as millions of products change daily are only touched on.",
+        "whyItMatters": "It is a production-scale example of using LLMs for data normalisation under tight constraints: extend an existing vocabulary rather than generate one from scratch, constrain outputs by type and candidates, and calibrate LLM judges against human reviewers. The same pattern applies to any messy user-supplied schema.",
+        "forYou": "If you deal with user-defined fields, tags or free-text categories, copy the structure. Group by context first, keep aliases, resolve the property before the value, and use embeddings for candidate retrieval with an LLM or human for the final decision. Ship the vocabulary and mappings as one versioned release, and restrict LLM fills to existing candidates backed by item-specific evidence.",
+        "questions": [
+          "What is an 'option collision' in Shopify Catalog, and how does Option Mining resolve it?",
+          "What are the four questions the LLM judges check before a taxonomy release?"
+        ],
+        "tags": [
+          "llm",
+          "data-engineering",
+          "taxonomy",
+          "ecommerce"
+        ],
+        "verifyNotes": "Tldr cut from 3 sentences to 2; Build 'creates' changed to 'extends' the existing taxonomy. Judges: 'more consistent' is relative to annotators, not experts. Apply: primary-merchant wording only when it supplies a matching key or value; Value Filling candidates come from other listings in the group; added that merchants can set Catalog option names; replaced 'Catalog only' with source wording. seniorLens: fixed misquote of the retrieval sentence; Value Filling leaves gaps only when evidence is insufficient; Option Mining wording aligned to source; replaced unsupported 'cheap'/'amortises' framing with the source's reduced LLM calls; corrected distillation description. whyItMatters: replaced 'without letting them free-generate' (Build can propose new attributes and values).",
+        "kind": "deep",
+        "title": "Product option standardization: Making product choices clear to AI",
+        "source": "Shopify Engineering",
+        "url": "https://shopify.engineering/option-standardization",
+        "track": "systems",
+        "publishedAt": "2026-12-04T13:51:58.000Z",
+        "minutes": 17,
+        "whySelected": "Shopify shows how LLMs normalise messy product option data at catalogue scale, a concrete applied-ML data pipeline."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "98cd7671b7",
+        "tldr": "Intel's November 2026 specification updates document a Hyper-Threading erratum in Alder Lake (ADL095), Raptor Lake and Refresh (RPL081), Meteor Lake (MTL085) and select Core Ultra 200U processors (ARL080). Under certain microarchitectural conditions, long-latency instructions on one logical thread can delay instruction execution on another thread sharing the same physical core; Intel marks it 'No Fix' in silicon but says BIOS or firmware updates may mitigate it.",
+        "keyIdea": "The flaw arises because logical threads share the same physical core, so under specific conditions one thread can delay its sibling, and only systems with Hyper-Threading enabled are affected. No hardware revision is planned, so Intel points to possible BIOS or firmware mitigations from motherboard and laptop makers, with no timeline. Intel has not disclosed which instructions trigger the bug or how often it occurs.",
+        "whyItMatters": "The affected processors span several generations and are still in active use and sale. Because Intel has not disclosed the trigger, frequency or real-world performance impact, you cannot yet quantify the risk for systems with Hyper-Threading enabled.",
+        "tags": [
+          "cpu-erratum",
+          "hyper-threading",
+          "intel"
+        ],
+        "verifyNotes": "Changed 'stall' to 'delay' to match the source; removed the unsourced SMT resource-sharing definition; softened 'must come from vendor firmware' to Intel's 'may' mitigation via motherboard and laptop makers and noted there is no timeline; added that only Hyper-Threading-enabled systems are affected; removed the unsourced 'latency-sensitive workloads' claim.",
+        "kind": "quick",
+        "title": "Intel confirms Hyper-Threading flaw in several CPUs",
+        "source": "Hacker News",
+        "url": "https://tldrdailynews.com/news/technology/technology/intel-confirms-unfixable-hyper-threading-flaw-in-alder-raptor-and-meteor-lake-cpus-blwieqih1m",
+        "track": "general",
+        "publishedAt": "2026-12-06T07:53:47.000Z",
+        "minutes": 4,
+        "whySelected": "A CPU-level Hyper-Threading vulnerability confirmed by Intel, useful for understanding side-channel risk in shared and cloud hosts."
+      },
+      {
+        "id": "0994248539",
+        "tldr": "Play Integrity, which replaced SafetyNet (fully shut down in January 2025), relies on Google certifying devices, so apps that require MEETS_DEVICE_INTEGRITY or MEETS_STRONG_INTEGRITY are allowed only on Google-approved operating systems, and these tiers need Android 13 or later. GrapheneOS and LineageOS users have been shut out of the EU Digital Identity Wallet app, which enforces Play Integrity, and Volkswagen's car app, which VW says does not support custom ROMs.",
+        "keyIdea": "Google presents Play Integrity as an anti-fraud and anti-abuse check that apps run on genuine, certified devices. GrapheneOS argues the exclusion is a business decision rather than a security one, and says apps wanting a real hardware-backed guarantee should use the standard Android hardware attestation API and permit its official release signing keys, an approach it calls stronger because it can whitelist the keys of alternate operating systems.",
+        "whyItMatters": "If you use Play Integrity's device integrity tiers as an app's device check, you exclude users of non-Google-certified operating systems such as GrapheneOS and LineageOS. Device-certification requirements like this now gate car control and government identity documents.",
+        "tags": [
+          "android",
+          "attestation",
+          "mobile-security"
+        ],
+        "verifyNotes": "Removed the implied claim that Volkswagen's app uses Play Integrity (the source only quotes VW's custom-ROM policy) and attributed Play Integrity enforcement to the EU wallet; reattributed 'checks certification, not security' to GrapheneOS and added Google's stated purpose; replaced 'hardened' with the specific operating systems named in the source.",
+        "kind": "quick",
+        "title": "Google Play Integrity locks out alternative operating systems",
+        "source": "Hacker News",
+        "url": "https://consumerrights.wiki/w/Google_Play_Integrity_locks_out_alternative_operating_systems",
+        "track": "general",
+        "publishedAt": "2026-12-05T06:44:19.000Z",
+        "minutes": 6,
+        "whySelected": "Mobile platform security in practice: how Play Integrity attestation shuts out alternative Android OSes and what that means for app developers."
+      },
+      {
+        "id": "d375934fcf",
+        "tldr": "Minisign 2 adds post-quantum signatures using SLH-DSA (formerly SPHINCS+), a conservative hash-based scheme whose public keys at the 128-bit security level are 32 bytes, the same size as Ed25519 public keys. It is a simple, incremental update to the Minisign 1 format and is available now in Minizign, the original Minisign implementation and go-minisign.",
+        "keyIdea": "A signing format meant to last needs a standardized, stable algorithm rather than the most attractive candidate. The author would have preferred FAEST (small keys and signatures, built only on well-known symmetric primitives) but chose SLH-DSA because FAEST is not yet NIST-standardized and a last-minute tweak would leave Minisign with a custom scheme. SLH-DSA is not very fast, but since Minisign is typically used for software updates, the extra cost is negligible in practice.",
+        "whyItMatters": "It shows a concrete post-quantum migration trade-off: accept lower performance in exchange for standardization, small public keys and a simple, compact implementation with fewer ways to get it wrong than most other schemes.",
+        "tags": [
+          "cryptography",
+          "post-quantum",
+          "signing"
+        ],
+        "verifyNotes": "Changed 'minimal' to the source's 'simple' and named 'the original Minisign implementation'; softened 'slow' to 'not very fast'; changed 'slower signing' to 'lower performance'; qualified 'few ways to get it wrong' to 'fewer ways ... than most other schemes'.",
+        "kind": "quick",
+        "title": "Minisign 2 Is Here",
+        "source": "Hacker News",
+        "url": "https://00f.net/2026/12/04/minisign2/",
+        "track": "general",
+        "publishedAt": "2026-12-06T06:49:14.000Z",
+        "minutes": 6,
+        "whySelected": "A new major version of a small, widely used signing tool, relevant to software supply-chain integrity."
+      },
+      {
+        "id": "db701df9b0",
+        "tldr": "D. Richard Hipp says SQLite 3.54.1, the last public release, was 100% human-written and will be the last such release, and that since mid-October 2026 his team has faced a flood of mostly machine-generated bug reports, more than forty on some days compared with the three or four a day they used to handle.",
+        "keyIdea": "Software deliberately built to last is holding up well against an AI-driven flood of reports. SQLite has no server to fail, Hipp has promised to support it until 2050, and he says that deliberate long-term work is what lets his tiny team keep up.",
+        "whyItMatters": "Many of the AI-generated reports are not real bugs because the machine misread the documentation, but each one still has to be analysed, classified and dealt with, and that takes time. Hipp, who maintains the most widely deployed database engine, says he has felt 'at battle' for months.",
+        "tags": [
+          "sqlite",
+          "databases",
+          "ai"
+        ],
+        "verifyNotes": "Cut the tldr from 3 sentences to 2; removed public-domain licensing from the reasons the team keeps up (the source does not link the two); described support until 2050 as a promise; replaced the unsourced claim that triage limits how fast maintainers can move with what the source states (it takes time; Hipp feels 'at battle').",
+        "kind": "quick",
+        "title": "The Last Human Release of SQLite",
+        "source": "Lobsters",
+        "url": "https://hackernoon.com/the-last-human-release-of-sqlite",
+        "track": "general",
+        "publishedAt": "2026-12-06T21:35:36.000Z",
+        "minutes": 27,
+        "whySelected": "A notable shift in how SQLite, one of the most deployed pieces of software, is developed and maintained."
+      },
+      {
+        "id": "c073ea41d0",
+        "tldr": "OpenBridge is an open-source design system and guideline for maritime and industrial interfaces, providing a Figma library, coded web components on GitHub and Storybook, and a dedicated icon set. It has been developed since 2017 through research projects funded by the Norwegian Research Council and the EU.",
+        "keyIdea": "Standardized interfaces reduce training, development and procurement costs, and a consistent, user-centered UI reduces human error. The guideline aligns with existing maritime standards to ensure interfaces can be approved.",
+        "whyItMatters": "Engineers building maritime and industrial HMIs (human-machine interfaces, the screens operators use to control equipment) can start from a ready-made component system aligned with maritime standards instead of designing one from scratch.",
+        "tags": [
+          "design-systems",
+          "industrial-ui",
+          "web-components"
+        ],
+        "verifyNotes": "Changed 'safety-critical HMIs' to 'maritime and industrial HMIs' and 'regulation-aligned' to 'aligned with maritime standards' to match the source; separated the cost benefit (standardized interfaces) from the error-reduction benefit (consistent, user-centered UI).",
+        "kind": "quick",
+        "title": "OpenBridge, a modern standard for industrial UIs",
+        "source": "Hacker News",
+        "url": "https://www.openbridge.no",
+        "track": "general",
+        "publishedAt": "2026-12-05T21:31:51.000Z",
+        "minutes": 2,
+        "whySelected": "An open design standard for safety-critical industrial UIs, a useful contrast to typical web design-system thinking."
+      },
+      {
+        "id": "0bc637d93d",
+        "tldr": "GitHub layers security checks across the workflow: a local /security-review on agent-made changes before a PR, CodeQL plus AI Scanning on every pull request, Standard AI Scan for existing code on the default branch, and Deep Scan (in private preview) for critical releases and audits. CodeQL, Standard AI Scan and Deep Scan alerts share one code scanning backlog and come with fix suggestions.",
+        "keyIdea": "Passing tests do not mean code is secure. An agent can build SQL by inserting user input directly into the query, and ordinary searches still work. So you need checks at several stages: local changes, each pull request, untouched existing code, and high-stakes releases. CodeQL's default query suite is designed for high precision and few false positives, and agent-based AI Scanning adds coverage for languages outside CodeQL's coverage, such as PHP, and for business-logic flaws.",
+        "whyItMatters": "Based on internal data, GitHub detected over 200 million vulnerabilities from January to October 2026, a 100% year-over-year increase. AI agents write more code faster than developers have time to review line by line, and they can unintentionally introduce vulnerable code, expose secrets, or suggest nonexistent dependencies.",
+        "tags": [
+          "security",
+          "ai",
+          "code-review"
+        ],
+        "verifyNotes": "Limited the shared backlog to CodeQL, Standard AI Scan and Deep Scan alerts, since local /security-review findings are not in it; added that Deep Scan is in private preview; changed 'predefined queries' to 'default query suite'; clarified that PHP is outside CodeQL's coverage; attributed the 200M figure to internal data; rephrased the review-speed claim to match the source and added 'unintentionally'.",
+        "kind": "quick",
+        "title": "How do you build securely when AI is writing more of the code?",
+        "source": "GitHub Engineering",
+        "url": "https://blog.github.com/security/application-security/how-do-you-build-securely-when-ai-is-writing-more-of-the-code/",
+        "track": "systems",
+        "publishedAt": "2026-12-02T18:30:34.000Z",
+        "minutes": 7,
+        "whySelected": "GitHub explains how it combines static analysis with AI security review as more code is machine-written."
+      },
+      {
+        "id": "1cc122a11d",
+        "tldr": "Use an LLM to generate a glossary of an organization's specialized vocabulary from its documents, emails and chat logs, have domain experts review it, and make it available to other LLMs. Keep it in version control, refresh it regularly with agents and humans, and resist creating a single standard glossary, using separate glossaries per bounded context where that works better.",
+        "keyIdea": "Known terms used in unfamiliar ways often cause the most confusion, so the generator should look for them as well as new terms. Large organizations often have subtly different definitions in different places, following the Domain Driven Design notion of Bounded Context, and a glossary's value is often in highlighting a term's different usage across contexts rather than fixing one definition.",
+        "whyItMatters": "Specialized organizational vocabulary is not in an LLM's training set, so a compact, token-efficient glossary helps agents work in that domain and generate code whose names match the enterprise's vocabulary.",
+        "tags": [
+          "llm",
+          "domain-driven-design",
+          "agentic-engineering"
+        ],
+        "verifyNotes": "Softened 'prefer separate glossaries per bounded context': the source says a single glossary sometimes spans several contexts and warns only against one standard glossary. Corrected 'most useful entries' to 'cause the most confusion'. Replaced the invented definition of bounded context with the source's wording. Added that refreshes are done by agents and humans.",
+        "kind": "quick",
+        "title": "Bliki: Generated Glossary",
+        "source": "Martin Fowler",
+        "url": "https://martinfowler.com/bliki/GeneratedGlossary.html",
+        "track": "design",
+        "publishedAt": "2026-11-12T14:15:00.000Z",
+        "minutes": 4,
+        "whySelected": "Fowler describes a practical pattern for using LLMs to generate and maintain domain glossaries in large organisations."
+      },
+      {
+        "id": "25e8d71784",
+        "tldr": "Extending Ward Cunningham's 'technical debt' and Jonathan Zittrain's 'intellectual debt', James O'Sullivan argues that generative AI has made intellectual debt routine in knowledge work: work gets produced without the understanding it used to imply. Artifacts like a student's essay or an analyst's report no longer reliably signal that someone understood the subject.",
+        "keyIdea": "Correctness can conceal harm: when AI output works, people can make progress without the understanding that would once have come with it. Acts of composition show us what we don't know and test our assumptions.",
+        "whyItMatters": "A June 2025 MIT Media Lab preprint of 54 participants found lower EEG connectivity, weaker recall and less sense of ownership among those writing essays with ChatGPT, which the researchers called 'cognitive debt'. The essay argues that intellectual debt is hard to notice from within the activities that build it up.",
+        "tags": [
+          "ai",
+          "technical-debt",
+          "learning"
+        ],
+        "verifyNotes": "Named the author and used the source's 'intellectual debt routine in knowledge work' framing. Changed 'used to force' to 'would once have come with it'. Removed the unsupported claim that the study shows erosion of expertise, and separated the study's 'cognitive debt' finding from the essay's argument about how hard the debt is to notice. Added the preprint date.",
+        "kind": "quick",
+        "title": "Intellectual Debt After Generative AI",
+        "source": "Hacker News",
+        "url": "https://www.noemamag.com/intellectual-debt-after-generative-ai/",
+        "track": "general",
+        "publishedAt": "2026-12-04T07:24:44.000Z",
+        "minutes": 25,
+        "whySelected": "A widely debated essay on the long-term cost of accepting code and knowledge you don't understand when AI generates it."
+      },
+      {
+        "id": "18017fe759",
+        "tldr": "Aphyr is shutting down kovacs, the Debian VM on Linode that has served aphyr.com since 2005, and looks back on twenty years of self-hosting mail, web and side projects. The services included Postfix/Dovecot mail, DSPAM spam filtering, and a Perl blog engine behind Apache that was rewritten in Ruby (probably Rails) and ran on Sinatra behind nginx by about 2009.",
+        "keyIdea": "Long-lived self-hosted systems pile up working but aging pieces: DSPAM, last released in 2012, still processes the site's mail, and nginx rewrites have kept URLs stable for twenty years. Load problems kept coming back, from sysadmins downloading Riemann packages to a Hacker News front-page spike around 2013 to AI scrapers today.",
+        "whyItMatters": "It is a first-hand record of what running your own infrastructure involves over two decades, including email deliverability, rate limiting, and caching to survive traffic bursts.",
+        "tags": [
+          "self-hosting",
+          "infrastructure",
+          "linux"
+        ],
+        "verifyNotes": "Corrected the blog engine history: the Perl engine ran behind Apache, not nginx, and Rails is only 'probably'. Replaced 'arrive suddenly' with a neutral wording and added the Hacker News date. Changed 'decades' to 'two decades' and 'costs' to 'involves'.",
+        "kind": "quick",
+        "title": "RIP, Kovacs",
+        "source": "Aphyr",
+        "url": "https://aphyr.com/posts/432-rip-kovacs",
+        "track": "systems",
+        "publishedAt": "2026-12-01T10:26:04.000Z",
+        "minutes": 8,
+        "whySelected": "Aphyr retires a 20-year self-hosted VM, a candid look at the real cost of running your own mail and web stack."
+      },
+      {
+        "id": "0be79c41be",
+        "tldr": "Gonçalo Valério argues that a viable third mobile OS beside Android and iOS is needed because users and developers are losing control of their devices and apps. Google will require paying for its permission to run software, followed by a cumbersome install process that can take 24 hours, and alternative ROMs are being blocked by apps.",
+        "keyIdea": "Rather than starting from scratch or spreading effort across many tiny systems, people uncomfortable with the duopoly should back an existing project that already has a community and can be developed independently. The author names SailfishOS, Nura (previously PostmarketOS) and Ubuntu Touch as candidates and doesn't mind which one wins.",
+        "whyItMatters": "Daily life increasingly depends on mobile apps, so mobile lock-in raises digital sovereignty concerns for people, organizations and governments. On computers, by contrast, you can replace the preinstalled OS with Linux, FreeBSD or others.",
+        "tags": [
+          "mobile",
+          "open-source",
+          "digital-sovereignty"
+        ],
+        "verifyNotes": "Changed 'now requires' to 'will require', since the source describes Google's paid permission as upcoming. Named the author. Added that the author doesn't mind which candidate wins. Fixed the dangling desktop comparison and replaced 'desktops' and 'freely' with the source's 'computers' and examples.",
+        "kind": "quick",
+        "title": "The need for at least a third mobile OS option",
+        "source": "Hacker News",
+        "url": "https://blog.ovalerio.net/archives/3359",
+        "track": "general",
+        "publishedAt": "2026-12-05T19:30:07.000Z",
+        "minutes": 4,
+        "whySelected": "A well-argued case on mobile platform concentration and why it matters to developers and users."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "25ccf90f4c",
+        "tldr": "Letting an agent run SQL queries and search over its own event log beats or matches specialised memory systems on all major memory benchmarks, and it scales with model intelligence. The authors argue that memory systems lose valuable task-relevant information during compression, while agentic search over an event log defers compression until query time.",
+        "keyIdea": "Memory systems can be classified by encoding, consolidation and retrieval, and each process can run open-loop (fixed rules, no feedback) or closed-loop (the agent acts, measures and adjusts). The authors propose closed-loop agentic search over an immutable event log, with a hierarchy of derived views on top, because compressing early throws away information you cannot know you will need.",
+        "whyItMatters": "Before building vector stores, fact extraction or knowledge graphs for agent memory, test whether an agent with search tools over a raw log does as well, because the extra engineering may be throwing information away.",
+        "tags": [
+          "ai-agents",
+          "agent-memory",
+          "llm"
+        ],
+        "verifyNotes": "Removed 'full-text' and 'immutable' from the benchmark claim, because the source states the benchmark result only for 'SQL queries and search over its own event log'. Changed 'most memory systems... at write time' to the source's wording 'during compression'. Changed 'raw event log with derived views layered on top' to 'immutable event log with a hierarchy of derived views'.",
+        "kind": "ai",
+        "title": "The bitter lesson for agent memory",
+        "source": "Hacker News",
+        "url": "https://hatchery.build/blog/the-bitter-lesson-for-agent-memory",
+        "track": "general",
+        "publishedAt": "2026-12-06T00:06:28.000Z",
+        "minutes": 20,
+        "whySelected": "Argues that general, compute-scaled approaches will beat hand-built memory systems for agents, a key design question for LLM apps."
+      },
+      {
+        "id": "e7fba0029b",
+        "tldr": "The author dropped their Claude subscription after Qwen3.8-27B, run quantized on a single 24GB GPU, proved good enough for nearly every task in their infrastructure deployment and configuration work; Inkling 2 Mini later also passed their 'good enough' bar. The trade-offs are slower inference and no parallel sessions, so a scheduler that queues agents for the GPU becomes mandatory.",
+        "keyIdea": "The author's 'good enough' models share three traits: a quantized version that fits a 24GB card (quality generally drops below 4-bit), vision input, and room for an 8-bit KV cache (the stored attention keys and values for past tokens) large enough for more than 200K tokens of context. Even so, one GPU forces you to run agents one at a time through a queue.",
+        "whyItMatters": "Working out how local inference fits your LLM use now is a hedge against hosted models becoming unaffordable or unavailable, and it means adapting your workflow to slower, serial agent runs.",
+        "tags": [
+          "local-llm",
+          "quantization",
+          "gpu"
+        ],
+        "verifyNotes": "The tldr wrongly gave Inkling 2 Mini as a reason for dropping Claude. The author dropped Claude when Qwen3.8-27B was released; Inkling 2 Mini came later. Reworded the three traits as shared traits of the author's chosen models, not requirements. Removed the unsupported 'only if adapted before you need to' condition from whyItMatters.",
+        "kind": "ai",
+        "title": "Local models are good enough now",
+        "source": "Hacker News",
+        "url": "https://www.potluria.com/blog/local-models-are-good-enough-now",
+        "track": "general",
+        "publishedAt": "2026-12-06T12:32:50.000Z",
+        "minutes": 6,
+        "whySelected": "A heavily discussed practical assessment of whether local models now handle real work, with clear cost and privacy trade-offs."
+      },
+      {
+        "id": "2f4c9c47f4",
+        "tldr": "Google researchers introduce J_Q, a family of post-training losses whose single commitment parameter q (from 0 to 1) runs from RLVR (reinforcement learning from verifiable rewards) at q=0 to the log-likelihood of the correct answer, with the reasoning trace marginalized out, at q=1; SFT on annotated traces maximizes a lower bound on that objective. A single intermediate setting yields GARL (Gradient-Amplified RL), which trains a reasoning model in one stage from input-output pairs alone, without annotated rationales.",
+        "keyIdea": "Commitment scales each example's gradient by its success probability raised to the power -q, which pushes hardest on examples the model currently fails. High q escapes cold start (the regime where the model almost never answers correctly) in time that grows only logarithmically, but it fits the training signal exactly, noise included. Low q filters noise, but its escape time grows at least as the inverse of the initial success probability. This asymmetry explains why SFT comes before RL in the standard recipe.",
+        "whyItMatters": "It explains why the usual SFT-then-RL recipe works. It also points toward training reasoning models in domains such as robotics, agent actions or chemistry, where clean reasoning traces are hard to get or labels are noisy, although the experiments so far cover only text question-answering.",
+        "tags": [
+          "llm-training",
+          "reinforcement-learning",
+          "reasoning-models"
+        ],
+        "verifyNotes": "Cut the tldr from 3 sentences to 2. Changed 'SFT approximates' to the source's claim that SFT maximizes a lower bound. Changed 'question-answer pairs' to 'input-output pairs', matching the source's description of GARL. Changed 'has to come before' to 'explains why SFT comes before RL in the standard recipe'. Added that the experiments cover only text QA, since the other domains are design goals.",
+        "kind": "ai",
+        "title": "Commitment tuning: Training reasoning models without annotated rationales",
+        "source": "Google Research",
+        "url": "https://research.google/blog/commitment-tuning-training-reasoning-models-without-annotated-rationales/",
+        "track": "ai",
+        "publishedAt": "2026-12-04T16:05:12.000Z",
+        "minutes": 12,
+        "whySelected": "Google Research method for training reasoning models without annotated rationales, relevant to how post-training data needs are changing."
+      },
+      {
+        "id": "dbb2285f26",
+        "tldr": "Qwen4-35B-A3B is an Apache-2.0, natively multimodal Mixture-of-Experts (MoE) model with about 35B main parameters, about 3.8B active per token, about 20.5B per-layer n-gram embedding parameters (about 56B in total) and a 1M-token context window. It shipped with day-0 support in transformers, llama.cpp, vLLM, SGLang, MLX, Inference Providers and Inference Endpoints.",
+        "keyIdea": "The text decoder repeats a four-layer pattern ten times: three Gated DeltaNet layers, which update a fixed-size memory as they read each token, then one Qwen Sparse Attention layer that picks up to 512 four-token groups (up to 2,048 tokens, plus at most three trailing tokens) to attend to. Each MoE block sends a token to eight of 256 routed experts plus a shared expert.",
+        "whyItMatters": "The Qwen team's published benchmarks show it comparable to, and on some tasks better than, the much larger Qwen 3.8 Flash Next. It is available as BF16, FP8, OMLX and GGUF checkpoints for on-device use.",
+        "tags": [
+          "open-models",
+          "mixture-of-experts",
+          "multimodal"
+        ],
+        "verifyNotes": "Removed the unsupported claim that the architecture serves 1M context 'at small-model compute cost'. Added the ten repetitions of the layer pattern, the expert routing details (8 of 256 plus shared), the ~35B main-parameter figure, Inference Providers and the OMLX format.",
+        "kind": "ai",
+        "title": "Welcome Qwen 4: Cutting-edge intelligence on-device",
+        "source": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/qwen4",
+        "track": "ai",
+        "publishedAt": "2026-12-04T00:00:00.000Z",
+        "minutes": 147,
+        "whySelected": "A major open-weight model family release targeting on-device inference, important for mobile and edge AI engineering."
+      },
+      {
+        "id": "0065d752cf",
+        "tldr": "AI productivity gains are visible in model labs, agent labs and tiny teams but not in broad economic data: Goldman Sachs and the Federal Reserve estimate AI will lift GDP by just 0.1% in 2026. The author argues that AI engineering should stop trading anecdotes and blame and instead diagnose constraints systematically, using four bounds and Goldratt's Theory of Constraints.",
+        "keyIdea": "When AI cannot do a task, the author traces the cause to one of four bounds: intelligence-bound (the model is not smart enough regardless of budget), efficiency-bound (too expensive in time or money), context-bound (the agent is not given what it needs) or throughput-bound (not enough compute or rate limit to do all tasks). Per Little's Law, flooding a bottlenecked pipeline with AI-generated work makes cycle time explode rather than shrink, and Kingman's formula shows cycle time growing non-linearly as utilization nears 100% and as variance rises, which LLMs add.",
+        "whyItMatters": "It replaces blame games about taste or ambition with a repeatable way to find and remove the real constraint, which Goldratt notes is usually a policy (org charts, batching rules, handoffs) rather than a physical limit.",
+        "tags": [
+          "ai-engineering",
+          "systems-thinking",
+          "theory-of-constraints"
+        ],
+        "verifyNotes": "Added agent labs to where gains show up. Made the Little's Law and Kingman's formula claims match what the source attributes to each. Changed 'rather than the model' to 'rather than a physical limit', matching Goldratt's policy-versus-physical distinction.",
+        "kind": "ai",
+        "title": "The Case for AI Systems Engineering",
+        "source": "Latent Space",
+        "url": "https://latent.space/p/aisys/",
+        "track": "ai",
+        "publishedAt": "2026-12-06T21:52:58.000Z",
+        "minutes": 8,
+        "whySelected": "Frames AI engineering as systems engineering (evals, components, failure modes) rather than prompt work."
+      }
+    ],
+    "concept": {
+      "track": "Frontend",
+      "title": "Inside the Browser Rendering Pipeline: Parse, Style, Layout, Paint, Composite",
+      "minutes": 12,
+      "intro": "Most frontend performance problems are not slow JavaScript algorithms. They come from work you accidentally force the browser to do: blocking the parser, triggering layout 200 times in a loop, or animating a property that repaints every frame. Core Web Vitals map almost directly onto this pipeline. LCP is about how fast parsing and resource discovery reach your hero content. INP is about whether the main thread is free to respond and produce the next frame. CLS is about layout changing after first paint. If you can name which pipeline stage a piece of code hits, you can usually predict its cost before profiling and explain the fix in a code review.",
+      "sections": [
+        {
+          "heading": "From bytes to DOM: incremental parsing and what blocks it",
+          "body": "The browser receives HTML as a byte stream. It decodes the bytes to characters, tokenizes them into start tags, end tags and text, and builds the DOM tree incrementally. It does not wait for the full document, so the first bytes of a fast TTFB response can start rendering work while the rest is still downloading. This is why streaming SSR (sending the <head> and shell early) measurably improves LCP.\n\nA classic <script src> without async or defer is parser-blocking. Parsing stops, the script is fetched and executed, and only then does parsing resume, because the script might call document.write or read the DOM. A 300 ms script fetch on a 4G connection is therefore 300 ms of no DOM construction. Use defer for app scripts: they download in parallel, execute in document order after parsing finishes, and run before DOMContentLoaded. Use async for independent scripts such as analytics: they run as soon as they arrive, in no guaranteed order, and still pause the parser while they execute. type=\"module\" scripts behave like defer by default.\n\nTo soften blocking, browsers run a preload scanner. It is a lightweight secondary parser that looks ahead in the raw HTML and starts fetching scripts, stylesheets and images it finds, even while the main parser is blocked. It can only see URLs that are literally in the markup. Resources referenced from JavaScript, from CSS (background images, fonts, @import), or injected by a client-side framework are discovered late. A common cause of a bad LCP is a hero image rendered by React or set as a CSS background. Put it in an <img> in the HTML, or add <link rel=\"preload\"> and fetchpriority=\"high\"."
+        },
+        {
+          "heading": "CSS: render-blocking and script-blocking",
+          "body": "Stylesheets are parsed into the CSSOM, the object model of all rules. CSS is render-blocking: the browser will not paint content until the stylesheets in <head> have loaded, because painting unstyled content and then restyling it would cause a flash and wasted work. A 150 KB stylesheet from a slow origin therefore delays first paint directly.\n\nCSS is also script-blocking. A synchronous script that follows a stylesheet will not execute until that stylesheet has loaded, because the script might read computed styles such as getComputedStyle or offsetWidth. The result is a chain: slow CSS delays the script, the script blocks the parser, and the parser delays everything after it.\n\nPractical levers:\n- Keep critical CSS small. Inlining roughly the first 10-14 KB of above-the-fold styles is a common target, because that fits in the first TCP round trips.\n- Load non-critical CSS without blocking. Use media attributes, for example a print stylesheet with media=\"print\", which does not block rendering.\n- Avoid @import inside CSS. It serialises downloads.\n- Self-host fonts with font-display: swap or optional, so text is not invisible for up to about 3 seconds while a font loads."
+        },
+        {
+          "heading": "Style recalculation and layout",
+          "body": "Once the DOM and CSSOM exist, the browser runs style recalculation. It matches selectors to elements and computes the final value of every property for every element. The cost scales roughly with (number of elements affected) x (selector complexity). On a page with 5,000 nodes, toggling a class on <body> can invalidate styles for every node.\n\nLayout (also called reflow) takes those computed styles and calculates geometry: the size and position of each box. Layout is inherently relational. A width change on a parent can move every descendant and sibling, and text wrapping means a one-word change can shift lines. Browsers track dirty regions and avoid relaying out everything, but layout on large, deeply nested trees, big tables, or complex flex and grid nesting can easily cost 10-50 ms on a mid-range phone.\n\nFor scale: at 60 Hz you have 16.7 ms per frame, and at 120 Hz only 8.3 ms. The browser needs a few milliseconds of that budget itself, so your JavaScript plus style plus layout should realistically fit in about 10 ms (or about 5 ms at 120 Hz). Lighthouse flags DOM sizes above roughly 1,400 nodes partly because style and layout costs grow with the tree. content-visibility: auto lets the browser skip style, layout and paint for off-screen sections. On long pages this can cut initial rendering work dramatically. Pair it with contain-intrinsic-size so the scrollbar does not jump."
+        },
+        {
+          "heading": "Paint, raster and composite",
+          "body": "Paint does not mean drawing pixels to the screen immediately. The main thread records a list of drawing commands (the display list), for example: draw this rectangle, this text run, this border. Rasterisation then turns those commands into actual pixels, usually in tiles, and often on the GPU or on raster worker threads. Finally the compositor thread assembles the rasterised layers, applies transforms, opacity and scroll offsets, and hands the frame to the GPU.\n\nThe key architectural fact is that the compositor runs on a separate thread from your JavaScript. If an element sits on its own compositor layer, changing its transform or opacity can be done entirely by the compositor. No style, layout or paint is needed. This is why a CSS transform animation stays smooth even while the main thread is stuck in a 300 ms long task, but an animation of left or top stutters.\n\nLayers are not free. Each one is a GPU texture costing roughly width x height x 4 bytes. A full-screen layer on a 1080x2400 phone is about 10 MB. Putting will-change: transform on hundreds of list items can exhaust GPU memory, causing slower raster, checkerboarding (blank tiles while scrolling), or crashes on low-end devices. Promote elements only while they animate, or only a handful of them."
+        },
+        {
+          "heading": "What each CSS change costs",
+          "body": "A property change triggers the pipeline from some stage onward:\n- Geometry changes (width, height, top, left, margin, padding, font-size, display, and adding or removing DOM nodes) trigger style, then layout, then paint, then composite. This is the most expensive path.\n- Visual-only changes (color, background-color, box-shadow, border-color, visibility) skip layout but trigger style, paint and composite. Large or blurred box-shadows and filters can still be expensive to paint.\n- transform and opacity on a composited layer trigger only composite. This is the cheapest path, and it runs off the main thread.\n\nWhen designing animations, express them as transform and opacity. To slide a panel, use transform: translateX(), not left. To expand a card smoothly, use the FLIP technique. Measure the First and Last positions, Invert with a transform, then Play the transform back to zero. You pay for layout once, and the frames in between are compositor-only. For layout changes that must happen, such as a list reordering, the View Transitions API now does the snapshot-and-animate work for you."
+        },
+        {
+          "heading": "Forced synchronous layout and layout thrashing",
+          "body": "Normally the browser batches work. Your JavaScript writes styles and marks things dirty, and style and layout run once before the next frame. But if you read a geometry property while layout is dirty, the browser must run layout immediately and synchronously to give you a correct answer. Properties and methods that force this include offsetWidth/Height/Top, clientWidth, scrollTop, getBoundingClientRect(), getComputedStyle() for layout-dependent values, and innerText. This is a forced synchronous layout.\n\nLayout thrashing is doing that in a loop:\nfor (const el of items) { el.style.height = el.offsetWidth / 2 + 'px'; }\nEach iteration writes (dirtying layout) and then the next read forces a fresh layout. With 500 items at 1 ms each, that is a 500 ms frozen frame. The fix is to batch all reads first and then all writes:\nconst widths = items.map(el => el.offsetWidth);\nitems.forEach((el, i) => { el.style.height = widths[i] / 2 + 'px'; });\nThis results in one layout instead of 500.\n\nIn Chrome DevTools Performance panel, forced layouts appear as purple Layout blocks with a red corner warning, labelled 'Forced reflow', with a stack trace pointing at the offending line. Libraries such as fastdom formalise the read/write split. ResizeObserver and IntersectionObserver let you react to size and visibility changes without polling geometry at all."
+        },
+        {
+          "heading": "The main thread, frames, and what a senior engineer does differently",
+          "body": "Almost everything except raster and composite runs on one main thread: parsing, JavaScript, style, layout and paint recording. Every task on that thread competes for it. A task over 50 ms is a long task. While it runs, clicks and keypresses wait, which shows up directly in INP. INP's thresholds are: good at 200 ms or less, poor above 500 ms. INP measures input delay plus handler time plus the time to present the next frame, so slow rendering after your handler also counts against you.\n\nTo keep the thread responsive:\n- Break up long work with scheduler.yield() (or setTimeout fallbacks) so input can interleave.\n- Do visual updates in requestAnimationFrame callbacks, which run just before style and layout for the frame.\n- Mark scroll and touch listeners { passive: true }. A non-passive wheel or touchstart listener forces the compositor to wait for the main thread before scrolling.\n- Move heavy computation to Web Workers.\n\nWhat experience changes is the order you work in. Profile first, with CPU throttling at 4x-6x, because a typical mid-range Android phone runs JavaScript several times slower than a MacBook. Look at the flame chart and classify each cost: parse, script, style, layout or paint. Then pick the fix that removes a whole stage rather than micro-optimising a function. Many teams spend weeks memoising React components when the real cost was a 40 ms style recalculation caused by a 6,000-node DOM, or a box-shadow repainting on scroll."
+        }
+      ],
+      "diagram": "Network bytes\n     |\n     v\n HTML parser ---> DOM ------+\n     |  (preload scanner      |\n     |   fetches ahead)       v\n CSS parser ----> CSSOM --> Style (computed styles)\n                              |\n                              v\n                          Layout (geometry)\n                              |\n                              v\n                          Paint (display lists)\n   [main thread above]        |\n ------------------------------+----------------\n   [off main thread]          v\n                     Raster (tiles -> pixels)\n                              |\n                              v\n                     Composite (layers, transform,\n                      opacity, scroll) -> GPU -> screen\n\nChange width/top  : Style > Layout > Paint > Composite\nChange color      : Style > Paint > Composite\nChange transform  : Composite only (if layer exists)",
+      "commonMistakes": [
+        "Animating top/left/width/height or box-shadow instead of transform and opacity. Each frame then re-runs layout and/or paint on the main thread and janks under any load.",
+        "Interleaving DOM reads (offsetHeight, getBoundingClientRect) with style writes in a loop, causing layout thrashing: N forced layouts instead of one.",
+        "Hiding the LCP image from the preload scanner by rendering it from JavaScript or as a CSS background, or marking it loading=\"lazy\". This delays discovery by hundreds of milliseconds.",
+        "Sprinkling will-change: transform or translateZ(0) everywhere 'for performance', creating hundreds of compositor layers that consume GPU memory and slow raster on low-end devices."
+      ],
+      "interviewQuestions": [
+        "Walk me through what happens from receiving the first byte of HTML to pixels on screen. Hint: bytes -> tokens -> DOM, CSSOM, style, layout, paint (display list), raster, composite, and mention what blocks the parser and what blocks rendering.",
+        "Why does a transform animation stay smooth when the main thread is busy, but an animation of left does not? Hint: transform on a composited layer is handled by the compositor thread with no layout or paint, while left forces layout and paint on the busy main thread.",
+        "A page has poor INP and the profiler shows many purple 'Layout' blocks with 'Forced reflow' warnings inside a click handler. What is happening and how do you fix it? Hint: layout thrashing from interleaved reads and writes; batch reads then writes, use rAF/ResizeObserver, and reduce DOM size or use contain/content-visibility."
+      ],
+      "questions": [
+        "What is the difference between async and defer scripts in terms of download, execution order, and parser blocking?",
+        "Which pipeline stages are triggered by changing (a) width, (b) background-color, and (c) transform on a composited element?",
+        "Name three DOM properties or methods that can force a synchronous layout, and explain why reading them after a style write is expensive."
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "loose ends",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/luːs ɛndz/",
+        "syllables": "loose-ends",
+        "meaning": "Small unfinished tasks or details that still need to be dealt with.",
+        "examples": [
+          "Before I go on leave, I want to tie up a few loose ends on the payments ticket.",
+          "We moved last month, but there are still some loose ends, like updating our address with the bank."
+        ],
+        "synonyms": [
+          "unfinished business",
+          "odds and ends",
+          "remaining details"
+        ],
+        "commonMistake": "Writing \"lose ends\" instead of \"loose ends\". The usual phrase is \"tie up loose ends\".",
+        "etymology": "From sailing, where untied rope ends on a ship had to be secured.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "burnout",
+        "level": "basic",
+        "pos": "noun",
+        "ipa": "/ˈbɜːrnaʊt/",
+        "syllables": "burn-out",
+        "meaning": "Physical and mental exhaustion caused by long-term stress or overwork.",
+        "examples": [
+          "Three on-call rotations in a row is a fast route to burnout, so let's spread them out.",
+          "She took a month off to recover from burnout."
+        ],
+        "synonyms": [
+          "exhaustion",
+          "fatigue"
+        ],
+        "commonMistake": "Using the noun as an adjective. Say \"I'm burned out\" or \"I'm burnt out\", not \"I'm burnout\".",
+        "etymology": "From \"burn out\", meaning a fire or engine that has used up all its fuel. It became a psychology term in the 1970s.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "flaky",
+        "level": "basic",
+        "pos": "adj",
+        "ipa": "/ˈfleɪki/",
+        "syllables": "fla-ky",
+        "meaning": "Unreliable: sometimes works and sometimes fails for no obvious reason.",
+        "examples": [
+          "That integration test is flaky. It fails about one run in ten, so please don't block the merge on it.",
+          "The Wi-Fi in this café is really flaky today."
+        ],
+        "synonyms": [
+          "unreliable",
+          "intermittent",
+          "inconsistent"
+        ],
+        "commonMistake": "It is informal. Used about a person (\"he's flaky\"), it sounds insulting, so avoid that in formal feedback.",
+        "etymology": "From \"flake\" (to break off in small pieces). The sense \"unreliable\" is mid-20th-century American slang.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "keep someone posted",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/kiːp ˈsʌmwʌn ˈpoʊstɪd/",
+        "syllables": "keep-some-one-post-ed",
+        "meaning": "To keep giving someone the latest news or updates about something.",
+        "examples": [
+          "I'm still waiting on the vendor's reply, but I'll keep you posted.",
+          "Keep me posted on how the move goes!"
+        ],
+        "synonyms": [
+          "keep someone updated",
+          "keep someone informed"
+        ],
+        "commonMistake": "Saying \"keep you post\" or \"keep you posting\". The correct form is always \"posted\".",
+        "etymology": "From \"post\" in the bookkeeping sense of entering information into a ledger, which led to the meaning \"informed\".",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "time-consuming",
+        "level": "basic",
+        "pos": "adj",
+        "ipa": "/ˈtaɪm kənˌsuːmɪŋ/",
+        "syllables": "time-con-sum-ing",
+        "meaning": "Taking a lot of time to do.",
+        "examples": [
+          "Manually reviewing every log line is too time-consuming, so let's add alerting instead.",
+          "Cooking from scratch is time-consuming, but it's worth it on weekends."
+        ],
+        "synonyms": [
+          "lengthy",
+          "slow",
+          "laborious"
+        ],
+        "commonMistake": "Saying \"time-consumed\". Also, use the hyphen when it comes before a noun: \"a time-consuming task\".",
+        "etymology": "A compound of \"time\" and \"consume\", from Latin consumere, \"to use up\".",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "carve out",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/kɑːrv aʊt/",
+        "syllables": "carve-out",
+        "meaning": "To deliberately make time, space or a role for something, often with effort.",
+        "examples": [
+          "Let's carve out two hours on Friday to pay down tech debt.",
+          "She carved out a niche for herself as the team's accessibility expert."
+        ],
+        "synonyms": [
+          "set aside",
+          "make room for",
+          "allocate"
+        ],
+        "commonMistake": "Using it for time that is simply available. It suggests intentional effort against competing demands.",
+        "etymology": "From Old English ceorfan, \"to cut\". The picture is of cutting out a piece for a purpose.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "boil down to",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/bɔɪl daʊn tuː/",
+        "syllables": "boil-down-to",
+        "meaning": "To have something as its most basic or essential point.",
+        "examples": [
+          "The whole debate boils down to whether we need real-time data or not.",
+          "In the end, choosing an apartment boiled down to the commute."
+        ],
+        "synonyms": [
+          "come down to",
+          "amount to",
+          "be essentially about"
+        ],
+        "commonMistake": "Dropping \"to\", as in \"it boils down that...\". Say \"it boils down to...\".",
+        "etymology": "From cooking, where boiling a liquid reduces it to its concentrated essence.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "cadence",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈkeɪdəns/",
+        "syllables": "ca-dence",
+        "meaning": "The regular rhythm or frequency at which something happens.",
+        "examples": [
+          "We've moved to a two-week release cadence so the QA team isn't overloaded.",
+          "I like the cadence of her writing. It's easy to read aloud."
+        ],
+        "synonyms": [
+          "rhythm",
+          "frequency",
+          "pace"
+        ],
+        "commonMistake": "Using it for a one-off event. It implies something regular and repeating.",
+        "etymology": "From Latin cadere, \"to fall\", via Italian cadenza, the falling of the voice or music.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "gauge",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ɡeɪdʒ/",
+        "syllables": "gauge",
+        "meaning": "To estimate or judge something, such as a feeling, amount or level.",
+        "examples": [
+          "I ran a quick poll to gauge interest before proposing the new tool.",
+          "It's hard to gauge his mood over text."
+        ],
+        "synonyms": [
+          "assess",
+          "judge",
+          "measure"
+        ],
+        "commonMistake": "Misspelling it as \"guage\". It is pronounced \"gayj\", rhyming with \"page\".",
+        "etymology": "From Old Northern French gauger, \"to measure\".",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "opt for",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ɑːpt fɔːr/",
+        "syllables": "opt-for",
+        "meaning": "To choose one option over others, usually after some thought.",
+        "examples": [
+          "We opted for PostgreSQL over MongoDB because our data was highly relational.",
+          "I opted for the train instead of flying."
+        ],
+        "synonyms": [
+          "choose",
+          "go with",
+          "select"
+        ],
+        "commonMistake": "Mixing up the patterns. Use \"opt for\" + noun and \"opt to\" + verb: \"opt for Postgres\", \"opt to use Postgres\".",
+        "etymology": "From Latin optare, \"to choose or wish\".",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "sunset",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈsʌnsɛt/",
+        "syllables": "sun-set",
+        "meaning": "To plan the end of a product, feature or service and gradually shut it down.",
+        "examples": [
+          "We're sunsetting the v1 API next quarter, so clients need to migrate by March.",
+          "The bank is sunsetting its old mobile app."
+        ],
+        "synonyms": [
+          "retire",
+          "discontinue",
+          "shut down"
+        ],
+        "commonMistake": "It is business and tech jargon. People outside the industry may not understand it, so say \"retire\" or \"shut down\" with them.",
+        "etymology": "From the 1970s US legal term \"sunset clause\", a law that expires on a set date.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "ad hoc",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˌæd ˈhɑːk/",
+        "syllables": "ad-hoc",
+        "meaning": "Done or created for one specific situation, not planned in advance or part of a system.",
+        "examples": [
+          "Right now deployments are pretty ad hoc. We need a proper process.",
+          "We formed an ad hoc group to plan the office party."
+        ],
+        "synonyms": [
+          "improvised",
+          "one-off",
+          "impromptu"
+        ],
+        "commonMistake": "Treating it as meaning \"careless\". It means \"for a specific purpose, unplanned\", which can be perfectly fine.",
+        "etymology": "Latin for \"for this (purpose)\".",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "precedent",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈprɛsɪdənt/",
+        "syllables": "prec-e-dent",
+        "meaning": "An earlier action or decision used as an example or rule for later ones.",
+        "examples": [
+          "If we skip code review for this hotfix, we set a precedent that's hard to undo.",
+          "There's no precedent for a storm this strong in the region."
+        ],
+        "synonyms": [
+          "example",
+          "model",
+          "standard"
+        ],
+        "commonMistake": "Confusing it with \"precedence\" (priority) or with \"president\". The natural collocation is \"set a precedent\".",
+        "etymology": "From Latin praecedere, \"to go before\".",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "foresee",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/fɔːrˈsiː/",
+        "syllables": "fore-see",
+        "meaning": "To realize in advance that something is likely to happen.",
+        "examples": [
+          "I didn't foresee the cache invalidation issue, but I added monitoring so we'd catch it quickly.",
+          "Nobody could have foreseen the traffic on the road that day."
+        ],
+        "synonyms": [
+          "anticipate",
+          "predict",
+          "expect"
+        ],
+        "commonMistake": "Misspelling it as \"forsee\". The past forms are \"foresaw\" and \"foreseen\", not \"foreseed\".",
+        "etymology": "From Old English foreseon, \"to see beforehand\".",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "bake in",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/beɪk ɪn/",
+        "syllables": "bake-in",
+        "meaning": "To include something as a built-in part of a design or process from the start.",
+        "examples": [
+          "We baked retry logic into the client library so every service gets it for free.",
+          "The price increase is already baked into the new contract."
+        ],
+        "synonyms": [
+          "build in",
+          "embed",
+          "incorporate"
+        ],
+        "commonMistake": "Using it for something added later. It implies the thing was included from the beginning.",
+        "etymology": "From baking, where ingredients mixed into the dough become inseparable. The figurative use dates from the late 20th century.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "rigorous",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈrɪɡərəs/",
+        "syllables": "rig-or-ous",
+        "meaning": "Extremely careful, thorough and strict.",
+        "examples": [
+          "We put the migration through rigorous load testing before touching production.",
+          "Her training schedule for the marathon is rigorous."
+        ],
+        "synonyms": [
+          "thorough",
+          "meticulous",
+          "exacting"
+        ],
+        "commonMistake": "Confusing it with \"vigorous\" (energetic, forceful). \"Rigorous testing\" means careful testing, not energetic testing.",
+        "etymology": "From Latin rigor, \"stiffness\".",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "in tandem",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ɪn ˈtændəm/",
+        "syllables": "in-tan-dem",
+        "meaning": "Together, or at the same time, in a coordinated way.",
+        "examples": [
+          "The frontend and backend changes need to ship in tandem, or the form will break.",
+          "Diet and exercise work best in tandem."
+        ],
+        "synonyms": [
+          "together",
+          "simultaneously",
+          "side by side"
+        ],
+        "commonMistake": "Saying \"in tandem of\". The correct pattern is \"in tandem with\".",
+        "etymology": "Latin tandem, \"at length\", was jokingly reused in English for horses harnessed one behind another.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "overlook",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˌoʊvərˈlʊk/",
+        "syllables": "o-ver-look",
+        "meaning": "To fail to notice or consider something.",
+        "examples": [
+          "We overlooked the time zone conversion, which is why the reports were off by a day.",
+          "It's easy to overlook small expenses when budgeting."
+        ],
+        "synonyms": [
+          "miss",
+          "neglect",
+          "disregard"
+        ],
+        "commonMistake": "Confusing it with \"oversee\" (to supervise). Overlook means missing something, not managing it.",
+        "etymology": "From Middle English, originally \"to look over from above\", which later shifted to \"to look past without seeing\".",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      }
+    ],
+    "grammar": {
+      "topic": "Prepositions of time and place: in, on, at",
+      "minutes": 6,
+      "explanation": "Think of in, on and at as moving from big to small. TIME: Use IN for long or general periods: months, years, seasons, centuries, and parts of the day (in March, in 2025, in the summer, in the morning). Use ON for specific days and dates (on Monday, on 12 May, on my birthday, on the weekend in US English). Use AT for exact times and short moments (at 3 p.m., at noon, at night, at the end of the sprint, at the weekend in UK English). PLACE: Use IN for enclosed spaces or large areas (in the meeting room, in Berlin, in the codebase, in a Slack channel). Use ON for surfaces, lines, and platforms (on the desk, on the second floor, on GitHub, on the website, on a call, on the team). Use AT for specific points or locations where an activity happens (at the office, at the door, at the conference, at Google, at my desk). Note: no preposition before next, last, this, every, today, tomorrow, yesterday (We release next Friday, not on next Friday). Examples: 1) The stand-up is at 9:30 on Mondays. 2) I joined the company in 2021 and I work in the platform team. 3) The bug is in the payment module; I left a comment on the pull request. 4) I'll be at the client's office on Thursday morning. 5) We deploy every Friday, so let's review it this afternoon.",
+      "commonErrors": [
+        {
+          "wrong": "Let's meet in Monday at the afternoon.",
+          "right": "Let's meet on Monday in the afternoon.",
+          "why": "Days take ON; parts of the day (morning, afternoon, evening) take IN."
+        },
+        {
+          "wrong": "The release is on next week.",
+          "right": "The release is next week.",
+          "why": "No preposition is used before next, last, this or every."
+        },
+        {
+          "wrong": "I found the issue on the logs.",
+          "right": "I found the issue in the logs.",
+          "why": "Logs, files, and code are treated as containers, so we use IN."
+        },
+        {
+          "wrong": "I'm in a call right now.",
+          "right": "I'm on a call right now.",
+          "why": "Calls, meetings online, and platforms (on Zoom, on Slack, on GitHub) take ON."
+        },
+        {
+          "wrong": "I arrived to the office at 9.",
+          "right": "I arrived at the office at 9.",
+          "why": "Arrive takes AT for buildings or points and IN for cities or countries. It never takes TO."
+        },
+        {
+          "wrong": "I was born on 1995.",
+          "right": "I was born in 1995.",
+          "why": "Years take IN; use ON only with a full date (on 4 June 1995)."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "Our sprint planning is ___ Tuesday ___ 10 a.m.",
+          "answer": "on, at",
+          "explanation": "ON for days, AT for exact clock times."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "I started my first developer job ___ 2019 ___ Bangalore.",
+          "answer": "in, in",
+          "explanation": "Years and cities both take IN."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "Can you post the link ___ the Slack channel? I'll review it ___ the end of the day.",
+          "answer": "in, at",
+          "explanation": "A channel is a container, so it takes IN. 'At the end of' marks a point in time."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "I will push the fix in tomorrow morning.",
+          "answer": "I will push the fix tomorrow morning.",
+          "explanation": "No preposition is used before tomorrow, today or yesterday."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "The documentation is in our company website, at the second page.",
+          "answer": "The documentation is on our company website, on the second page.",
+          "explanation": "Websites and pages are surfaces or platforms, so they take ON."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "She works on Microsoft at the cloud team since in 2022.",
+          "answer": "She has worked at Microsoft in the cloud team since 2022.",
+          "explanation": "Use AT with a company and IN with a team; 'since' needs no extra preposition; use the present perfect with 'since'."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "Give a 1-minute stand-up update: what you did yesterday, what you'll do today, and any blockers. Mention at least two times and two places (e.g., a file, a channel, a meeting).",
+        "tips": [
+          "Use exact times with AT and days with ON. Say 'by end of day', not 'until end of day', for deadlines.",
+          "Keep each part to one or two sentences and use the past tense for yesterday."
+        ],
+        "usefulPhrases": [
+          "Yesterday I worked on the bug in the checkout service.",
+          "I'll have it ready by the end of the day.",
+          "I'm blocked on access, so I posted a question in the infra channel."
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "Propose a release timeline to your team for a new feature over the next three weeks, including dates for code freeze, testing, and deployment.",
+        "tips": [
+          "Say dates clearly: 'on the 15th', 'in the second week', 'at the end of the month'.",
+          "Signal the structure with first, then, after that, and finally."
+        ],
+        "usefulPhrases": [
+          "We'd like to freeze the code on Friday the 12th.",
+          "QA will test it in the second week.",
+          "If all goes well, we'll deploy at the start of next month."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Answer 'Tell me about yourself.' Cover where you studied, when you started working, where you work now, and what you work on. Aim for 90 seconds.",
+        "tips": [
+          "Put the story in time order with IN + year, then shift to the present.",
+          "Use 'work at' for the company, 'work in' for the team or city, and 'work on' for the project."
+        ],
+        "usefulPhrases": [
+          "I graduated in 2018 and joined my first company in 2019.",
+          "Currently I work at a fintech startup, in the backend team.",
+          "Right now I'm working on scaling our payment APIs."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Describe a production incident you handled with the STAR method (Situation, Task, Action, Result). Include when it happened and where the problem was in the system.",
+        "tips": [
+          "Set the scene with time details: 'It was on a Friday evening, at around 7 p.m.'",
+          "Locate the problem precisely: 'in the database layer', 'on the load balancer'."
+        ],
+        "usefulPhrases": [
+          "The issue started at around 7 p.m. on a Friday.",
+          "We traced the root cause to a memory leak in the cache service.",
+          "Within an hour, error rates were back to normal."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Explain what an API is to a non-technical friend in simple words, using a real-life comparison such as a waiter in a restaurant.",
+        "tips": [
+          "Avoid jargon. If you use a technical word, define it right away.",
+          "Use one analogy and keep it going from start to finish instead of switching analogies."
+        ],
+        "usefulPhrases": [
+          "Imagine you're sitting at a table in a restaurant.",
+          "The waiter is like the API: he takes your order to the kitchen.",
+          "In the same way, apps talk to each other through APIs."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Leave a voice message for a colleague inviting them to lunch or coffee. Suggest a day, a time, and a place, and offer an alternative.",
+        "tips": [
+          "Give a clear time and place: 'at 1 p.m. at the café on the ground floor.'",
+          "End with a simple question so they know how to reply."
+        ],
+        "usefulPhrases": [
+          "Are you free for lunch on Thursday?",
+          "How about 1 p.m. at the café on the ground floor?",
+          "If that doesn't work, we could meet in the afternoon instead."
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a short Slack message (3-4 sentences) rescheduling a meeting. Give the original time, the new day and time, and the location or call link.",
+        "tip": "Check every time expression. AT is for clock times, ON is for days and dates, and IN is for parts of the day. Use ON for the call platform (on Zoom/Teams)."
+      },
+      {
+        "prompt": "Write a 5-sentence 'About me' paragraph for your LinkedIn profile. Include where you work, which team you are in, what you work on, and when you started.",
+        "tip": "Use work AT + company, IN + team/city, and ON + project. Use IN + year for when you started, with no preposition before 'currently' or 'now'."
+      }
+    ]
+  }
+}

@@ -185,7 +185,26 @@
     "e320273d07",
     "69a7a6e56b",
     "386f9e1a00",
-    "89c5d2b005"
+    "89c5d2b005",
+    "2188180bad",
+    "b245a27942",
+    "ee15c5b8f7",
+    "a76e023376",
+    "98cd7671b7",
+    "0994248539",
+    "d375934fcf",
+    "db701df9b0",
+    "c073ea41d0",
+    "0bc637d93d",
+    "1cc122a11d",
+    "25e8d71784",
+    "18017fe759",
+    "0be79c41be",
+    "25ccf90f4c",
+    "e7fba0029b",
+    "2f4c9c47f4",
+    "dbb2285f26",
+    "0065d752cf"
   ],
   "words": [
     "nuance",
@@ -367,7 +386,25 @@
     "concede",
     "outweigh",
     "hand-wavy",
-    "inherent"
+    "inherent",
+    "loose ends",
+    "burnout",
+    "flaky",
+    "keep someone posted",
+    "time-consuming",
+    "carve out",
+    "boil down to",
+    "cadence",
+    "gauge",
+    "opt for",
+    "sunset",
+    "ad hoc",
+    "precedent",
+    "foresee",
+    "bake in",
+    "rigorous",
+    "in tandem",
+    "overlook"
   ],
   "seenTitles": [
     {
@@ -1299,6 +1336,101 @@
       "id": "89c5d2b005",
       "title": "VisionPsy2: Pushing the Sub-1B Frontier for On-Device VLMs",
       "date": "2026-12-04"
+    },
+    {
+      "id": "2188180bad",
+      "title": "Meta Long Memory Search Modeling: How Meta Is Scaling Extended History Context for Ads Recommendation Modeling",
+      "date": "2026-12-07"
+    },
+    {
+      "id": "b245a27942",
+      "title": "Inside Shopify's BFCM war room",
+      "date": "2026-12-07"
+    },
+    {
+      "id": "ee15c5b8f7",
+      "title": "LLM UI smells and how to avoid them",
+      "date": "2026-12-07"
+    },
+    {
+      "id": "a76e023376",
+      "title": "Product option standardization: Making product choices clear to AI",
+      "date": "2026-12-07"
+    },
+    {
+      "id": "98cd7671b7",
+      "title": "Intel confirms Hyper-Threading flaw in several CPUs",
+      "date": "2026-12-07"
+    },
+    {
+      "id": "0994248539",
+      "title": "Google Play Integrity locks out alternative operating systems",
+      "date": "2026-12-07"
+    },
+    {
+      "id": "d375934fcf",
+      "title": "Minisign 2 Is Here",
+      "date": "2026-12-07"
+    },
+    {
+      "id": "db701df9b0",
+      "title": "The Last Human Release of SQLite",
+      "date": "2026-12-07"
+    },
+    {
+      "id": "c073ea41d0",
+      "title": "OpenBridge, a modern standard for industrial UIs",
+      "date": "2026-12-07"
+    },
+    {
+      "id": "0bc637d93d",
+      "title": "How do you build securely when AI is writing more of the code?",
+      "date": "2026-12-07"
+    },
+    {
+      "id": "1cc122a11d",
+      "title": "Bliki: Generated Glossary",
+      "date": "2026-12-07"
+    },
+    {
+      "id": "25e8d71784",
+      "title": "Intellectual Debt After Generative AI",
+      "date": "2026-12-07"
+    },
+    {
+      "id": "18017fe759",
+      "title": "RIP, Kovacs",
+      "date": "2026-12-07"
+    },
+    {
+      "id": "0be79c41be",
+      "title": "The need for at least a third mobile OS option",
+      "date": "2026-12-07"
+    },
+    {
+      "id": "25ccf90f4c",
+      "title": "The bitter lesson for agent memory",
+      "date": "2026-12-07"
+    },
+    {
+      "id": "e7fba0029b",
+      "title": "Local models are good enough now",
+      "date": "2026-12-07"
+    },
+    {
+      "id": "2f4c9c47f4",
+      "title": "Commitment tuning: Training reasoning models without annotated rationales",
+      "date": "2026-12-07"
+    },
+    {
+      "id": "dbb2285f26",
+      "title": "Welcome Qwen 4: Cutting-edge intelligence on-device",
+      "date": "2026-12-07"
+    },
+    {
+      "id": "0065d752cf",
+      "title": "The Case for AI Systems Engineering",
+      "date": "2026-12-07"
     }
   ]
 }
