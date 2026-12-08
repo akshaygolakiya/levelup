@@ -1,0 +1,1131 @@
+{
+  "schema": 1,
+  "date": "2026-12-08",
+  "generatedAt": "2026-12-08T05:07:09.102Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "00192d15d8",
+        "tldr": "Meta built the Ads Serving Efficiency Agent (ASEA), a top-level orchestration agent whose specialised subagents find stranded capacity in the ads inference fleet and draft control-plane changes; engineers review every proposal and monitor every rollout. In its first four months ASEA contributed to about two-thirds of the service's capacity efficiency target, and Meta's main lesson is that validation, not discovery, is now the bottleneck.",
+        "beforeYouRead": [
+          {
+            "term": "Control plane",
+            "explain": "The layer that decides how a service runs: scaling rules, routing, container sizes and deployment layout. It is separate from the data plane, which actually serves requests."
+          },
+          {
+            "term": "Autoscaling policy",
+            "explain": "Rules that add or remove replicas based on a load metric crossing thresholds. The scale-down window is how long recent high demand keeps capacity in place before it is released."
+          },
+          {
+            "term": "Headroom",
+            "explain": "Spare capacity kept below saturation so the service can absorb traffic spikes without breaking latency or reliability targets."
+          },
+          {
+            "term": "Production canary",
+            "explain": "Rolling a change out to a small slice of production first, watching health signals, and rolling back if they degrade."
+          },
+          {
+            "term": "p95 (95th percentile)",
+            "explain": "The value that 95% of samples fall below. Using p95 across replicas exposes the hot tail that an average hides."
+          },
+          {
+            "term": "Memory-bandwidth-bound",
+            "explain": "A workload limited by how fast data moves to and from memory rather than by compute. Compute utilisation can look low even when the host is effectively at its limit."
+          },
+          {
+            "term": "Request batching",
+            "explain": "Combining several concurrent requests into one larger batch so hardware can process them together. This usually raises throughput at the cost of some added latency."
+          }
+        ],
+        "keyIdeas": [
+          "ASEA is built in three layers: a unified data substrate (capacity allocations, latency, routing, load tests, autoscaling behaviour, utilisation, serving configs), encoded domain skills (which signals to query, how to evaluate them, what output to produce, and when NOT to recommend a change), and bounded-authority orchestration in which no subagent can change production on its own.",
+          "In its first four months, ASEA contributed to about two-thirds of the capacity efficiency target for Meta's ads inference service.",
+          "Meta argues the problem suits agents because it is read-intensive, pattern-driven and parallelisable, and verifiable. Verifiability matters most: if a result can't be checked, the task can't be safely delegated.",
+          "Autoscaling tuning covers three things: the load metric (CPU compute, memory bandwidth, accelerator compute, power, network bandwidth or a latency target), the scale-up and scale-down thresholds, and the scale-down window. Model changes can turn an accelerator-bound deployment into a CPU-bound one, so a policy still tracking accelerator utilisation may miss the real limit and must be recalibrated.",
+          "Load balancing matters because a deployment must be provisioned for its busiest replicas, not its average one. In the illustrative example, p95 utilisation falls from 80% to 60%, and for some workloads outstanding work normalised by each machine's capacity is a better load signal than average CPU.",
+          "A deployment qualifies for retirement only if three conditions hold: utilisation stays near zero across nearly all samples over a multi-week window, two independent telemetry streams show zero traffic, and it still holds allocated replicas. Recently created deployments are excluded, and the owner must approve the removal.",
+          "In the case study, ASEA's analysis showed a ranking model needing about 2x compute per request used less than 25% of its latency budget. Request coalescing into larger batches plus a model-specific autoscaling policy (scale-down window cut from six hours to one hour) cut required capacity by about 50% versus a naive deployment, so it launched on roughly its predecessor's footprint with no additional inference capacity."
+        ],
+        "seniorLens": "The core design choice is sound: the agent reads and proposes, humans approve, and canaries guard the rollout. Writing exclusions into domain skills (for example, don't cut capacity when memory bandwidth is the limit) is the part that actually encodes expertise. Without it, agents keep chasing plausible but wrong optimisations. Several things go unquantified, though. 'Contributed to about two-thirds of the target' is an attribution claim given without a breakdown or a false-positive or rejection rate for proposals, so you can't judge precision. Every efficiency win here spends headroom. Raising scaling thresholds or cutting a scale-down window from six hours to one trades capacity cost for less buffer if demand rebounds, and a canary may not surface that risk until the next peak. The article admits the real constraint: agents find efficiencies faster than humans can prove them safe. That creates pressure toward review fatigue, where approval becomes a rubber stamp. The safety of the whole system then depends on how good the domain skills and validation are. Tracing configuration across several layers and shared variables is also exactly where an agent could misattribute which setting controls capacity. The article says engineers review each proposal with its supporting measurements and existing checks validate recommendations, but it describes no check specific to that tracing step. Finally, the regression detector shows that individually reasonable changes, such as lowering a threshold during an incident, quietly erode efficiency. Any optimisation programme without continuous re-checking decays.",
+        "whyItMatters": "It is a concrete, production-scale pattern for using AI agents safely on infrastructure: shared evidence, encoded rules including when not to act, and human authority over every change. It also states plainly that verification, not idea generation, limits the gains.",
+        "forYou": "Apply the same thinking to your own services. Check that your autoscaler tracks the resource that actually limits throughput, size scale-down windows from real traffic patterns, and look at p95 per-replica load rather than averages. If you build agentic tooling, separate data access, domain rules (including explicit 'do not recommend' exclusions) and execution. Keep agents to read-and-propose, with human approval and canary rollback before anything reaches production.",
+        "questions": [
+          "What three conditions must a deployment meet before ASEA proposes retiring it, and why are recently created deployments excluded?",
+          "In the case study, which two optimisations let a model with about twice the compute per request launch on roughly its predecessor's footprint, and what change was made to the scale-down window?"
+        ],
+        "tags": [
+          "ai-agents",
+          "capacity-planning",
+          "autoscaling",
+          "ml-inference"
+        ],
+        "verifyNotes": "tldr: 'approve and monitor every rollout' changed to 'review every proposal and monitor every rollout' to match source. Added 'what output to produce' to the domain-skills list. Made the load-metric list exact and restated the accelerator-to-CPU drift as in source. Case study: attributed the latency-budget finding to ASEA's analysis and added 'no additional inference capacity'. seniorLens: softened the claim that config tracing is unchecked, since engineers review supporting measurements and existing checks validate recommendations; reworded 'left unsaid' to 'unquantified'.",
+        "kind": "deep",
+        "title": "From Domain Expertise to AI Agents: Scaling Ads Inference Fleet Optimization at Meta",
+        "source": "Meta Engineering",
+        "url": "https://engineering.fb.com/2026/12/07/ml-applications/from-domain-expertise-to-ai-agents-scaling-ads-inference-fleet-optimization-at-meta/",
+        "track": "systems",
+        "publishedAt": "2026-12-07T17:00:57.000Z",
+        "minutes": 17,
+        "whySelected": "Shows how Meta turned expert-led capacity tuning of a large ads inference fleet into an orchestrated agent system, a rare look at fleet-scale infra operations."
+      },
+      {
+        "id": "2543b91ef0",
+        "tldr": "Netflix measures the incremental impact of ads using ghost ads inside the live auction: control members go through the real auction, and if the focal ad wins it is withheld, the runner-up is served, and a ghost impression is logged. This comparable treatment/control split powers Brand Lift, which uses surveys reweighted for non-response, and Conversion Lift, which joins advertiser-shared conversion events matched to Netflix profiles.",
+        "beforeYouRead": [
+          {
+            "term": "Incremental lift",
+            "explain": "The change in an outcome caused by the ad, measured as the difference between an exposed group and a comparable unexposed group. It is not just the outcome rate among people who saw the ad."
+          },
+          {
+            "term": "Eligibility vs exposure",
+            "explain": "Being allowed to see an ad is not the same as actually seeing it. Comparing whole randomised groups measures eligibility, which dilutes the effect when most treated users never see the ad."
+          },
+          {
+            "term": "Counterfactual",
+            "explain": "What would have happened without the intervention. Here, it is what members would have experienced if the focal ad campaign did not exist; the ghost-ad control group consists of members who would have been exposed but were held out."
+          },
+          {
+            "term": "Sample Ratio Mismatch (SRM)",
+            "explain": "When the observed split between treatment and control differs from the intended split. This usually signals a bug in assignment or logging that can bias results."
+          },
+          {
+            "term": "Inverse propensity weighting",
+            "explain": "Reweighting observations by the inverse of their estimated probability of being observed, so a non-representative sample (such as survey responders) better represents the target population on observable characteristics."
+          },
+          {
+            "term": "MurmurHash3",
+            "explain": "A fast non-cryptographic hash function. It is commonly used for deterministic bucketing, where the same input always maps to the same group."
+          }
+        ],
+        "keyIdeas": [
+          "The Netflix Ads tier reaches over 250 million monthly active viewers worldwide as of mid-2026. Netflix describes state-of-the-art non-experimental methods as unreliable and geo-based methods as slow to measure.",
+          "Measuring eligibility instead of exposure dilutes the effect: if 20% of treated members see the ad, the eligibility-based estimate is 5x too small. Comparing only exposed treated members to the full control group introduces bias, for example a hat ad targeted at hat-wearers.",
+          "There are three ghost-ad flavours. Placebo ads swap in an unrelated real ad, which may itself shift behaviour. Simulated auctions exclude the focal ad from the real auction and are only as good as the simulation, which can drift over time. Live-auction ghosting captures the true counterfactual without simulation but is a heavier engineering lift that needs careful monitoring. Netflix chose the live auction.",
+          "Randomisation happens on arrival by hashing campaign id plus member id with MurmurHash3. This allocates new members flexibly, gives a consistent assignment per campaign-member pair over time, and stops any member from systematically landing in treatment or control across focal campaigns.",
+          "Enforcement sits in one stage, after bids are evaluated and before serving. A dedicated targeting rule per focal campaign flags control members, the focal ad is removed, and the next-best bid is served. Ghost impressions are logged at a moment designed to mimic real impression logging.",
+          "Three cumulative quality metrics per experiment should converge to about 0% as the experiment ramps up, with alerts when any falls outside a tight range. Since ghost ads launched in Q4 2025, the large majority of lift experiments have met the bar on all three. A rolling podding SRM (rpSRM) over a lookback window such as a few hours, tracked as a median across active experiments, detects upstream auction changes.",
+          "Brand Lift (rolled out in 2025) corrects survey non-response bias with an inverse propensity score model that produces a composite weight w(x), built from saw-ad, sent-survey, responded, covariates and ad-eligible terms, so respondents represent all ad-exposed treatment members on observable characteristics. Conversion Lift uses the Netflix Conversions API (CAPI) and Netflix Pixel plus identity resolution, reported in aggregate under strict privacy controls. Most campaigns need 2+ weeks to establish performance definitively."
+        ],
+        "seniorLens": "The strong engineering choices are deterministic hash-based assignment keyed on the campaign-member pair and a single enforcement point after bid evaluation. Keeping enforcement in one place keeps the blast radius small and makes treatment and control follow the same code path until the last step. Logging ghost impressions at the same moment real impressions are logged matters a great deal. Any timing or path difference between the two logs could produce the kind of sample ratio mismatch the monitoring is built to catch. Treating the median rpSRM across experiments as a signal of shared upstream change is a smart way to separate platform regressions from single-experiment bugs. The text leaves several things open. It gives no number for 'large majority' or for the alert thresholds. Inverse propensity weighting only corrects for observable covariates, and the article doesn't discuss weight variance or unobserved drivers of survey response. Conversion Lift depends on identity-resolution match quality, which isn't reported. Mid-flight decisions on 'early signals after a few days' risk false positives from repeatedly peeking at results, and the article doesn't say how this is controlled. Live-auction ghosting also touches real delivery decisions, and the article acknowledges this needs careful monitoring.",
+        "whyItMatters": "It shows how to get a valid causal estimate when exposure is decided by a complex system you can't easily simulate: run the real system and withhold only the final action. The same pattern applies to many experimentation problems beyond ads.",
+        "forYou": "For your own A/B tests and feature flags, use deterministic hashing of (experiment id, user id) so assignment is stable and independent across experiments. Apply the treatment at one well-defined point and log control 'would-have-seen' events at the same moment as real ones. Add automated SRM checks with alerts, including a rolling-window version to catch upstream changes. And remember the trap: filtering only the treatment group to 'users who saw it' breaks the randomisation.",
+        "questions": [
+          "Why does comparing exposed treatment members to the entire control group produce biased results, and how does ghost-ad logging fix this?",
+          "How does Netflix assign members to treatment or control, and what three properties does that hashing approach provide?"
+        ],
+        "tags": [
+          "experimentation",
+          "causal-inference",
+          "ads",
+          "ab-testing"
+        ],
+        "verifyNotes": "Fixed the Counterfactual definition, which conflated the counterfactual with the held-out group. Randomisation: corrected 'always landing in control' to 'systematically in treatment or control', and added flexible allocation of new members so the three properties in question 2 are covered. Added that simulated auctions exclude the focal ad from the real auction and that live ghosting needs careful monitoring. Specified the targeting rule is per focal campaign, made 'launch' refer to ghost ads, and noted rpSRM's few-hour window is an example. Added the IPW target population and the privacy controls. seniorLens: softened 'produces exactly' to 'could produce', and replaced 'does not quantify the three metrics' (they appear in an embed) with the specific unquantified items.",
+        "kind": "deep",
+        "title": "To Catch an Uplift: Measuring the Impact of Ads on Netflix",
+        "source": "Netflix Tech Blog",
+        "url": "https://netflixtechblog.com/to-catch-an-uplift-measuring-the-impact-of-ads-on-netflix-b5f3e838b56d?source=rss----2615bd06b42e---4",
+        "track": "systems",
+        "publishedAt": "2026-12-07T17:01:02.000Z",
+        "minutes": 12,
+        "whySelected": "Netflix explains causal measurement of ad uplift at a 250M-user scale, covering experiment design and its statistical trade-offs."
+      },
+      {
+        "id": "6625c7ee3b",
+        "tldr": "Bajaj General Insurance moved its centralised logging backend, which held 15 TB in Amazon RDS for PostgreSQL, to Amazon OpenSearch Service with hot/warm/cold tiering, and replaced self-managed Redis on EC2 with Amazon ElastiCache for Redis. Hot-tier log search dropped from 40–60 seconds to 10–15 milliseconds in a 45-day backend migration that needed no application code changes.",
+        "beforeYouRead": [
+          {
+            "term": "Full-text search / inverted index",
+            "explain": "Search engines like OpenSearch build an index from each term to the documents that contain it, so a keyword query looks up matches directly. A relational database often has to scan rows sequentially to answer the same query."
+          },
+          {
+            "term": "Hot / warm / cold storage tiers",
+            "explain": "Data is placed on storage that matches how often it is read. Recent data goes on fast, expensive nodes (hot). Older data moves to cheaper, slower storage (UltraWarm, cold)."
+          },
+          {
+            "term": "Index State Management (ISM)",
+            "explain": "OpenSearch policies that automatically roll over, move or delete indices based on conditions such as age or size."
+          },
+          {
+            "term": "Shard and rollover",
+            "explain": "An OpenSearch index is split into shards spread across nodes. Rollover starts a new index once the current one reaches a size or age threshold, which keeps shards a manageable size."
+          },
+          {
+            "term": "Multi-AZ failover",
+            "explain": "Replicas are kept in separate Availability Zones (isolated data centres within a region). If one zone fails, another takes over."
+          },
+          {
+            "term": "AOP interceptor",
+            "explain": "Aspect-oriented programming hook that wraps application calls to add cross-cutting behaviour, such as emitting logs, without changing business code."
+          },
+          {
+            "term": "MTTR",
+            "explain": "Mean Time to Resolution: the average time from the start of an incident to its fix."
+          }
+        ],
+        "keyIdeas": [
+          "Legacy design: microservices on Amazon ECS → AOP interceptor → self-hosted Redis on EC2 → Custom Writer → 15 TB in RDS for PostgreSQL. A single custom correlation API was the only query interface and had no redundancy.",
+          "PostgreSQL sequential scans and custom indexing did not fit full-text, time-series log queries. Searches took 40–60 seconds, and performance degraded non-linearly as data grew.",
+          "New design: a Writer Service bulk-indexes into OpenSearch across three tiers: Hot (0–7 days, 10–15 ms queries), UltraWarm (7–30 days) and Cold (30–90 days). Data older than 90 days is archived to S3.",
+          "ISM policies move indices between tiers by age, with rollover at 30–50 GB shards. This significantly reduced the manual data lifecycle work that had taken up the database team's time.",
+          "Self-managed Redis on EC2 (manual patching, no automatic failover, manual capacity planning) was replaced by ElastiCache for Redis with Multi-AZ failover, auto scaling and zero-downtime patching.",
+          "OpenSearch Dashboards replaced the custom correlation API in sprint 3, giving teams self-service log exploration. CloudWatch (metrics, alerting) and X-Ray (distributed tracing) were added in sprint 4.",
+          "Reported results: hot-tier query latency fell from 40–60 s to 10–15 ms, and JVM memory pressure fell from 60% to 35%. Delivered in 45 days over four sprints, with the AOP interceptor unchanged."
+        ],
+        "seniorLens": "The headline latency figure compares hot-tier OpenSearch against the old full-table-scan approach. That is effectively a best-case vs. worst-case comparison. No latencies are given for UltraWarm or cold queries, which is where investigations into older data would land. Cost claims are entirely qualitative ('substantial', 'a fraction per GB'), so you cannot judge the ROI or the extra cost of Multi-AZ replicas and hot nodes. 'Zero application code changes' was possible because the AOP interceptor and Redis layer sat between the apps and storage. Backend work was still required: a Writer Service now bulk-indexes into OpenSearch in place of the old Custom Writer. The post does not say how backpressure, duplicate writes or the cutover of the existing 15 TB were handled. Retention also appears to change. Data older than 90 days goes to S3, presumably outside interactive search, which is a trade-off against keeping everything queryable in PostgreSQL. Self-service dashboards remove the API bottleneck but shift the risk to cluster health, since many teams can now run queries against the same cluster. The post does not discuss guardrails for that. The design lesson is to decouple log producers from the storage backend so it can be swapped later. The authors also note the migration relied on significant planning, AWS expertise and backend infrastructure work.",
+        "whyItMatters": "Using a relational database as a log store works until data volume and full-text query patterns outgrow it. This case shows the symptoms (slow triage, costs growing linearly with data, a single-team bottleneck) and a standard fix: a search engine with age-based tiering.",
+        "forYou": "If you log into Postgres or MySQL, watch for sequential-scan query plans and storage that grows with no lifecycle policy. Emit logs through a decoupled path (an interceptor or agent plus a buffer) so the backend can change without touching services. Learn the basics of OpenSearch/Elasticsearch shard sizing, rollover and ISM. Before trusting a latency claim, benchmark queries against cold data as well as hot.",
+        "questions": [
+          "What were the age ranges for the hot, warm and cold tiers, and at what shard size did ISM roll over indices?",
+          "Which component allowed the migration to require zero application code changes, and what replaced the custom correlation API?"
+        ],
+        "tags": [
+          "opensearch",
+          "observability",
+          "aws",
+          "data-tiering"
+        ],
+        "verifyNotes": "tldr: replaced 'moved 15 TB of logs' (the source does not describe migrating the data) with moving the backend that held 15 TB; specified ElastiCache for Redis and 'backend' migration. keyIdeas: ISM 'significantly reduced' rather than 'replaced' manual lifecycle work; added sprint 3 for Dashboards. seniorLens: changed 'Redis buffer' to 'Redis layer'; reframed the Writer Service as replacing the Custom Writer, per the architecture description; removed 'unbounded' queries (unsupported); added 'backend infrastructure work' to the authors' caveat.",
+        "kind": "deep",
+        "title": "How Bajaj General Insurance achieved sub-second log search with Amazon OpenSearch Service",
+        "source": "AWS Architecture Blog",
+        "url": "https://aws.amazon.com/blogs/architecture/how-bajaj-general-insurance-achieved-sub-second-log-search-with-amazon-opensearch-service/",
+        "track": "cloud",
+        "publishedAt": "2026-12-07T16:11:10.000Z",
+        "minutes": 14,
+        "whySelected": "A concrete migration from a 15 TB PostgreSQL log store to tiered OpenSearch, with sub-second search, making the database-versus-search-engine trade-off tangible."
+      },
+      {
+        "id": "2431274af3",
+        "tldr": "Researchers reverse-engineered the user-installed exit software of 17 residential proxy providers and identified 3,900 unique backhaul server IPs over eight months. Applied to a national research network's flow data, the resulting list revealed exits at about 80% of connected institutions, and a notification campaign showed that some exits had been installed without users knowing.",
+        "beforeYouRead": [
+          {
+            "term": "Residential proxy (RESIP)",
+            "explain": "A service that routes paying customers' traffic through ordinary end-user devices, so requests appear to come from home or campus IP addresses."
+          },
+          {
+            "term": "Exit",
+            "explain": "The end-user device running proxy software, through which customer traffic leaves to the internet."
+          },
+          {
+            "term": "Backhaul infrastructure",
+            "explain": "The provider-run servers that exits connect to in order to receive customer traffic and send responses back."
+          },
+          {
+            "term": "Network flow data",
+            "explain": "Records summarising connections (source/destination IPs, ports, volumes, timing) without packet contents. Operators can match these records against known IP lists."
+          },
+          {
+            "term": "X.509 certificate",
+            "explain": "The standard certificate format used by TLS. Provider-specific certificate details can help fingerprint servers that belong to the same operator."
+          },
+          {
+            "term": "NREN",
+            "explain": "National Research and Education Network: an ISP-like network serving universities and research institutions."
+          }
+        ],
+        "keyIdeas": [
+          "Residential proxy addresses enable ad fraud, credential stuffing and large-scale scraping. Earlier research studied providers from the customer side or the exit side, and the backhaul has received little attention.",
+          "The authors reverse-engineered the user-installed exit software of 17 RESIP providers to see how exits connect to backhaul servers.",
+          "Strategies vary: ten providers assign backhaul servers on request (five of them only to authenticated clients), and ten split their backhaul by region.",
+          "They mimicked RESIP clients to enumerate backhaul servers and analysed provider-specific X.509 certificates. Over eight months they identified 3,900 unique backhaul IP addresses and built a rolling, provider-specific list for detecting exits from flow data.",
+          "Applied to flow data from a large NREN, the list revealed exits at about 80% of connected institutional customers.",
+          "Traffic followed weekly and term-time rhythms, which suggests exits run mostly on personal devices on campuses.",
+          "In a notification campaign run with the NREN, 47 of 72 notified institutions responded. Some exits came bundled with third-party software or spread through synchronized browser profiles, which casts doubt on providers' claims that they source exits ethically."
+        ],
+        "seniorLens": "Detecting exits by backhaul IP is cheap and needs only flow data, but indicator lists like this decay. That is presumably why the list is 'rolling'. It also covers only the 17 providers whose client software was reverse-engineered. Providers that assign servers only to authenticated clients or split backhaul by region likely make full enumeration harder, so coverage gaps are plausible. The abstract gives no false-positive rate and no estimate of how many backhaul IPs were missed. The 80% figure is per institution, not per device, so it does not show how widespread exits are among individual users. The most important finding is that a 'user-installed' exit can arrive bundled in third-party software or spread via synchronized browser profiles. This means endpoint consent cannot be assumed, and syncing a browser profile may carry proxy software to other machines. This summary is based on the abstract only. The methods and limitations in the full 17-page paper may answer some of these questions.",
+        "whyItMatters": "Residential proxies let abusers blend in with legitimate users, which undermines IP-based rate limiting and fraud controls. This work gives network operators a practical, flow-level signal for finding exits inside their own networks.",
+        "forYou": "If you build login, signup or scraping-sensitive endpoints, do not treat residential or campus IPs as automatically trustworthy, because credential stuffing can come from real home devices. On the network and endpoint side, the paper shows a reusable technique: identify the relay infrastructure that software connects to, then match flow logs against it. Also audit the third-party software and browser extensions you ship or install, since bundling was one infection route.",
+        "questions": [
+          "How many RESIP providers were reverse-engineered, and how many unique backhaul IP addresses were identified over eight months?",
+          "What share of the NREN's institutional customers showed exits, and how did some exits get onto devices without users knowing?"
+        ],
+        "tags": [
+          "security",
+          "networking",
+          "residential-proxies",
+          "threat-detection"
+        ],
+        "verifyNotes": "tldr: changed 'many exits' to 'some exits' and attributed the finding to the notification campaign rather than the flow data; added the ~80% result. keyIdeas: 'not the backhaul' softened to 'little attention', per the source; split the enumeration and certificate analysis steps to match the abstract; noted the campaign was run with the NREN. seniorLens: hedged the inferences about the rolling list and coverage gaps; softened the browser-sync claim. forYou: 'SDKs' changed to 'software' and 'command or relay' to 'relay', to match the source.",
+        "kind": "deep",
+        "title": "Exit Signs: A deep dive into the backhaul infrastructure of residential proxies",
+        "source": "Hacker News",
+        "url": "https://arxiv.org/abs/2612.07426",
+        "track": "general",
+        "publishedAt": "2026-12-07T16:26:54.000Z",
+        "minutes": 4,
+        "whySelected": "Takes apart the backhaul networks behind residential proxies, which matters for anyone who builds bot defence, rate limiting or fraud detection."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "7a4614fb2c",
+        "tldr": "CVE-2026-143532 (CVSS 7.8) lets any unprivileged local process take over a TCP port another process is listening on at 0.0.0.0 and receive its new connections, affecting all unpatched Linux kernels from v4.11 (2017) to 7.4-rc3 in any configuration. It is fixed in v7.4-rc4 and stable releases 6.1.194, 6.6.164, 6.12.121, 6.18.67 and 7.3.8; there is no general mitigation without side effects.",
+        "keyIdea": "A 2017 bind-time performance optimisation let later SO_REUSEPORT sockets skip the conflict check if they resembled a cached socket, but the shortcut ignored SO_BINDTODEVICE and IPV6_V6ONLY, which is what makes the hijack possible. The victim is never stopped, restarted or sent an error, so the takeover is silent; updating the kernel is the recommended fix.",
+        "whyItMatters": "Services listening on TCP 0.0.0.0 can have their new client connections silently intercepted by an unprivileged user, process or sandboxed app (the published PoC does not reach privileged ports or services also listening on IPv6). Restricting port binding can block exploitation but needs per-system configuration and may affect services, so a kernel update is the recommended fix.",
+        "tags": [
+          "linux-kernel",
+          "security",
+          "networking"
+        ],
+        "verifyNotes": "keyIdea: replaced 'never sees an error' with the source's wording (never stopped, restarted or sent an error). whyItMatters: dropped the unsupported 'any service' and 'shared multi-user host' framing, added the PoC's stated limits (privileged ports, IPv6 listeners), and replaced 'only a kernel update cleanly fixes it' with the source's mitigation caveats.",
+        "kind": "quick",
+        "title": "Unprivileged users can hijack TCP ports on Linux kernels since 4.11",
+        "source": "Hacker News",
+        "url": "https://www.openwall.com/lists/oss-security/2026/12/07/3",
+        "track": "general",
+        "publishedAt": "2026-12-07T21:06:26.000Z",
+        "minutes": 7,
+        "whySelected": "A Linux kernel bug, present since 4.11, lets unprivileged users hijack TCP ports, a high-impact flaw in a socket primitive every backend depends on."
+      },
+      {
+        "id": "70f523d22d",
+        "tldr": "CVE-2026-139281 (CVSS 9.1, no authentication) is a flaw in Netfilter's IPv6 fragment reassembly that lets attackers bypass stateful iptables or nftables rules on Linux kernels 2.6.15 through 7.3.x with IPv6 conntrack enabled, present for 21 years. Fixes are in 5.10.275, 5.15.226, 6.1.193, 6.6.163, 6.12.119, 6.18.65, 7.3.6 and mainline 7.4-rc1.",
+        "keyIdea": "In nf_conntrack_reasm.c, find_prev_fhdr() stores a Next Header byte offset in a u8 variable, which wraps to zero when a chain of IPv6 extension headers pushes it past 255 bytes. Connection tracking then records a different transport tuple than the kernel delivers, so the firewall judges traffic by the wrong port. The attacker controls the header layout, so the attack is deterministic with no race condition.",
+        "whyItMatters": "Virtually all Linux servers, VMs and containers using IPv6 with stateful firewall rules are potentially impacted, so services the firewall is supposed to block may be reachable. No public PoC or in-the-wild exploitation was reported at the time of writing. Disabling IPv6 where it is unneeded, or dropping IPv6 fragments at the network border, are workarounds.",
+        "tags": [
+          "linux-kernel",
+          "security",
+          "firewall"
+        ],
+        "verifyNotes": "keyIdea: made the wrap precise (u8 in find_prev_fhdr() wraps to zero past 255 bytes). whyItMatters: softened 'can be made to pass traffic' to the source's 'potentially impacted', and added the exploitation status and the workarounds.",
+        "kind": "quick",
+        "title": "21-year-old Linux kernel flaw enables firewall bypass via crafted IPv6 packets",
+        "source": "Hacker News",
+        "url": "https://orca.security/resources/blog/21-year-old-linux-kernel-flaw-enables-firewall-bypass-via-crafted-ipv6-packets/",
+        "track": "general",
+        "publishedAt": "2026-12-07T21:20:41.000Z",
+        "minutes": 4,
+        "whySelected": "A 21-year-old kernel flaw allows firewall bypass with crafted IPv6 packets, a useful reminder of how dual-stack assumptions fail."
+      },
+      {
+        "id": "7bebb0db86",
+        "tldr": "TeamViewer disclosed CVE-2026-125690, a vulnerability chain rated CVSS 10.0 that allows code execution over a network with no privileges and no user interaction; there is no indication it has been exploited. Fixed versions are available for all supported platforms, including desktop, mobile and legacy clients, and technical details are withheld until users have had time to update.",
+        "keyIdea": "As an extra precaution, TeamViewer added server-side protection so affected devices accept connections only from partners that have successfully connected to them before, but this does not replace the update. If you cannot update immediately, stop TeamViewer applications and services until the update is applied.",
+        "whyItMatters": "TeamViewer notes that, across the industry, the gap between a security update and the first attacks keeps shrinking. It recommends a daily update policy for managed devices and automatic updates on all devices.",
+        "tags": [
+          "security",
+          "remote-access",
+          "patching"
+        ],
+        "verifyNotes": "tldr: added 'no indication of exploitation' and aligned the fix-availability wording with the source. keyIdea: said 'successfully connected' and 'applications and services', per the source. whyItMatters: removed the unsupported 'remote-access tools are high-value targets' claim and split the update advice correctly (daily policy for managed devices, automatic updates for all).",
+        "kind": "quick",
+        "title": "Critical Vulnerability Chain in TeamViewer Clients",
+        "source": "Hacker News",
+        "url": "https://www.teamviewer.com/en/resources/trust-center/security-bulletins/tv-2026-1017/",
+        "track": "general",
+        "publishedAt": "2026-12-07T11:35:17.000Z",
+        "minutes": 4,
+        "whySelected": "A critical exploit chain in a widely deployed remote-access client shows how attackers chain multiple bugs into compromise."
+      },
+      {
+        "id": "6db8a6417c",
+        "tldr": "Meta is contributing Velox, its open-source unified execution engine for data management systems introduced in 2022, to the Linux Foundation. The Linux Foundation has accepted it and will launch a vendor-neutral Velox Foundation as the new home for the Velox ecosystem.",
+        "keyIdea": "Velox lets data management systems use common components, libraries and APIs to accelerate them and make them more interoperable. With contributions from hundreds of engineers and deployments at dozens of organizations, Meta says Velox has grown beyond Meta and should be governed by a neutral body. The new foundation will host the projects, drive convergence on their interfaces, and provide long-term governance.",
+        "whyItMatters": "Meta says neutral governance under the Linux Foundation will give the Velox ecosystem the neutrality, resources and longevity needed to be depended on for decades.",
+        "tags": [
+          "databases",
+          "open-source",
+          "data-engineering"
+        ],
+        "verifyNotes": "keyIdea: replaced the unsupported 'instead of each building their own' with the source's common-components framing, and attributed interface convergence to the Velox Foundation's goals rather than Meta's reasons. whyItMatters: replaced the inferred risk claim with the source's stated rationale.",
+        "kind": "quick",
+        "title": "Meta Is Contributing Velox to the Linux Foundation",
+        "source": "Meta Engineering",
+        "url": "https://engineering.fb.com/2026/12/07/open-source/meta-is-contributing-velox-to-the-linux-foundation/",
+        "track": "systems",
+        "publishedAt": "2026-12-07T17:06:43.000Z",
+        "minutes": 3,
+        "whySelected": "Velox, Meta's unified query execution engine, moves to the Linux Foundation, a good prompt to learn why engines like Presto and Spark share vectorised execution layers."
+      },
+      {
+        "id": "00f4400ce0",
+        "tldr": "The author decided to style visited links purple in their blog's main body copy (but not the big index headings), following the convention still used by Wikipedia, MDN and GOV.UK. WCAG 2.2 does not require visited and unvisited links to look different, though visited links must still meet all the same criteria as any link.",
+        "keyIdea": "Because browsers restrict :visited styling for privacy reasons, WCAG SC 1.4.1 (Use of Color, Level A) makes an explicit exception: colour alone distinguishing visited from unvisited links is not a failure of that criterion, even when their contrast is below 3:1. A commenter, Bryce Wray, noted that Chromium browsers introduced :visited link partitioning in 2025.",
+        "whyItMatters": "It is a small accessibility-aware UX decision that relies on a rare, explicit exception in SC 1.4.1 for visited-link colour contrast, an exception that exists because of browser privacy constraints.",
+        "tags": [
+          "frontend",
+          "accessibility",
+          "css"
+        ],
+        "verifyNotes": "tldr: noted that headings are excluded and that visited links must still meet all other link criteria. keyIdea: scoped the exception to SC 1.4.1 and attributed the Chromium note to Bryce Wray. whyItMatters: narrowed 'usual colour-contrast rule is waived' to the SC 1.4.1 exception.",
+        "kind": "quick",
+        "title": "Visited Links Are Purple",
+        "source": "Hacker News",
+        "url": "https://dbushell.com/2026/11/16/visited-links/",
+        "track": "general",
+        "publishedAt": "2026-12-04T13:40:08.000Z",
+        "minutes": 2,
+        "whySelected": "A short frontend piece on visited-link styling covers web usability defaults and the privacy limits on :visited."
+      },
+      {
+        "id": "946cc09c6b",
+        "tldr": "No-code BigQuery data agents can be managed as code by exporting each published agent's configuration through the Conversational Analytics API, committing it to Git as JSON, and using Cloud Build triggers to promote it from DEV to staging (STG) and production (PRD) when a pull request is merged. During promotion, a script keeps the instructions and metadata but remaps BigQuery project and dataset references to the target environment, then creates or updates the agent, and the blueprint registers agents in Agent Registry for multi-agent discovery.",
+        "keyIdea": "Treat the agent's configuration (system instructions, verified example queries, glossary terms, BigQuery knowledge sources) as a declarative artifact in Git. That gives you version history, pull-request review and one-click rollback. The deploy step rewrites project.dataset references in the table references, the system instructions and the example SQL queries, so each environment points at its own data.",
+        "whyItMatters": "Manually recreating agent settings in higher environments is error-prone, and without version control you risk configuration drift between environments, untested prompt or schema changes, and inconsistent data access controls; applying DevOps rigor through CI/CD addresses this.",
+        "tags": [
+          "cicd",
+          "bigquery",
+          "ai-agents"
+        ],
+        "verifyNotes": "Clarified that promotion is triggered by merging a pull request and named STG/PRD; noted that Agent Registry registration is part of the overall blueprint; specified which fields the SQL remap rewrites (system instructions and example queries); restored 'one-click' rollback; reattributed the drift, untested-change and access-control risks to lack of version control, per the source.",
+        "kind": "quick",
+        "title": "Automating CI/CD and AgentOps for BigQuery data agents",
+        "source": "Google Cloud SRE/DevOps",
+        "url": "https://cloud.google.com/blog/products/data-analytics/how-to-build-cicd-pipelines-for-bigquery-data-agents/",
+        "track": "cloud",
+        "publishedAt": "2026-12-07T17:00:00.000Z",
+        "minutes": 11,
+        "whySelected": "Shows how to apply CI/CD and testing discipline to no-code BigQuery data agents, a practical pattern for running LLM features on cloud data."
+      },
+      {
+        "id": "8f0b39e840",
+        "tldr": "Researchers sent approximately two million prompts containing unique URLs and canary token credentials to widely used AI services from July through November 2026, then tracked where those secrets surfaced. They found evidence that data from at least three AI providers was exposed, that resellers on an AI inference marketplace could view and retain customer prompts using standard logging, and that providers appeared not to honour customer privacy settings or published policies.",
+        "keyIdea": "Secrets placed in prompts did not stay private. Seeded prompts were used in attempts to access the researchers' controlled test systems and canary AWS accounts. Unique URLs were accessed months after a single inference request, prompts sent to U.S.-based providers were transmitted to Chinese AI organisations, and one seeded link appeared in an internal company chat in China.",
+        "whyItMatters": "Each provider and reseller that handles inference is part of your data supply chain, so credentials or sensitive data sent in prompts can be exposed.",
+        "tags": [
+          "llm",
+          "privacy",
+          "security"
+        ],
+        "verifyNotes": "Changed 'at least three providers were compromised' to 'data from at least three AI providers was exposed', matching the source; noted that the reseller access needed no exploit and happened on an inference marketplace; replaced the absolute 'anything you put in a prompt can leak' with the observed findings; made the scope 'widely used AI services' explicit.",
+        "kind": "quick",
+        "title": "Privacy Violations in LLMs",
+        "source": "Schneier on Security",
+        "url": "https://www.schneier.com/blog/archives/2026/12/privacy-violations-in-llms.html",
+        "track": "security",
+        "publishedAt": "2026-12-07T12:03:20.000Z",
+        "minutes": 2,
+        "whySelected": "An empirical study sent two million prompts containing trackable secrets to AI providers and traced where the data leaked, which is directly relevant to what you send to LLM APIs."
+      },
+      {
+        "id": "4cc81e2f6c",
+        "tldr": "Aphyr released hegel-clj, a Clojure interface to the Hegel generative testing library. He built it because, with test.check, complex generators can get stuck during shrinking, and the culprit is usually bind.",
+        "keyIdea": "bind draws a random value and uses it to construct a new generator, which then draws another value. test.check's let macro expands to nested binds. Test.check generators return a lazily evaluated shrink tree rather than plain values, and the post points to shrink trees as the cause of the problem. In the canonical example, a search for a vector containing 42 shrinks only to a long vector of zeros with a 42 near the end, instead of [42].",
+        "whyItMatters": "When shrinking gets stuck, you are left pruning a complex data structure down by hand to find a minimal failing case.",
+        "tags": [
+          "testing",
+          "clojure",
+          "property-based-testing"
+        ],
+        "verifyNotes": "Removed the unsupported claim that bind 'works against' the shrink tree, because the source text is cut off before that mechanism is explained; described what bind does and noted that let expands to nested binds; corrected the shrunk result to 'a long vector of zeros with a 42 near the end'; replaced the overgeneralised 'only useful if' claim with the hand-pruning cost the source states.",
+        "kind": "quick",
+        "title": "Announcing Hegel-clj",
+        "source": "Aphyr",
+        "url": "https://aphyr.com/posts/428-announcing-hegel-clj",
+        "track": "systems",
+        "publishedAt": "2026-11-12T07:01:43.000Z",
+        "minutes": 17,
+        "whySelected": "Aphyr introduces a generative (property-based) testing library, a technique that finds far more edge-case bugs than example-based tests."
+      },
+      {
+        "id": "a145a27b7a",
+        "tldr": "GitHub is seeing a wave of spam pull requests produced through LLMs, and its bans apply only within a single account or organisation, so a banned spammer simply opens spam PRs in other organisations. The author proposes letting users and organisations subscribe to shared blocklists that are applied in bulk, much like choosing adblock lists.",
+        "keyIdea": "Moderation needs to protect the whole open source commons, not just one project or organisation. Blocklists maintained as their own projects with their own standards would let maintainers combine their moderation work with others they trust. The risks are 'normalization of deviance', where a list drifts beyond its stated purpose, and ossification, where newcomers with no one to advocate for them end up on lists and are excluded.",
+        "whyItMatters": "Maintainers without moderation privileges on an organisation can only close and lock spam PRs one at a time, which has no effect on the spammer, or ask an admin to update the banlist. Platform-level primitives are needed for moderation to scale.",
+        "tags": [
+          "github",
+          "open-source",
+          "moderation"
+        ],
+        "verifyNotes": "Changed 'admin rights' to 'moderation privileges' and added the second option (asking an organisation admin); noted that blocklists are maintained to their own standards and that subscription happens per user or organisation; named the two risks as the source does; clarified 'LLM-generated' as spam produced through LLMs.",
+        "kind": "quick",
+        "title": "GitHub needs collective moderation primitives",
+        "source": "Hacker News",
+        "url": "https://blog.yossarian.net/2026/12/07/github-needs-collective-moderation-primitives",
+        "track": "general",
+        "publishedAt": "2026-12-07T16:54:26.000Z",
+        "minutes": 6,
+        "whySelected": "Argues which moderation primitives large code-hosting platforms lack, with lessons for designing trust and safety into multi-tenant products."
+      },
+      {
+        "id": "c891606260",
+        "tldr": "Bento is a free, MIT-licensed app for learning how software works, available for Mac and in the browser. It turns any public GitHub repo into one picture of its parts and tools, and the Mac app answers your own questions with runnable lessons using the AI plan you already have (Claude, ChatGPT, Gemini or GitHub Copilot).",
+        "keyIdea": "It is built for learning rather than documentation: the picture first, then plain-language explanations, then lessons whose code runs and can be changed. It follows imports between files in JavaScript, TypeScript, Python and Go, and maps projects in other languages by folder. Ready-made lessons and repo maps work in the browser without an AI; private repos and local folders need the Mac app.",
+        "whyItMatters": "Bento makes it easier to learn from real code instead of toy tutorials, with no account, no API key, no extra bill and no telemetry.",
+        "tags": [
+          "learning",
+          "developer-tools",
+          "open-source"
+        ],
+        "verifyNotes": "Clarified that AI-generated lessons for your own questions come from the Mac app and that ready-made lessons and repo maps work in the browser without an AI; mentioned the browser version; corrected 'Copilot' to 'GitHub Copilot'; removed the unsupported claim that reading real codebases is 'a fast way to build depth'; added the browser and Mac-only feature split and 'no extra bill'.",
+        "kind": "quick",
+        "title": "Bento: Take Software Apart",
+        "source": "Hacker News",
+        "url": "https://takeitapart.app/",
+        "track": "general",
+        "publishedAt": "2026-12-07T15:30:00.000Z",
+        "minutes": 3,
+        "whySelected": "Bento proposes a different way to decompose software, useful breadth on modularity and architecture."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "2f9ccdae5d",
+        "tldr": "Copilot Fusion picks a plan for each turn of an agentic coding task: a workflow pattern (Single, Cascade or Critique) plus a model and reasoning effort for each role, chosen from an ordered decision table for the effort level you select (Standard, High or Max). Fusion Max ranks first on the Artificial Analysis Coding Agent Index at about a third of the cost per task of Claude Code with Claude Opus 5.5 (max), and resolved 71.2% on Terminal-Bench 4.1.",
+        "keyIdea": "In multi-model agents the hidden cost is the prompt cache. Cached reads bill at about a tenth of the fresh price, and moving a long session to a different model re-bills its entire history. So one root model owns the conversation, judges and critics only return feedback, and routing keeps the current root model unless the task has genuinely changed. Keeping the root by default cut root-model changes from 52% to 37% of turns in an online experiment, and Fusion Max's 95% cache hit rate on the Artificial Analysis index ties the best among the top five agents.",
+        "whyItMatters": "It shows that per-turn model routing has to treat cache stability as a design constraint, and that multi-model workflows pay off where a check changes the outcome: on long, multi-step terminal tasks every cost-quality-optimal configuration measured was multi-model, but on multi-turn conversational tasks no workflow beat the best single model.",
+        "tags": [
+          "ai-agents",
+          "llm-routing",
+          "prompt-caching"
+        ],
+        "verifyNotes": "whyItMatters: replaced unsupported 'only saves money if' claim with the source's 'cache stability is a design constraint'. keyIdea: said 'root model' to match the source, attributed the 52%→37% figure to an online experiment, and gave the 95% cache hit rate its context (Artificial Analysis index, ties best among top five agents).",
+        "kind": "ai",
+        "title": "Copilot Fusion: #1 among coding agents, at one-third the cost",
+        "source": "GitHub Engineering",
+        "url": "https://blog.github.com/ai-and-ml/copilot-fusion-1-among-coding-agents-at-one-third-the-cost/",
+        "track": "systems",
+        "publishedAt": "2026-12-07T16:54:29.000Z",
+        "minutes": 9,
+        "whySelected": "GitHub explains how it routes models, workflows and reasoning effort per turn, ranking first among coding agents at one-third the cost, a clear lesson in LLM cost and quality engineering."
+      },
+      {
+        "id": "a309e17eed",
+        "tldr": "Cohere released two open-weight speech recognition models under Apache 2.0: Transcribe 2 (2B parameters) and Transcribe 2 Nano (450M), trained on 14 languages, with word-level timestamps, automatic language detection and verbatim or clean transcription modes. Transcribe 2 is the highest-ranked open-weight model on the Hugging Face Open ASR Leaderboard, with 4.39% word error rate on the seven English datasets and 2.55% across six European languages.",
+        "keyIdea": "Nano matches the accuracy of the original Transcribe at a quarter of its size, and on English (5.22% WER) it outperforms commercial APIs including ElevenLabs Scribe v3 and Mistral Voxtral Mini Transcribe 3. Both models can run on-device, in your own cloud or through Cohere Model Vault.",
+        "whyItMatters": "You can now self-host open-weight transcription whose accuracy competes with proprietary APIs. For Arabic, both models beat Cohere's dedicated Transcribe Arabic model on the Open Universal Arabic ASR Leaderboard, so a dedicated model is no longer needed for top performance.",
+        "tags": [
+          "speech-recognition",
+          "open-weights",
+          "ml-models"
+        ],
+        "verifyNotes": "keyIdea: replaced the inferred 'makes on-device transcription practical' with the source's stated deployment options. whyItMatters: changed 'Arabic dialects that previously needed a dedicated model' to the source's claim that both models surpass Cohere Transcribe Arabic, so a dedicated model is no longer needed for top performance.",
+        "kind": "ai",
+        "title": "Cohere Transcribe 2: Open-Weight Speech Recognition",
+        "source": "Hacker News",
+        "url": "https://cohere.com/blog/transcribe-2",
+        "track": "general",
+        "publishedAt": "2026-12-07T19:49:54.000Z",
+        "minutes": 18,
+        "whySelected": "Cohere's open-weight Transcribe 2 speech recognition release, including a nano variant, is a practical option for self-hosted transcription pipelines."
+      },
+      {
+        "id": "baca129674",
+        "tldr": "Classic RAG retrieves chunks once from a vector index and adds them to the prompt, GraphRAG retrieves nodes, relationships or subgraphs from a graph database, and Agentic RAG lets an agent repeat retrieval with updated searches until the evidence is sufficient. The issue also covers monoliths vs microservices, the agentic AI loop, cookies/sessions/JWT/PASETO, and short- vs long-term memory in AI agents.",
+        "keyIdea": "RAG variants differ in how knowledge is stored and how many times it is retrieved: embedding chunks in a vector index, entities and edges in a graph, or iterative tool-driven retrieval with a sufficiency check.",
+        "whyItMatters": "GraphRAG and Agentic RAG add complexity over classic RAG through graph storage and repeated retrieval loops, and the issue asks whether that extra complexity is worth it.",
+        "tags": [
+          "rag",
+          "system-design",
+          "ai-agents"
+        ],
+        "verifyNotes": "tldr: cut from 4 sentences to 2. whyItMatters: removed the unsupported claim that complexity 'must be justified by the questions you need to answer'; the source only asks whether the added complexity is worth it.",
+        "kind": "ai",
+        "title": "EP235: Classic RAG, GraphRAG & Agentic RAG",
+        "source": "ByteByteGo",
+        "url": "https://blog.bytebytego.com/p/ep235-classic-rag-graphrag-and-agentic",
+        "track": "systems",
+        "publishedAt": "2026-12-05T16:30:58.000Z",
+        "minutes": 6,
+        "whySelected": "A compact comparison of classic RAG, GraphRAG and agentic RAG that frames the complexity-versus-quality trade-off engineers face when grounding LLMs."
+      },
+      {
+        "id": "0772ba2e7c",
+        "tldr": "Deleting training data does not remove its influence, because the model's weights were already adjusted during training and may even memorise specific examples. Machine unlearning tries to remove the influence of a forget set while keeping the model useful, using as reference a model trained only on the retain set.",
+        "keyIdea": "Success means getting close to a model retrained without the forget set, not making the model answer forgotten examples wrongly. A retrained model may still classify a removed example correctly by generalising from other data.",
+        "whyItMatters": "Consent withdrawal, mislabelled data, data poisoning and copyright removal all require dealing with what a deployed model already learned, not just deleting files.",
+        "tags": [
+          "machine-learning",
+          "privacy",
+          "ml-security"
+        ],
+        "verifyNotes": "clean",
+        "kind": "ai",
+        "title": "What Is Machine Unlearning And How It Works",
+        "source": "ByteByteGo",
+        "url": "https://blog.bytebytego.com/p/what-is-machine-unlearning-and-how",
+        "track": "systems",
+        "publishedAt": "2026-12-07T16:31:03.000Z",
+        "minutes": 15,
+        "whySelected": "Explains machine unlearning, meaning how to remove the influence of specific data from trained models, which matters for privacy compliance and deletion requests."
+      },
+      {
+        "id": "1087f03a13",
+        "tldr": "LLM 0.32 (August) brought the year's two biggest LLM features: reasoning tokens shown as grey text on standard error, logged and exposed through the Python API, and an `llm openai endpoint` command that runs prompts against any OpenAI-compatible API in a single command, runnable via uvx without installing LLM first. Separately, datasette-llm gained an interface for managing which models are available within LLM for which purposes.",
+        "keyIdea": "`uvx llm openai endpoint <url> --model <name>` lets you prompt any OpenAI-compatible server, such as a local llama-server, with no install step.",
+        "whyItMatters": "It gives a quick command-line way to test local or hosted OpenAI-compatible models, including attachments such as images, and LLM can now show and log model reasoning output.",
+        "tags": [
+          "llm",
+          "cli",
+          "local-models"
+        ],
+        "verifyNotes": "tldr: cut from 3 sentences to 2 and clarified that these were the year's two biggest features, both from 0.32 in August. whyItMatters: removed the unsupported claim that the endpoint command is 'logged'; the source only says reasoning tokens are logged.",
+        "kind": "ai",
+        "title": "The LLM CLI tool with reasoning, OpenAI endpoints, and integration with Datasette (Datasette Advent Day 7)",
+        "source": "Simon Willison",
+        "url": "https://simonwillison.net/2026/Dec/7/llm/",
+        "track": "ai",
+        "publishedAt": "2026-12-07T23:57:32.000Z",
+        "minutes": 2,
+        "whySelected": "Simon Willison covers practical LLM CLI tooling with reasoning models, OpenAI-compatible endpoints and Datasette integration."
+      }
+    ],
+    "concept": {
+      "track": "Cloud",
+      "title": "Containers and Kubernetes: What a Pod, a Deployment and a Service Actually Are",
+      "minutes": 12,
+      "intro": "Most production incidents on Kubernetes are not exotic. They come from misunderstanding three objects: pods that get killed while still serving traffic, deployments that roll out a broken version to every replica, and services that send requests to pods that are not ready, or that never spread load at all. If you know what each object really is (a process group, a reconciliation loop, a set of routing rules), you can predict how your system behaves during deploys, node failures and traffic spikes. You stop treating Kubernetes as magic YAML. This lesson builds the model from the bottom up: Linux process, container, pod, deployment, service.",
+      "sections": [
+        {
+          "heading": "A container is a Linux process with restrictions",
+          "body": "A container is not a lightweight VM. It is an ordinary process on the host kernel, isolated by two kernel features. Namespaces control what the process can see: its own PID tree, network stack, mount table and hostname. Control groups (cgroups) control what it can use: CPU time, memory and I/O. There is no guest kernel. Starting a container therefore takes milliseconds, compared with seconds to minutes for a VM. The cost is weaker isolation, because every container shares the host kernel, so a kernel exploit can escape the container.\n\nAn image is a stack of read-only filesystem layers plus metadata such as the entrypoint, environment variables and user. The format is standardised by the OCI (Open Container Initiative). Layers are content-addressed and cached, so if 20 services share the same 80 MB base layer, a node stores it once. At runtime a thin writable layer sits on top. Anything written there disappears when the container is removed, which is why containers are treated as disposable.\n\nKubernetes does not run containers itself. The kubelet, the agent on each node, asks a container runtime such as containerd or CRI-O to create them, using the Container Runtime Interface (CRI). Docker is a developer tool that builds OCI images. Kubernetes removed its direct Docker integration (dockershim) in version 1.24, but images built with Docker still run, because they are OCI images."
+        },
+        {
+          "heading": "Pod: the unit Kubernetes schedules",
+          "body": "A pod is one or more containers that are always placed on the same node and share a network namespace. Every container in a pod has the same IP address and reaches the others over localhost. Containers in a pod can also share volumes. Each node runs a hidden 'pause' container per pod that holds the network namespace open. Kubernetes networking requires every pod to have a cluster-routable IP, so any pod can reach any other pod without NAT. A CNI plugin (Container Network Interface) provides this. Examples are Calico, Cilium, and the AWS VPC CNI.\n\nThe usual pattern is one main container per pod, sometimes with sidecars. A sidecar is a helper container, such as a log shipper or a service-mesh proxy like Envoy. Since Kubernetes 1.29 (stable in 1.33) there are native sidecars: init containers with restartPolicy: Always. They start before the main container and stop after it, which fixes the old problem of a Job never finishing because its proxy sidecar kept running. Put two processes in one pod only if they must share a lifecycle and localhost. Never put your app and its database in one pod, because then you cannot scale them independently.\n\nPods are ephemeral and are never repaired in place. If a node dies, its pods are gone. After the node is marked unreachable (roughly 5 minutes of tolerance by default), a controller creates new pods elsewhere, with new names and new IPs. Within a pod, the kubelet restarts crashed containers with exponential backoff up to 5 minutes (CrashLoopBackOff), but the pod keeps its identity. Resource requests are what the scheduler uses to place a pod. Limits are what cgroups enforce. If a container exceeds its memory limit, the kernel kills it (OOMKilled, exit code 137). If it exceeds its CPU limit, it is throttled rather than killed. By default a node runs at most 110 pods."
+        },
+        {
+          "heading": "Deployment: a controller that keeps declared state true",
+          "body": "You almost never create pods directly. A Deployment declares the desired state, for example 'run 4 replicas of image api:1.8.3 with these labels'. Controllers then make reality match that declaration, continuously. This is reconciliation: observe actual state, compare it with desired state, act on the difference, repeat. If you delete a pod by hand, a replacement appears within seconds. The controller is not reacting to an event. It simply sees 3 pods where there should be 4.\n\nThere are two layers. The Deployment owns ReplicaSets, and each ReplicaSet owns pods. One ReplicaSet exists per version of the pod template, identified by a hash. Changing the template starts a rolling update. The new ReplicaSet scales up while the old one scales down, bounded by two settings: maxSurge (how many extra pods may exist above the replica count) and maxUnavailable (how many may be missing). Both default to 25%. With 4 replicas, that means at most 5 pods total and at least 3 available during a rollout. By default 10 old ReplicaSets are kept (revisionHistoryLimit), so 'kubectl rollout undo' is a fast scale-swap rather than a rebuild.\n\nThe key failure mode is that 'available' means 'ready', and 'ready' means whatever your readiness probe says. With no readiness probe, a pod counts as ready the moment its process starts. The rollout will then replace every healthy pod with one that crashes 10 seconds later, or that returns 500s. Use a real readiness probe and minReadySeconds. Use progressDeadlineSeconds (default 600) so a stuck rollout is marked failed rather than hanging. Deployments are for stateless workloads. Databases and anything else that needs stable identity or its own storage belongs in a StatefulSet."
+        },
+        {
+          "heading": "Service: a stable name and virtual IP over a changing set of pods",
+          "body": "Pod IPs change constantly, so clients need something stable. A Service is a label selector plus a stable virtual IP (the ClusterIP) and a DNS name, such as api.payments.svc.cluster.local. The Service never handles packets itself. The control plane watches for pods that match the selector and are ready, and records their IPs in EndpointSlice objects, with up to 100 endpoints per slice by default. On every node, kube-proxy (or Cilium's eBPF replacement) programs the kernel, using iptables, IPVS or nftables, so that traffic sent to the virtual IP is rewritten to one of the backend pod IPs.\n\nThere are several Service types. ClusterIP is the default and is reachable only inside the cluster. NodePort also opens a port in the range 30000-32767 on every node. LoadBalancer also asks the cloud provider for an external load balancer. A headless Service (clusterIP: None) has no virtual IP. DNS returns the pod IPs directly, which suits StatefulSets and clients that do their own load balancing. Ingress, and its successor Gateway API, add layer-7 HTTP routing (hosts, paths, TLS) in front of Services.\n\nThe important subtlety is that kube-proxy balances connections, not requests. The backend is chosen when a TCP connection opens. A gRPC or HTTP/2 client holds one long-lived connection, so it can send all of its traffic to one pod while the other 9 sit idle. Fixes include client-side balancing via a headless Service, a service mesh, or limiting connection age on the server. A second subtlety is in shutdown. When a pod is deleted, two things happen in parallel: the pod receives SIGTERM, and it is removed from EndpointSlices. Each node's proxy updates its rules a little later. If your app exits immediately on SIGTERM, requests still in flight fail. The standard fix is a preStop hook that sleeps 5-10 seconds, followed by graceful draining, all within terminationGracePeriodSeconds (default 30)."
+        }
+      ],
+      "diagram": "            DNS: api.payments.svc.cluster.local\n                          |\n               Service 'api'  ClusterIP 10.96.12.7:80\n               selector: app=api   (rules in kube-proxy)\n                          |  routes to READY pods only\n          +---------------+---------------+\n          |               |               |\n     Pod 10.1.0.5    Pod 10.1.2.9    Pod 10.1.3.4\n     [app][envoy]    [app][envoy]    [app][envoy]\n          ^               ^               ^\n          +------ ReplicaSet api-7f9c (4 replicas) ----+\n                          ^\n               Deployment 'api'  image api:1.8.3\n               (rolling update: maxSurge 25%, maxUnavailable 25%)",
+      "commonMistakes": [
+        "Shipping without a readiness probe, or making it the same check as the liveness probe. Pods then receive traffic before warm-up, or a slow dependency causes every pod to be restarted at once, which turns a partial outage into a total one.",
+        "Setting tight CPU limits on latency-sensitive services. CFS throttling (the kernel scheduler enforcing the limit in 100 ms periods) can add tens of milliseconds to p99 latency even when average CPU use is low. Many teams set CPU requests but no CPU limits, while always setting a memory limit.",
+        "Assuming a ClusterIP Service spreads gRPC or HTTP/2 load evenly. It balances per connection, so long-lived connections pin to one pod. Use headless Services with client-side balancing, or a mesh.",
+        "Using mutable image tags such as :latest, or a selector that does not match the pod labels. With a mutable tag, rollbacks do not actually roll back and nodes run different code. With a mismatched selector, the Service has zero endpoints and returns connection refused while every pod looks healthy."
+      ],
+      "interviewQuestions": [
+        "Why does Kubernetes schedule pods rather than individual containers, and when would you put two containers in one pod? Hint: a shared network namespace and volumes, a shared lifecycle, the sidecar pattern, and the need to scale components independently.",
+        "During every deploy you see a burst of 502s for about 2 seconds, even with readiness probes configured. What is happening and how do you fix it? Hint: SIGTERM and endpoint removal happen in parallel, kube-proxy rules lag behind, so add a preStop sleep and graceful drain within terminationGracePeriodSeconds.",
+        "Walk through what happens, component by component, when you change the image in a Deployment. Hint: the API server stores the change, the Deployment controller creates a new ReplicaSet, the scheduler places the new pods, the kubelet starts them through CRI, readiness updates the EndpointSlices, and the old ReplicaSet scales down within the maxSurge and maxUnavailable bounds."
+      ],
+      "questions": [
+        "Which two Linux kernel features make a process a container, and what does each one control?",
+        "With 8 replicas and the default rolling update settings, what are the maximum total pods and the minimum available pods during a rollout?",
+        "How does a Service know which pod IPs to send traffic to, and which component actually rewrites the packets on each node?"
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "chunk",
+        "level": "basic",
+        "pos": "noun",
+        "ipa": "/tʃʌŋk/",
+        "syllables": "chunk",
+        "meaning": "A fairly large piece or part of something, such as work, time or data.",
+        "examples": [
+          "Let's split the migration into smaller chunks so each PR is easy to review.",
+          "I spent a big chunk of the weekend fixing my bike."
+        ],
+        "synonyms": [
+          "portion",
+          "piece",
+          "block"
+        ],
+        "commonMistake": "Learners often say \"a chunk\" for something tiny. A chunk is usually a meaningful, sizeable part, not a crumb.",
+        "etymology": "Probably a 17th-century variant of \"chuck\", meaning a lump.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "tidy up",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˈtaɪdi ʌp/",
+        "syllables": "ti-dy up",
+        "meaning": "To make something neater or more organized, usually by small fixes and cleanup.",
+        "examples": [
+          "Before I merge, I'll tidy up the variable names and remove the debug logs.",
+          "Can you tidy up the kitchen before the guests arrive?"
+        ],
+        "synonyms": [
+          "clean up",
+          "neaten",
+          "polish"
+        ],
+        "commonMistake": "Don't use it for big redesigns. \"Tidy up\" means small cleanup, not a rewrite.",
+        "etymology": "From \"tide\" (time, season). \"Tidy\" first meant timely, then later in good order.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "behind schedule",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/bɪˈhaɪnd ˈskɛdʒuːl/",
+        "syllables": "be-hind sched-ule",
+        "meaning": "Later than planned; not progressing as fast as expected.",
+        "examples": [
+          "We're about a week behind schedule because the API contract changed.",
+          "The train was running behind schedule, so I missed the start of the meeting."
+        ],
+        "synonyms": [
+          "delayed",
+          "running late",
+          "behind"
+        ],
+        "commonMistake": "Saying \"behind the schedule\" sounds unnatural. Drop the article: \"behind schedule\".",
+        "etymology": "\"Schedule\" comes from Latin schedula, meaning a small sheet of paper.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "headache",
+        "level": "basic",
+        "pos": "noun",
+        "ipa": "/ˈhɛdeɪk/",
+        "syllables": "head-ache",
+        "meaning": "Informally, a problem or task that is annoying and hard to deal with.",
+        "examples": [
+          "Timezone handling has been a constant headache for the scheduling service.",
+          "Parking downtown is a real headache on weekdays."
+        ],
+        "synonyms": [
+          "pain",
+          "nuisance",
+          "problem"
+        ],
+        "commonMistake": "Learners often use it only for physical pain and miss the very common figurative meaning of an annoying problem.",
+        "etymology": "Old English heafodece, from \"head\" + \"ache\".",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "check in",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/tʃɛk ɪn/",
+        "syllables": "check in",
+        "meaning": "To briefly contact someone to see how they or their work are doing.",
+        "examples": [
+          "I'll check in with the platform team tomorrow to see if the fix is deployed.",
+          "My mom checks in on me every Sunday."
+        ],
+        "synonyms": [
+          "touch base",
+          "follow up",
+          "catch up with"
+        ],
+        "commonMistake": "\"Check in\" (the verb phrase) and \"check-in\" (the noun, e.g. \"a quick check-in\") are often mixed up in writing.",
+        "etymology": "\"Check\" comes via Old French eschec (check in chess). The phrasal sense is 20th century.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "discrepancy",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/dɪˈskrɛpənsi/",
+        "syllables": "dis-crep-an-cy",
+        "meaning": "A difference between two things that should match.",
+        "examples": [
+          "There's a discrepancy between the row counts in staging and production.",
+          "I noticed a discrepancy between the receipt and my bank statement."
+        ],
+        "synonyms": [
+          "mismatch",
+          "inconsistency",
+          "difference"
+        ],
+        "commonMistake": "It is \"a discrepancy between X and Y\", not \"a discrepancy of X and Y\". It's also not a synonym for \"disagreement\" between people.",
+        "etymology": "Latin discrepare, meaning \"to sound differently\".",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "consensus",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/kənˈsɛnsəs/",
+        "syllables": "con-sen-sus",
+        "meaning": "General agreement among a group.",
+        "examples": [
+          "We didn't reach a consensus on the database choice, so we'll decide on Friday.",
+          "The consensus among my friends is that the sequel was better."
+        ],
+        "synonyms": [
+          "agreement",
+          "common ground",
+          "accord"
+        ],
+        "commonMistake": "Often misspelled as \"concensus\". \"General consensus\" and \"consensus of opinion\" are also considered redundant.",
+        "etymology": "Latin consentire, meaning \"to feel together\".",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "spell out",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/spɛl aʊt/",
+        "syllables": "spell out",
+        "meaning": "To explain something clearly and in detail so there's no confusion.",
+        "examples": [
+          "Can we spell out the acceptance criteria in the ticket so QA knows what to test?",
+          "He had to spell out exactly why he was upset."
+        ],
+        "synonyms": [
+          "make explicit",
+          "detail",
+          "lay out"
+        ],
+        "commonMistake": "It doesn't only mean saying the letters of a word. In meetings it usually means \"make something explicit\".",
+        "etymology": "\"Spell\" comes from Old French espeller, meaning \"to read letter by letter\".",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "ripple effect",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈrɪpəl ɪˈfɛkt/",
+        "syllables": "rip-ple ef-fect",
+        "meaning": "A situation where one change causes a series of further effects that spread outward.",
+        "examples": [
+          "Renaming that shared field had a ripple effect across five downstream services.",
+          "Closing the factory had a ripple effect on local shops."
+        ],
+        "synonyms": [
+          "knock-on effect",
+          "chain reaction",
+          "domino effect"
+        ],
+        "commonMistake": "Don't use it for a single, direct consequence. It implies effects that spread further and further.",
+        "etymology": "From the image of ripples spreading across water. \"Effect\" comes from Latin effectus.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "double down",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ˈdʌbəl daʊn/",
+        "syllables": "dou-ble down",
+        "meaning": "To commit even more strongly to a plan or position, especially when it's being questioned.",
+        "examples": [
+          "Instead of adding more features, we decided to double down on performance.",
+          "When people criticized his claim, he just doubled down."
+        ],
+        "synonyms": [
+          "commit further",
+          "reinforce",
+          "stick to your guns"
+        ],
+        "commonMistake": "It is not the same as \"double\" (multiply by two). It's also usually followed by \"on\" when you name the thing: \"double down on X\".",
+        "etymology": "From blackjack, where a player doubles their bet in exchange for one more card.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "visibility",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˌvɪzəˈbɪləti/",
+        "syllables": "vis-i-bil-i-ty",
+        "meaning": "How much information people have about what is happening; how much something is seen or known.",
+        "examples": [
+          "Adding a weekly status update would give leadership more visibility into our progress.",
+          "The fog reduced visibility on the highway."
+        ],
+        "synonyms": [
+          "transparency",
+          "insight",
+          "exposure"
+        ],
+        "commonMistake": "Say \"visibility into\" or \"visibility on\" a project, not \"visibility of the project to me\" when you mean you can see its status.",
+        "etymology": "Latin visibilis, from videre, meaning \"to see\".",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "allocate",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈæləkeɪt/",
+        "syllables": "al-lo-cate",
+        "meaning": "To give a specific amount of something (time, money, people, memory) for a particular purpose.",
+        "examples": [
+          "We allocated two engineers to the reliability work for the whole quarter.",
+          "Try to allocate some money each month for emergencies."
+        ],
+        "synonyms": [
+          "assign",
+          "dedicate",
+          "set aside"
+        ],
+        "commonMistake": "Don't confuse it with \"locate\" (find) or \"relocate\" (move). Allocate means distribute or assign.",
+        "etymology": "Medieval Latin allocare, meaning \"to place to\".",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "end-to-end",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˌɛnd tə ˈɛnd/",
+        "syllables": "end-to-end",
+        "meaning": "Covering every stage of a process, from start to finish.",
+        "examples": [
+          "I owned the feature end-to-end, from the design doc to the production rollout.",
+          "We offer an end-to-end service, from planning the trip to booking hotels."
+        ],
+        "synonyms": [
+          "full-cycle",
+          "complete",
+          "start-to-finish"
+        ],
+        "commonMistake": "Use hyphens before a noun (\"end-to-end tests\"), but none after a verb (\"I owned it from end to end\").",
+        "etymology": "An English compound, later popularized in engineering and networking.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "sidestep",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈsaɪdstɛp/",
+        "syllables": "side-step",
+        "meaning": "To avoid dealing with a problem or question directly.",
+        "examples": [
+          "Caching the result lets us sidestep the slow third-party call entirely.",
+          "The manager sidestepped my question about promotions."
+        ],
+        "synonyms": [
+          "avoid",
+          "dodge",
+          "bypass"
+        ],
+        "commonMistake": "It can sound negative (evasive) when it's about questions, but neutral or positive when it's about technical problems. Watch the context.",
+        "etymology": "From stepping to the side to avoid a blow, as in boxing, early 19th century.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "rule of thumb",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ˌruːl əv ˈθʌm/",
+        "syllables": "rule of thumb",
+        "meaning": "A practical, approximate guideline based on experience rather than exact calculation.",
+        "examples": [
+          "As a rule of thumb, if a function needs a comment to explain what it does, consider splitting it.",
+          "A good rule of thumb is to arrive at the airport two hours early."
+        ],
+        "synonyms": [
+          "guideline",
+          "heuristic",
+          "general principle"
+        ],
+        "commonMistake": "Don't say \"thumb rule\" or \"rule of the thumb\". The fixed phrase is \"a rule of thumb\".",
+        "etymology": "Likely from using the thumb as a rough measuring tool.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "single point of failure",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈsɪŋɡəl pɔɪnt əv ˈfeɪljər/",
+        "syllables": "sin-gle point of fail-ure",
+        "meaning": "One part of a system (or one person) whose failure would stop the whole thing from working.",
+        "examples": [
+          "The auth service is a single point of failure, so we're adding a second region.",
+          "Only Priya knows the billing code, which makes her a single point of failure for the team."
+        ],
+        "synonyms": [
+          "SPOF",
+          "weak link",
+          "critical dependency"
+        ],
+        "commonMistake": "It's not just any bug or weak spot. It must be something whose failure alone brings everything down.",
+        "etymology": "A term from reliability engineering, now also used about people and processes.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "strike a balance",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/straɪk ə ˈbæləns/",
+        "syllables": "strike a bal-ance",
+        "meaning": "To find a sensible middle point between two competing needs.",
+        "examples": [
+          "We had to strike a balance between shipping quickly and keeping test coverage high.",
+          "It's hard to strike a balance between work and family."
+        ],
+        "synonyms": [
+          "find a middle ground",
+          "compromise",
+          "balance"
+        ],
+        "commonMistake": "The verb is \"strike\", not \"make\" or \"do\". Say \"strike a balance between X and Y\".",
+        "etymology": "From bookkeeping, where you \"strike\" (settle) the balance of an account.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "intermittent",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˌɪntərˈmɪtənt/",
+        "syllables": "in-ter-mit-tent",
+        "meaning": "Happening occasionally and irregularly, stopping and starting.",
+        "examples": [
+          "We're seeing intermittent timeouts on the payments endpoint, maybe a few per hour.",
+          "There was intermittent rain all afternoon."
+        ],
+        "synonyms": [
+          "sporadic",
+          "on-and-off",
+          "irregular"
+        ],
+        "commonMistake": "Don't confuse it with \"intermediate\" (middle level). Intermittent means it happens on and off.",
+        "etymology": "Latin intermittere, meaning \"to leave off in between\".",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      }
+    ],
+    "grammar": {
+      "topic": "Subject-verb agreement with tricky subjects",
+      "minutes": 6,
+      "explanation": "The verb must agree with the real subject of the sentence, not with the nearest noun. Key rules: (1) Ignore phrases between the subject and verb such as 'of the tests', 'along with', 'as well as', 'together with'. The verb follows the main subject. (2) 'Each', 'every', 'everyone', 'nobody', 'either' and 'neither' are singular. (3) With 'either...or' and 'neither...nor', the verb agrees with the subject closest to it. (4) Collective nouns such as 'team', 'management' and 'the company' usually take a singular verb in American English. (5) 'The number of' takes a singular verb, but 'a number of' takes a plural verb. (6) Uncountable tech nouns such as 'data' (often singular in tech), 'feedback', 'information' and 'code' take singular verbs. Examples: 'One of the services is failing.' 'The lead, along with two engineers, is joining the call.' 'Neither the API nor the workers are responding.' 'The number of open tickets has dropped.' 'Every pull request needs a review.'",
+      "commonErrors": [
+        {
+          "wrong": "One of the tests are failing.",
+          "right": "One of the tests is failing.",
+          "why": "The subject is 'one', not 'tests', so the verb must be singular."
+        },
+        {
+          "wrong": "The team are working on the release.",
+          "right": "The team is working on the release.",
+          "why": "In American English, collective nouns like 'team' usually take a singular verb."
+        },
+        {
+          "wrong": "Everyone in the meetings agree with the plan.",
+          "right": "Everyone in the meetings agrees with the plan.",
+          "why": "'Everyone' is grammatically singular, even though it refers to many people."
+        },
+        {
+          "wrong": "The list of bugs are long.",
+          "right": "The list of bugs is long.",
+          "why": "The subject is 'list', not 'bugs'. 'Of bugs' is only a description."
+        },
+        {
+          "wrong": "The manager, as well as the developers, are on the call.",
+          "right": "The manager, as well as the developers, is on the call.",
+          "why": "'As well as the developers' is an added phrase. The real subject is 'the manager', which is singular."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "Each of the microservices ___ (have/has) its own database.",
+          "answer": "has",
+          "explanation": "'Each' is singular, so it takes 'has'."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "Neither the frontend nor the backend developers ___ (was/were) informed about the change.",
+          "answer": "were",
+          "explanation": "With 'neither...nor', the verb agrees with the closer subject, 'developers', which is plural."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "The number of active users ___ (is/are) growing every month.",
+          "answer": "is",
+          "explanation": "'The number of' takes a singular verb. ('A number of users are...' would be plural.)"
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "The feedback from the users were very helpful.",
+          "answer": "The feedback from the users was very helpful.",
+          "explanation": "'Feedback' is uncountable and singular. 'From the users' does not change the subject."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "A number of issues was found during code review.",
+          "answer": "A number of issues were found during code review.",
+          "explanation": "'A number of' means 'several', so it takes a plural verb."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "The configuration, together with the deployment scripts, need to be updated.",
+          "answer": "The configuration, together with the deployment scripts, needs to be updated.",
+          "explanation": "'Together with the deployment scripts' is an added phrase. The real subject is 'the configuration', which is singular."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "Give a 1-2 minute stand-up update. Say what you finished yesterday, what you are working on today, and one blocker. Include at least two sentences that start with 'One of...' or 'Each of...'.",
+        "tips": [
+          "Make sure the verb agrees with 'one' or 'each' (singular), not with the plural noun after 'of'.",
+          "Keep each part short: done, doing, blocked. Pause briefly between parts."
+        ],
+        "usefulPhrases": [
+          "One of the tickets is still in review.",
+          "Each of the endpoints has been tested.",
+          "The main blocker right now is..."
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "Explain to non-technical stakeholders what caching is and why it makes the app faster. Use a simple everyday comparison and speak for about 1-2 minutes.",
+        "tips": [
+          "Use an analogy, such as keeping frequently used items on your desk instead of walking to a storage room.",
+          "Avoid jargon. If you must use a term like 'cache', define it in one sentence."
+        ],
+        "usefulPhrases": [
+          "In simple terms, a cache is...",
+          "Think of it like...",
+          "The result is that users get a faster response."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Answer the question 'Tell me about a time your team faced a difficult deadline.' Use the STAR format (Situation, Task, Action, Result) and speak for 1-2 minutes.",
+        "tips": [
+          "Use 'the team is/was' (singular) and 'I' for your own actions, so your role is clear.",
+          "End with a measurable result, such as days saved or bugs reduced."
+        ],
+        "usefulPhrases": [
+          "The team was under pressure because...",
+          "My responsibility was to...",
+          "As a result, we delivered..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Explain the difference between a process and a thread as if the interviewer were a junior developer. Speak for 1-2 minutes.",
+        "tips": [
+          "Start with a one-sentence definition of each, then give an analogy, such as a kitchen (process) with several cooks (threads).",
+          "Watch agreement in sentences like 'Each of the threads shares the same memory.'"
+        ],
+        "usefulPhrases": [
+          "The key difference is that...",
+          "Each thread shares...",
+          "A good way to picture this is..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Describe your typical weekday routine to a new colleague over coffee, from waking up to finishing work. Speak for 1-2 minutes.",
+        "tips": [
+          "Use present simple and check third-person forms, such as 'My commute takes 30 minutes.'",
+          "Add one or two personal details to keep the conversation natural."
+        ],
+        "usefulPhrases": [
+          "Most of my mornings start with...",
+          "Everyone on my team usually...",
+          "After work, I tend to..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Recommend a restaurant, app or book to a friend and explain why they would like it. Speak for 1-2 minutes.",
+        "tips": [
+          "Give two or three concrete reasons instead of only saying 'it's good'.",
+          "Practise sentences like 'The quality of the dishes is...' where the verb follows the main noun."
+        ],
+        "usefulPhrases": [
+          "What I really like about it is...",
+          "The best part is that...",
+          "You should definitely try..."
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a short Slack message (4-6 sentences) to your team explaining that one of the production services is down, what is being done, and when the next update will come.",
+        "tip": "Check every verb after phrases like 'one of', 'each of' and 'along with'. The verb should agree with the main subject, not the nearest noun."
+      },
+      {
+        "prompt": "Write a short paragraph (5-7 sentences) for a pull request description summarising the changes, the testing done, and any known issues.",
+        "tip": "Use singular verbs with uncountable nouns like 'code', 'feedback' and 'information', for example 'The new code handles...'."
+      }
+    ]
+  }
+}
