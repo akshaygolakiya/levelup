@@ -223,7 +223,26 @@
     "a309e17eed",
     "baca129674",
     "0772ba2e7c",
-    "1087f03a13"
+    "1087f03a13",
+    "64e2572cbe",
+    "be1b6687ef",
+    "8727ab5949",
+    "984b97d61b",
+    "764965d097",
+    "76cc919787",
+    "cfe4ad7aae",
+    "45b6c3574e",
+    "81b7bc2ff0",
+    "79a26778f2",
+    "4fe7c5d668",
+    "889eea4075",
+    "9032d87079",
+    "b0757e78c8",
+    "bbc5a5529d",
+    "f0d583ebb9",
+    "32a73805d6",
+    "7f54199f24",
+    "80e6343e42"
   ],
   "words": [
     "nuance",
@@ -441,7 +460,25 @@
     "rule of thumb",
     "single point of failure",
     "strike a balance",
-    "intermittent"
+    "intermittent",
+    "go over",
+    "come up",
+    "get stuck",
+    "set aside",
+    "on purpose",
+    "weigh in",
+    "hash out",
+    "lay out",
+    "tangible",
+    "compelling",
+    "track record",
+    "low-hanging fruit",
+    "moving parts",
+    "regression",
+    "stale",
+    "interim",
+    "succinct",
+    "deliberate"
   ],
   "seenTitles": [
     {
@@ -1563,6 +1600,101 @@
       "id": "1087f03a13",
       "title": "The LLM CLI tool with reasoning, OpenAI endpoints, and integration with Datasette (Datasette Advent Day 7)",
       "date": "2026-12-08"
+    },
+    {
+      "id": "64e2572cbe",
+      "title": "90 days to Black Friday: Rewriting Shopify’s Storefront Renderer in Rust",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "be1b6687ef",
+      "title": "How Meltwater boosted Elasticsearch performance with AWS Graviton4",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "8727ab5949",
+      "title": "Finding a zero-day RCE in Zoom's custom video codec",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "984b97d61b",
+      "title": "Security Update Regarding HashiCorp CI Systems",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "764965d097",
+      "title": "Making sites using Cloudflare easier to find",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "76cc919787",
+      "title": "Secure your repository in two minutes with gh secure",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "cfe4ad7aae",
+      "title": "Did Google Break Their Hardware Security Keys?",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "45b6c3574e",
+      "title": "Updates to R2 Pricing in 2027",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "81b7bc2ff0",
+      "title": "Allstate CEO: widespread tech outage was 'necessary' and done 'intentionally'",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "79a26778f2",
+      "title": "What Apple Knows About Its Users",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "4fe7c5d668",
+      "title": "TLA+'s sudden rise to stardom",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "889eea4075",
+      "title": "What’s a “software factory” anyway?",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "9032d87079",
+      "title": "Australia Post hacked, data of 5M customers accessed",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "b0757e78c8",
+      "title": "The EU is sneaking Chat Control through the backdoor",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "bbc5a5529d",
+      "title": "Building a bug-fixing agent that proves its patches and gets better as it learns",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "f0d583ebb9",
+      "title": "How LLM Inference Works at Scale",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "32a73805d6",
+      "title": "Scaling a coordinated response to critical vulnerabilities",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "7f54199f24",
+      "title": "SPECTER3: Embeddings for scientific search and patent retrieval",
+      "date": "2026-12-09"
+    },
+    {
+      "id": "80e6343e42",
+      "title": "What 3.13 quadrillion tokens processed on OpenRouter show about the AI economy in 2026",
+      "date": "2026-12-09"
     }
   ]
 }

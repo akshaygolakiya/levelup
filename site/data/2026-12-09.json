@@ -1,0 +1,1114 @@
+{
+  "schema": 1,
+  "date": "2026-12-09",
+  "generatedAt": "2026-12-09T00:33:55.771Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "64e2572cbe",
+        "tldr": "Shopify rewrote its Ruby Storefront Renderer in Rust in about 90 days before Black Friday. It used a fleet of AI agents gated by a closed-loop verification system built around byte-for-byte parity with the Ruby renderer, and since Black Friday the Rust renderer has served tens of billions of daily requests at half the CPU utilisation and half the median response time, with pages loading up to 3x faster for several of the largest merchants.",
+        "beforeYouRead": [
+          {
+            "term": "Foreign function interface (FFI)",
+            "explain": "The boundary where code in one runtime calls code in another, here Rust calling into Ruby. In this case each crossing went through Ruby's C API, which Ruby's JIT (YJIT) could not optimise."
+          },
+          {
+            "term": "Global VM lock (GVL)",
+            "explain": "A lock in Ruby that lets only one thread execute Ruby code at a time, similar to Python's GIL. Adding threads therefore does not add CPU parallelism for Ruby code."
+          },
+          {
+            "term": "Strangler Fig pattern",
+            "explain": "A migration strategy where a new system runs beside the old one and traffic moves over gradually at a routing layer. This avoids a single big-bang cutover and keeps each step reversible."
+          },
+          {
+            "term": "Hyrum's Law",
+            "explain": "With enough users, every observable behaviour of a system will be depended on by somebody, whether or not it is documented. Here that includes every byte of the rendered HTML."
+          },
+          {
+            "term": "Strict expected failure (xfail)",
+            "explain": "A test marked as known to fail, where an unexpected pass is reported as an error. This forces the mark to be removed in the same change that fixes the behaviour, so a passing spec then holds like a ratchet."
+          },
+          {
+            "term": "Trait (Rust)",
+            "explain": "A contract of methods a type must implement before the compiler accepts it. Default method implementations can fill in behaviour that a type does not override."
+          }
+        ],
+        "keyIdeas": [
+          "The Storefront Renderer serves 5.5% of all websites and more than 14% of US ecommerce. Earlier runtime improvements and out-of-band garbage-collector tuning had cut fleetwide latency by more than 20%, but those returns were flattening.",
+          "The Liquid VM was already Rust (roots in liquid-c, 2014), but each value a template read from a shop object meant a call across the FFI into Ruby. The rest of the request lifecycle, nearly half of CPU time, stayed in Ruby's object model and lock contention, and over a third of the remaining request time was spent waiting for data.",
+          "YJIT could not help because calls from the native VM entered Ruby through the C API as generic dispatch, and the GVL ruled out thread parallelism. Porting one more piece to native code would only have moved the boundary.",
+          "Migration was incremental: the Strangler Fig pattern ran at the Envoy routing layer, moving whole requests path by path and shop by shop in reversible steps. The same codebase serves about 140 endpoints, and any Liquid page untouched since 2006 is still supported.",
+          "Correctness meant rendering the same bytes as Ruby for the same request against the same state. Specs are declarative JSON in Given-When-Then form, running against a fixed baseline of database rows plus a per-spec patch, for example a Swedish buyer seeing 100.00 CAD × 7.0 × 1.02 = 714,00 SEK.",
+          "About half the spec library was imported from Ruby tests by parsing them with Prism, keeping each assertion's file and line. The other half came from a discovery lane that turned Verifier diffs into specs, keeping only those that passed locally in Ruby and failed in Rust. A known_failure mark acts as a ratchet.",
+          "By Black Friday the team had merged nearly 20,000 PRs, averaging 1.4M lines changed per week. Supporting controls included cross-model agent review, a 'Usenet' message board with lease-based claims, and a required code checker that runs deterministic lints and asks a small classifier yes/no questions, each answered in about 0.5 s. By week 5 the team was merging hundreds of PRs a day, and the median PR merged within about an hour of being opened."
+        ],
+        "seniorLens": "The real engineering here is the verification harness, not the agents. The team first replaced a deploy-and-replay loop that cost more than 40 minutes per attempt with local specs that run in a fraction of a second. They then kept the spec suite growing through differential discovery against the Verifier. The article is candid that green specs are not proof of correctness. The '..png' extension bug shows agents re-implementing Ruby routines with subtly different semantics, which only a spec with that exact input would catch. Their answer was a code checker whose findings block the merge unless the author records a reason, rather than merely warning. It also asks each question a second time with comments removed, so a comment cannot argue the verdict. Even so, a classifier-based gate on top of a finite spec set likely leaves residual risk in the long tail of Hyrum's Law behaviours. Coordination was deliberately advisory: the board locked no files and blocked no merges, and claims were leases that lapsed unless the agent kept posting. The article does not say how colliding or duplicated work was resolved beyond the merge queue. Byte-level parity is a strong oracle, but it is defined against Ruby's behaviour, quirks included, so the rewrite inherits two decades of quirks by design. The provided text is cut off before it explains how trait defaults can hide omissions, and before the production battle-testing details. The headline numbers also lack the detail you would want, such as percentile distributions beyond the median and per-endpoint breakdowns. Finally, the approach built on existing infrastructure, namely the Verifier and prior conformance tests and fuzzing for open-source Liquid. Teams without that kind of infrastructure would need to build it first.",
+        "whyItMatters": "It is a concrete account of rewriting a large, multi-tenant production system quickly without a big-bang cutover, and it shows that the speed came from automated verification rather than from code generation alone.",
+        "forYou": "Before any large refactor or rewrite, invest in a fast, local, declarative test oracle: record real requests and state, compare old and new outputs, and use strict expected-failure ratchets so progress cannot regress. Put migrations behind a routing layer so traffic can move gradually and roll back. If you use AI agents, treat them as untrusted contributors. Gate every change on specs, independent review and blocking checks, and expect them to reimplement existing helpers with subtly different semantics.",
+        "questions": [
+          "Why could neither YJIT nor additional threads remove the Ruby/Rust boundary cost in the old renderer?",
+          "How did the known_failure mark work, and why does an unexpected pass fail the run?"
+        ],
+        "tags": [
+          "rust",
+          "migration",
+          "ai-agents",
+          "testing"
+        ],
+        "kind": "deep",
+        "title": "90 days to Black Friday: Rewriting Shopify’s Storefront Renderer in Rust",
+        "source": "Shopify Engineering",
+        "url": "https://shopify.engineering/rust",
+        "track": "systems",
+        "publishedAt": "2026-12-08T13:57:57.000Z",
+        "minutes": 28,
+        "whySelected": "A large rewrite of a hot-path renderer, from 20 passing specs to 80 billion requests a day, with lessons on migration risk, correctness and agent-assisted porting."
+      },
+      {
+        "id": "be1b6687ef",
+        "tldr": "Meltwater replaced the 204 Intel-based I3en nodes in its Elasticsearch warm tier with about 180 Graviton4-based I8ge nodes, with no code changes and no downtime. Under peak load, I8ge keeps median search time under 1 second, where I3en struggled to stay below 5 seconds, and warm-tier cost fell 8%.",
+        "beforeYouRead": [
+          {
+            "term": "Hot/warm/cold tiers (Elasticsearch)",
+            "explain": "A layout where data moves to cheaper, slower hardware as it ages and is queried less often. Each tier is sized for its own access pattern."
+          },
+          {
+            "term": "AWS Graviton4",
+            "explain": "AWS's Arm64 server processor. Moving to it requires the software stack to run on Arm, with no x86-only dependencies."
+          },
+          {
+            "term": "Local NVMe / Nitro SSD",
+            "explain": "Storage physically attached to the instance, giving high I/O throughput. Data on it does not outlive the instance, so durability typically comes from replication across nodes."
+          },
+          {
+            "term": "Searchable snapshots",
+            "explain": "An Elastic feature that lets indices stored as snapshots in object storage such as S3 remain queryable. This decouples storage from compute."
+          },
+          {
+            "term": "p95 latency",
+            "explain": "The latency below which 95% of requests complete. It describes tail behaviour that a median hides."
+          }
+        ],
+        "keyIdeas": [
+          "Meltwater runs a self-managed Elasticsearch cluster of over 300 nodes in AWS Europe (Ireland). It processes billions of new documents daily from over 250,000 sources and serves more than 27,000 customers.",
+          "The warm tier stores the bulk of searchable data and serves most daily search volume. It grew from 165 to 204 I3en.6xlarge nodes during 2025 because of rising search load, on an Intel-based instance type first launched in 2019.",
+          "Benchmarking ran from August to December 2025 in a dev environment on production-equivalent workloads. Because I8ge was not yet generally available in Ireland, Meltwater worked with AWS to secure capacity reservations across multiple Availability Zones.",
+          "The cutover happened in stages. Over one January 2026 weekend, 136 I3en nodes were replaced by 120 I8ge nodes, leaving 68 I3en plus 120 I8ge. From February to March 2026, 60 more I8ge nodes were added and the remaining I3en nodes were terminated, ending at about 180 I8ge nodes, a 13% node reduction.",
+          "Results: under peak load, I8ge keeps median search time under 1 s, while I3en struggled to keep it below 5 s. An I8ge.6xlarge handles more than 100% higher QPS than an I3en.6xlarge, and indexing throughput rose 100% in documents per second per core. By April 2026, 180 nodes were serving about 30% more query volume while spending less combined search time than the 204 nodes did in December and early January.",
+          "Warm-tier cost fell 8%. Moving the vector tier from 35 M7gd.16xlarge to 30 I8g.8xlarge instances cut its cost by 33%. I8g's 4x disk size compared with equivalently sized M7gd instances enabled filters and queries on body and ingress fields.",
+          "The roughly 100 Is4gen cold-tier nodes were all decommissioned in favour of S3-backed searchable snapshots, plus about 10 I8ge nodes, saving $500,000 a year."
+        ],
+        "seniorLens": "The cost result is modest compared with the performance result. Per-node query throughput more than doubled, but warm-tier cost fell only 8% with about 180 nodes kept. The article does not explain why the fleet was not consolidated further. One plausible reading is that the gain was spent on latency headroom and growing query volume, but that is not stated. Attribution is muddied: the production p95 chart also reflects a hot-tier change from I8g to M8gd. Only the 2-vs-2-node controlled benchmark isolates the warm-tier effect, and it is dated July 2025, before the stated August to December benchmarking window. The vector tier shows the trade-off of a smaller fleet: fewer total CPU cores caused occasional p95 spikes where I8g was slower. Older data now resides on S3, but the cold/frozen tier still runs about 10 I8ge nodes, so storage is not fully decoupled from dedicated instances. 'Acceptable latency' for older data is never quantified. The 136-node weekend swap depended on data rebalancing across new nodes while the cluster kept serving traffic. The provided text does not cover rebalance duration, replica settings or rollback. Capacity is also an operational risk in its own right: the plan depended on AWS delivering pre-GA capacity reservations in phases.",
+        "whyItMatters": "It shows that a hardware-generation and architecture switch on a stateful, latency-sensitive data store can more than double per-node query throughput without code changes. In this case that required a stack with no x86-specific dependencies and months of benchmarking on representative load.",
+        "forYou": "When evaluating instance migrations, run a side-by-side benchmark on identical load so that other changes do not confound the result. Track median and p95 latency together. Check your dependency tree for x86-only native modules before considering Arm. Treat capacity availability per Region and per Availability Zone as part of the plan. For ageing data, consider whether object-storage-backed search can replace dedicated storage-dense nodes.",
+        "questions": [
+          "How many I3en and I8ge nodes did the warm tier have immediately after the January 2026 weekend migration?",
+          "Why does the production p95 latency comparison not cleanly isolate the warm-tier hardware change?"
+        ],
+        "tags": [
+          "elasticsearch",
+          "aws",
+          "graviton",
+          "performance"
+        ],
+        "verifyNotes": "tldr: reworded latency claim to match source (I8ge keeps median under 1 s at peak vs I3en struggling below 5 s). beforeYouRead: softened Nitro SSD durability line to 'typically'. keyIdeas: added 'dev environment' to benchmarking; 'worked with AWS to secure' reservations; added 68 I3en + 120 I8ge interim state and I3en termination; QPS claim now compares I8ge.6xlarge with I3en.6xlarge; 30% volume comparison now against Dec/early Jan 204 nodes; 4x disk corrected to 'compared with equivalently sized M7gd', not 4x total; cold tier now notes ~10 I8ge nodes remain. seniorLens: removed unsupported causal claim that 8% cost was 'because' of keeping 180 nodes and flagged that reasoning as interpretation; corrected cold-tier wording; tied rebalancing to source and noted the provided text is truncated. whyItMatters: 'double throughput' made specific to per-node QPS; condition tied to this case.",
+        "kind": "deep",
+        "title": "How Meltwater boosted Elasticsearch performance with AWS Graviton4",
+        "source": "AWS Architecture Blog",
+        "url": "https://aws.amazon.com/blogs/architecture/how-meltwater-boosted-elasticsearch-performance-with-aws-graviton4/",
+        "track": "cloud",
+        "publishedAt": "2026-12-07T15:58:41.000Z",
+        "minutes": 17,
+        "whySelected": "A concrete case study of migrating the warm tier of a 300+ node Elasticsearch cluster, with instance trade-offs and a measured 2x gain."
+      },
+      {
+        "id": "8727ab5949",
+        "tldr": "A researcher spent roughly 60 to 70 hours reverse engineering Zoom and reported a buffer overflow in what appears to be its custom C++ H.264 video codec (zlt). He showed code execution only in a local harness, not remotely, and after Zoom closed the report as Informative, he says the bug remains in the latest Android, Linux, macOS and Windows clients.",
+        "beforeYouRead": [
+          {
+            "term": "RCE (remote code execution)",
+            "explain": "A vulnerability class in which an attacker can run code of their choosing on someone else's machine. It is generally the most severe class of bug."
+          },
+          {
+            "term": "Buffer overflow",
+            "explain": "Writing more data into a memory buffer than was allocated for it, which corrupts adjacent memory. It is a classic risk in C and C++, which do not check bounds automatically."
+          },
+          {
+            "term": "Codec",
+            "explain": "An encoder/decoder that compresses and decompresses media such as video. A codec parses complex binary input, often from untrusted senders, so bugs in it are high-value attack surface."
+          },
+          {
+            "term": "Scalable Video Coding (SVC)",
+            "explain": "A mode in which a meeting participant uploads several quality layers and other clients choose which quality to receive. In this article, SVC must be enabled for the affected code path to be used on non-macOS clients."
+          },
+          {
+            "term": "Coordinated disclosure",
+            "explain": "The process of privately reporting a vulnerability to the vendor and giving them time to fix it before publishing details."
+          }
+        ],
+        "keyIdeas": [
+          "The Linux Zoom binary was over 300 MB, took more than 3 hours to load in IDA Pro, and contained about 500,000 functions. The author switched to the Windows, macOS and Android builds because they are modular rather than one monolithic executable.",
+          "Zoom's first-party binaries and libraries export about 70,000 function names across 148 files, which helped the author work out what each file does. Exports and strings in zlt.dll pointed to a video encoder/decoder, which he describes as appearing to be a custom H.264 implementation written by Zoom in C++.",
+          "Root cause: the decoder sizes frame buffers either from a fixed constant or from dimensions in an earlier metadata frame, and does not check that the incoming data fits. The author's reference notes label this an uncapped copy.",
+          "The author says binary exploitation is his weak area, so he used a Chinese LLM (GLM) to help build a proof of concept for the report. The PoC loaded Zoom into memory and passed a crafted frame directly to the decoder function, which ran a command of his choice on Linux. It was not delivered through a real meeting.",
+          "On non-macOS clients the affected path requires Scalable Video Coding, and Zoom's servers decide per client whether to enable it. After about two weeks of trying, the author could not get SVC enabled in a real meeting. He later realised macOS does not need SVC for the affected parser, but he could not test it because he does not own a Mac.",
+          "The author reported the bug on 18 August and asked Zoom what enables SVC. Zoom responded on 5 October, said the client has no overflow issue because the PoC bypassed a pre-encoding stream check, and closed the report as 'Informative - Closed'. The author argues an attacker can bypass any sender-side sanitisation, and says he confirmed there is no sanitisation on the receiving side.",
+          "The author says the issue is still present in the latest Zoom versions for Android, Linux, macOS and Windows, and his reference notes cite 7.2.5 builds. After he sent his intent to publish on 19 October, Zoom replied the next day saying he needed permission, without answering his other questions."
+        ],
+        "seniorLens": "The core dispute is about trust boundaries. Zoom pointed to validation that happens on the sender's side, but a receiver must treat every incoming frame as hostile, because an attacker controls their own client. A parser that sizes a buffer from one input and copies data from another, with no bounds check between them, is a defect whether or not it is exploitable today. The author makes this point when he calls the bug a ticking time bomb. The article's evidence is also limited. The PoC calls the decoder directly in a harness. Remote reachability is unproven, because SVC enablement depends on opaque server-side logic and the macOS path was never tested. The article does not discuss platform mitigations that would affect real-world exploitability. Both sides handled the process poorly. By the author's account, the vendor's replies were slow and partial, and it closed the report on reasoning he disputes. The researcher published code locations for a bug he describes as unpatched. Reasonable people can differ on whether this is responsible disclosure. The broader lesson is that custom codecs written in memory-unsafe languages concentrate risk. The author cites a 2025 $20k bounty for making a memory-safe Rust variant of FFmpeg's AV1 encoder as fast as the C implementation as evidence that this is a well-known problem.",
+        "whyItMatters": "Video and file parsers process attacker-controlled input automatically, so a memory-safety bug in a widely used client can expose very large user bases. Vendor triage that dismisses such bugs because of sender-side checks leaves that risk in place.",
+        "forYou": "Treat every parser of external input, such as uploads, webhooks or media, as a trust boundary: validate on the receiving side and never rely on a check the sender performs. When you choose libraries, prefer well-tested or memory-safe implementations over custom code for complex binary formats. The author's approach of reading exported symbol names to map a large codebase also works for understanding unfamiliar systems.",
+        "questions": [
+          "Why did the author switch from the Linux Zoom binary to the Windows, macOS and Android builds, and how many exported functions and files did those builds expose?",
+          "What reason did Zoom give for closing the report as Informative, and why does the author say that reasoning is flawed?"
+        ],
+        "tags": [
+          "security",
+          "reverse-engineering",
+          "memory-safety",
+          "vulnerability-disclosure"
+        ],
+        "verifyNotes": "Softened 'turned out to be' to 'appears to be' (source says 'seems to be'). Kept root cause high level without trigger specifics. Added PoC outcome (Linux command execution) and the reason macOS was untested. Corrected the 'Zoom 7.2.5-era builds' claim: the source says 'latest version' and cites 7.2.5 only in reference notes. Added exact dates and Zoom's 'no overflow issue' wording. Scoped the SVC requirement to non-macOS clients in the glossary. Attributed the criticism of the vendor to the author. Added the bounty amount and FFmpeg. Removed the unsupported 'without user interaction' claim.",
+        "kind": "deep",
+        "title": "Finding a zero-day RCE in Zoom's custom video codec",
+        "source": "Hacker News",
+        "url": "https://mrbruh.com/zoom/",
+        "track": "general",
+        "publishedAt": "2026-12-08T01:32:55.000Z",
+        "minutes": 9,
+        "whySelected": "A hands-on vulnerability write-up showing how custom media codecs become remote code execution surfaces, and how researchers find such bugs."
+      },
+      {
+        "id": "984b97d61b",
+        "tldr": "HashiCorp identified malicious activity in its CI systems on December 5, 2026, and is investigating whether build, signing and distribution credentials were accessed, but so far has found no evidence that published community or enterprise releases were compromised. While the investigation continues, it advises users to review logs against published indicators of compromise, pin Terraform dependencies, use official distribution channels and temporarily avoid automated upgrades.",
+        "beforeYouRead": [
+          {
+            "term": "CI (continuous integration)",
+            "explain": "Automated systems that build, test and often sign and publish software from source code. Because CI holds powerful credentials, compromising it can let an attacker tamper with releases."
+          },
+          {
+            "term": "Release signing",
+            "explain": "Cryptographically signing release artefacts so that users can verify they came from the vendor unmodified. A stolen signing key would let an attacker publish malicious builds that look legitimate."
+          },
+          {
+            "term": "Supply-chain attack",
+            "explain": "An attack that compromises software at its source or during distribution, so that users install malicious code from a channel they trust."
+          },
+          {
+            "term": "Indicators of compromise (IOCs)",
+            "explain": "Concrete artefacts linked to an attack, such as IP addresses or domains, that defenders can search for in their own logs."
+          },
+          {
+            "term": "Terraform dependency lock file",
+            "explain": "A file that records the provider versions a Terraform configuration uses, which helps prevent unintended changes to provider versions."
+          }
+        ],
+        "keyIdeas": [
+          "HashiCorp identified malicious activity in its CI systems on December 5, 2026. It published bulletin HCSEC-2026-64 on December 7, initially describing the activity as 'potentially malicious', and updated it on December 8.",
+          "The investigation into exposure of the Signore1 signing key is complete and found no evidence that the key was compromised or exfiltrated.",
+          "A review of recorded release-signing activity from December 4 to December 8, 2026 found no unauthorized successful release-signing activity.",
+          "HashiCorp reviewed the identified commits and merges to main and release branches in public and private repositories, along with GitHub Actions and workflow logs, and found no evidence that published releases were compromised. It also verified the Vault Enterprise and Vault Community Edition release binaries included in its review and found no integrity issues.",
+          "The investigation continues, prioritising HashiCorp-maintained Terraform providers and Vault credential engines. HashiCorp says completing these specific forensic assessments does not mean the overall investigation is complete.",
+          "As a precaution, HashiCorp is restricting new software releases and rotating potentially affected credentials. It recommends that users review logs against the IOCs (three IP addresses and the domains euploading[.]com and app.lhr[.]life), pin Terraform dependencies with lock files, obtain providers only through official channels such as the Terraform Registry, and temporarily avoid automated upgrades of Terraform, providers and other HashiCorp software.",
+          "The related topics list earlier HashiCorp security bulletins: HCSEC-2021-12 (Codecov Security Event and HashiCorp GPG Key Exposure) and HCSEC-2023-01 (HashiCorp Response to CircleCI Security Alert)."
+        ],
+        "seniorLens": "Read the wording precisely. 'No evidence of compromise' is not the same as evidence of no compromise. HashiCorp explicitly limits each finding to the systems, credentials and artefacts it examined, such as the 'binaries included in our review', and its assessment of other credentials, releases and distribution processes is still ongoing. The qualifier 'no unauthorized successful release-signing activity' is worth noting, because the bulletin does not say whether any attempts occurred. The bulletin also leaves important questions unanswered: how the attacker got in, how long they had access, and which credentials were rotated. Those answers determine your real exposure. The recommended precautions involve a trade-off. Freezing automated upgrades lowers the risk of pulling a tampered release, but it also delays legitimate security fixes, so you need a manual review path for urgent patches. Lock files and official registries guard against unexpected version changes, but they cannot protect you if the trusted publisher itself ships a bad artefact. That is why HashiCorp's verification of its own artefacts matters. The related bulletins from 2021 and 2023 show that HashiCorp has handled earlier incidents involving third-party development tools and key exposure, though the source does not link them to this incident.",
+        "whyItMatters": "Terraform and Vault are widely used for infrastructure and secrets management, so a compromised release could spread widely. The bulletin also shows the defensive steps every consumer of third-party infrastructure tooling should have ready.",
+        "forYou": "Commit Terraform lock files and pin dependency versions in every ecosystem you use, including npm, pip and container images. Know how to pause automated upgrades quickly, and keep logs you can search for IOCs. In your own CI, treat signing and deploy credentials as crown jewels: scope them tightly and audit their use, so that you could produce findings like HashiCorp's within days.",
+        "questions": [
+          "Which signing key did HashiCorp investigate, and what did it conclude about that key?",
+          "List the four precautions HashiCorp recommended to customers while the investigation continues."
+        ],
+        "tags": [
+          "supply-chain-security",
+          "ci-cd",
+          "terraform",
+          "incident-response"
+        ],
+        "verifyNotes": "Cut the tldr from 3 sentences to 2 and listed all four precautions. Noted the Dec 7 'potentially malicious' wording. Added 'identified' to the repository review and 'release' to the binaries scope. Added credential rotation. Corrected the HCSEC-2021-12 title, which the draft rephrased to imply causation. Removed the unsupported 'CI-linked incidents' and 'recurring weak point' claims. Narrowed the lock-file definition to match the source's 'help prevent' wording.",
+        "kind": "deep",
+        "title": "Security Update Regarding HashiCorp CI Systems",
+        "source": "Hacker News",
+        "url": "https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems/78844",
+        "track": "general",
+        "publishedAt": "2026-12-08T12:57:15.000Z",
+        "minutes": 6,
+        "whySelected": "A CI supply-chain security incident at a major infrastructure vendor, useful for understanding build-system trust boundaries and how breaches are disclosed."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "764965d097",
+        "tldr": "Cloudflare will share page-level insights with search and AI services for every site on every plan: whether a page exists, loads, has changed, and how much interest it gets. It is on by default for new sites from signup starting December 8 and for existing sites from January 15, 2027, shares no page content and no per-visitor data, and can be turned off per domain in the dashboard.",
+        "keyIdea": "Requests for rarely linked pages, which crawlers often miss, still pass through Cloudflare's network. Cloudflare can pass on metadata (not content) that helps services find those pages and skip broken or unchanged ones. In a pilot using insights from sites making up about 1% of its network, OpenAI discovered and indexed hundreds of millions of public pages it hadn't seen before.",
+        "whyItMatters": "Crawlers find most pages by following links, so rarely linked pages get missed, and AI assistants cannot cite or recommend them. Cloudflare also reported that over 30% of named crawler requests in November were redundant, so these signals aim to cut requests you may pay to serve, though some sites may see more crawling at first. Insights go only to services whose crawlers follow Cloudflare's responsible AI bot principles, and existing WAF and bot rules still apply.",
+        "tags": [
+          "cloudflare",
+          "crawling",
+          "ai"
+        ],
+        "verifyNotes": "tldr: split rollout dates (new sites from Dec 8 signup; existing sites from Jan 15, 2027). keyIdea: changed 'never reach because nothing links to them' to 'rarely linked, often missed'; clarified the pilot used insights from sites making up ~1% of the network. whyItMatters: changed 'requests you pay to serve' to 'may pay'; added recipient restriction and that existing controls still apply.",
+        "kind": "quick",
+        "title": "Making sites using Cloudflare easier to find",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/ai-discovery/",
+        "track": "systems",
+        "publishedAt": "2026-12-08T19:06:08.000Z",
+        "minutes": 7,
+        "whySelected": "Explains how a CDN can feed crawl and discovery signals to search engines, and what that means for site owners."
+      },
+      {
+        "id": "76cc919787",
+        "tldr": "gh secure is a free GitHub CLI extension from GitHub Security Lab that lets someone with admin access to a public repository turn on five security settings: branch protection, private vulnerability reporting, secret scanning with push protection, Dependabot alerts and security updates, and CodeQL code scanning. It changes repository settings only, never source code, and --dry-run previews every change without applying it.",
+        "keyIdea": "Each setting targets a real failure class. Required pull request review targets unreviewed pushes like the 2021 PHP backdoor commit, which reached the development branch before maintainers reverted it. Push protection blocks supported secret types before they land, the kind of leak behind Uber's 2014 breach, where an access key was posted publicly on GitHub. Dependabot targets unapplied fixes like the Struts patch in the Equifax breach. GitHub Security Lab used CodeQL to find SQL injection in Meshery (CVE-2024-35181 and CVE-2024-35182).",
+        "whyItMatters": "It sets a baseline in two commands, but it is a starting point, not a full security program. Dependabot fixes still need review, testing, merging and deployment. Leaked secrets must be revoked or rotated, not just deleted from the latest commit. Code scanning findings don't block merges unless you configure that separately. It also doesn't add a SECURITY.md.",
+        "tags": [
+          "github",
+          "supply-chain",
+          "security"
+        ],
+        "verifyNotes": "tldr: added admin-access requirement; changed 'before applying' to 'without applying'. keyIdea: removed the unsupported counterfactual that branch protection 'would have required review' of the PHP commit; clarified push protection covers supported secret types and the Uber key was posted publicly on GitHub; attributed the Meshery finding to GitHub Security Lab using CodeQL, with the CVEs. whyItMatters: added 'merging' to the Dependabot steps.",
+        "kind": "quick",
+        "title": "Secure your repository in two minutes with gh secure",
+        "source": "GitHub Engineering",
+        "url": "https://blog.github.com/security/secure-your-repository-in-two-minutes-gh-secure/",
+        "track": "systems",
+        "publishedAt": "2026-12-08T20:06:26.000Z",
+        "minutes": 5,
+        "whySelected": "A practical tool that turns on GitHub's baseline repository security settings, and shows which defaults matter."
+      },
+      {
+        "id": "cfe4ad7aae",
+        "tldr": "After wiping his Pixel for repair, Aphyr found Google rejecting his Titan Security Key v2 on every browser and OS he tried, locking him out of the phone, even though the key had worked with Google a week earlier and still works for WebAuthn on sites like GitHub. Google support, which he suspected was LLM-assisted, suggested circular fixes and a 'system prompt handler' he called imaginary, then referred him to an email address that bounced.",
+        "keyIdea": "If your only second factors are a hardware key and the phone you are trying to set up, an apparent provider-side change leaves no recovery path, because SMS and phone prompts need the locked device.",
+        "whyItMatters": "Strong MFA (multi-factor authentication, which requires more than one proof of identity) becomes a lockout risk without a backup hardware key or another independent recovery factor, and the provider's support may be unable to help.",
+        "tags": [
+          "authentication",
+          "webauthn",
+          "account-recovery"
+        ],
+        "verifyNotes": "tldr: specified the key worked with Google a week earlier; added the phone lockout; framed LLM assistance as Aphyr's suspicion and 'imaginary' as his characterization. keyIdea: changed 'provider-side failure' to 'apparent provider-side change', since the cause is unconfirmed.",
+        "kind": "quick",
+        "title": "Did Google Break Their Hardware Security Keys?",
+        "source": "Aphyr",
+        "url": "https://aphyr.com/posts/433-did-google-break-their-hardware-security-keys",
+        "track": "systems",
+        "publishedAt": "2026-12-08T21:29:05.000Z",
+        "minutes": 7,
+        "whySelected": "A real-world failure of hardware security-key login that shows the account-lockout risk in WebAuthn flows."
+      },
+      {
+        "id": "45b6c3574e",
+        "tldr": "Cloudflare R2 Standard storage rises from $0.015 to $0.0185 per GB-month, effective January 1, 2027 for new or renewed pay-as-you-go subscriptions and March 15, 2027 for existing ones; contract customers keep current rates until renewal. Infrequent Access storage, Class A and B operations, data retrieval, and free egress are unchanged.",
+        "keyIdea": "Only Standard storage pricing changes. Cloudflare cites rising global hardware costs and says the increase lets it keep offering R2 without egress fees.",
+        "whyItMatters": "Storage-heavy workloads on R2 Standard will cost about 23% more per GB-month. Cloudflare also added two high-bandwidth options, available through Sales: reserved bandwidth (guaranteed dedicated links in 100 Gbps increments) and a higher limit on its shared network. Account limits stay at their current values, with a default of 100 Gbps each for uploads and downloads.",
+        "tags": [
+          "cloudflare",
+          "object-storage",
+          "pricing"
+        ],
+        "verifyNotes": "tldr: noted re-subscriptions count as new. keyIdea: added Cloudflare's stated rationale of keeping egress free. whyItMatters: added the ~23% increase (derived from the stated prices), that the new options are available through Sales, and that existing bandwidth limits don't change.",
+        "kind": "quick",
+        "title": "Updates to R2 Pricing in 2027",
+        "source": "Hacker News",
+        "url": "https://developers.cloudflare.com/changelog/post/2026-12-08-r2-pricing-update/",
+        "track": "general",
+        "publishedAt": "2026-12-08T15:11:58.000Z",
+        "minutes": 2,
+        "whySelected": "Object storage pricing changes affect egress-free architecture decisions for teams that rely on R2."
+      },
+      {
+        "id": "81b7bc2ff0",
+        "tldr": "In an internal podcast for agency owners, Allstate CEO Tom Wilson said the outage that began November 23 was a necessary, quick and intentional shutdown and that the company's operational resilience plans worked, but he did not say what triggered it or whether there was a cyberattack. Most systems were back by November 30, with claims prioritized over agency systems, but eAgent and other internal systems were still down as of December 7, according to TechCrunch's sources.",
+        "keyIdea": "A deliberate shutdown its CEO says went as planned can still cause serious damage. Agents could not quote insurance, bind policies, process documents, access records or serve customers. They say they permanently lost some customers to other carriers despite financial assistance averaging about $2,000, based on the number of insured items in each agency's book.",
+        "whyItMatters": "Restore order and communication are part of incident response. Allstate prioritized claims over agency systems, agents complained about the lack of communication, and Wilson admitted customers missed rental cars and payments. Allstate has made no SEC Form 8-K disclosure, which public companies must file within four business days of determining a cybersecurity incident is material.",
+        "tags": [
+          "incident-response",
+          "outages",
+          "security"
+        ],
+        "verifyNotes": "tldr: specified the internal podcast and used Wilson's own words instead of asserting the shutdown was carried out under the resilience plans. keyIdea: attributed 'worked as planned' to the CEO and 'lost customers permanently' to agents; added the missing affected functions; described the payment as financial assistance and explained its basis. whyItMatters: added the customer impacts Wilson acknowledged; changed 'filed no 8-K' to 'made no 8-K disclosure' to match the source.",
+        "kind": "quick",
+        "title": "Allstate CEO: widespread tech outage was 'necessary' and done 'intentionally'",
+        "source": "Hacker News",
+        "url": "https://techcrunch.com/2026/12/07/allstate-ceo-says-widespread-tech-outage-was-necessary-and-done-intentionally/",
+        "track": "general",
+        "publishedAt": "2026-12-08T01:43:08.000Z",
+        "minutes": 5,
+        "whySelected": "A rare case of an executive calling a major outage intentional, which raises questions about change management and resilience."
+      },
+      {
+        "id": "79a26778f2",
+        "tldr": "Every Mac ships a pair of daemons that build an on-device graph about the user and the people around them by cross-referencing Contacts, Calendar, Photos, Messages, Mail, location, Screen Time and other behavioural signals. The graph is reportedly held as a queryable store that LLMs retrieve from, and there is little documentation of how it works.",
+        "keyIdea": "macOS builds a little-documented personal knowledge graph (who you know, how you communicate, where you go and with whom) from nearly all on-device data, allegedly as a queryable store for LLMs, though as far as is known it stays on the machine and is not shared with Apple.",
+        "whyItMatters": "On-device AI features can build a detailed store of sensitive personal data with little public documentation, so even if it stays on the device, users have little visibility into how it works.",
+        "tags": [
+          "privacy",
+          "apple",
+          "llm"
+        ],
+        "verifyNotes": "Moved 'reportedly' in tldr to cover the whole queryable-store claim, matching the source's 'allegedly'; changed 'undocumented' to 'little-documented'; removed unsupported claims in whyItMatters about who can query the store and how it is protected.",
+        "kind": "quick",
+        "title": "What Apple Knows About Its Users",
+        "source": "Schneier on Security",
+        "url": "https://www.schneier.com/blog/archives/2026/12/what-apple-knows-about-its-users.html",
+        "track": "security",
+        "publishedAt": "2026-12-08T12:07:27.000Z",
+        "minutes": 2,
+        "whySelected": "Shows the background macOS daemons that build social graphs, which is relevant to privacy engineering and to threat modelling."
+      },
+      {
+        "id": "4fe7c5d668",
+        "tldr": "TLA+ (a formal specification language for modelling and checking system designs) stayed niche for 30+ years because the effort to learn and use it only paid off when an engineer was in serious pain, and it sat far from the code and outside CI/CD. In 2026 that changed, to the point where Shopify's CEO mentioned it on a general-audience podcast.",
+        "keyIdea": "Adoption of a useful tool is gated by an 'activation energy': engineers only reached for TLA+ when a gnarly distributed-systems problem hurt more than learning it, so use stayed occasional and hidden even though design-time modelling catches the hardest and costliest bugs.",
+        "whyItMatters": "Fixing design bugs at design time, by exhaustively testing and debugging a model against corner cases, failed assumptions, concurrency and failures, is cheaper than fixing them later, so lowering TLA+'s barrier could make this a regular practice rather than a last resort.",
+        "tags": [
+          "formal-methods",
+          "tla+",
+          "distributed-systems"
+        ],
+        "verifyNotes": "Aligned whyItMatters with the source's wording on exhaustive model testing and added 'failed assumptions'; softened the claim about lowering TLA+'s barrier to 'could'.",
+        "kind": "quick",
+        "title": "TLA+'s sudden rise to stardom",
+        "source": "Murat Demirbas",
+        "url": "https://muratbuffalo.blogspot.com/2026/12/tlas-sudden-rise-to-stardom.html",
+        "track": "systems",
+        "publishedAt": "2026-12-07T01:44:42.206Z",
+        "minutes": 10,
+        "whySelected": "A formal-methods expert's view on why TLA+ adoption is suddenly accelerating in industry."
+      },
+      {
+        "id": "889eea4075",
+        "tldr": "'Software factory' became 2026's buzzword as OpenAI, Ramp, Stripe, Uber and others added agentic systems in various parts of the development lifecycle and vendors like Factory and Warp began selling opinionated, configurable versions, but the term dates to 1968 and Hitachi's early factory worked well when it focused on standardised practices and training rather than automation. Lauren Tan, the most prolific contributor to Grok Bot, says her team reached 10,000 PRs per month through engineering rigour, static analysis, verification and formal methods, and argues the term should be retired.",
+        "keyIdea": "Hitachi's software factory worked when it focused on development practices rather than automation, and the concept fell out of fashion in the 1970s as attention shifted to good engineering practices, which could happen again now. Adding targeted 'dark loops' (for example, automated bugfix generation) is a better route than building a fully autonomous 'dark factory'.",
+        "whyItMatters": "Before buying or building an agentic 'software factory', recognise that it rests on version control, CI/CD and verification, and that vendor products still need a lot of customisation before they are ready to use.",
+        "tags": [
+          "ai-agents",
+          "software-engineering",
+          "ci-cd"
+        ],
+        "verifyNotes": "Changed 'across the development lifecycle' to 'in various parts of'; added 'opinionated'; replaced the overgeneralisation that all past software factories worked with the source's specific Hitachi and 1970s points; removed 'testing' from whyItMatters as it was not cited in that context.",
+        "kind": "quick",
+        "title": "What’s a “software factory” anyway?",
+        "source": "The Pragmatic Engineer",
+        "url": "https://newsletter.pragmaticengineer.com/p/what-is-a-software-factory",
+        "track": "career",
+        "publishedAt": "2026-12-08T16:59:28.000Z",
+        "minutes": 17,
+        "whySelected": "A historical and practical look at the 'software factory' idea and what really carries over to AI-era development."
+      },
+      {
+        "id": "9032d87079",
+        "tldr": "Australia Post identified a cyberattack on a Friday, contained it, and disclosed it on Tuesday night, four days later. Attackers accessed the names, addresses and emails of about 5 million customers, plus data on 335,000 current and former staff that could include personal and contact details and employment information, such as salary and superannuation fund name in some cases.",
+        "keyIdea": "No banking, card or identity-document data was accessed, but the breach is large in scale, and the federal opposition criticised the four-day delay before the public was told.",
+        "whyItMatters": "The accessed contact details can be used in scams, which is why Australia Post warned people to be extra vigilant and reminded them it will never ask for personal banking details.",
+        "tags": [
+          "security",
+          "data-breach",
+          "incident-response"
+        ],
+        "verifyNotes": "Specified Tuesday-night disclosure; changed 'exposed' to 'accessed'; hedged staff data with 'could include' as in the source; attributed criticism to the federal opposition; removed the unsupported claim that disclosure speed is scrutinised as closely as containment and the 'ideal raw material' framing.",
+        "kind": "quick",
+        "title": "Australia Post hacked, data of 5M customers accessed",
+        "source": "Hacker News",
+        "url": "https://www.nine.com.au/australia-news/australia-post-hack-cyber-security-incident-5-million-customers-20261208-p61kve.html",
+        "track": "general",
+        "publishedAt": "2026-12-08T15:15:31.000Z",
+        "minutes": 2,
+        "whySelected": "A large consumer data breach, useful for keeping track of current breach patterns."
+      },
+      {
+        "id": "b0757e78c8",
+        "tldr": "The EU Commission and Council are pushing to make Chat Control permanent. It currently exempts providers from ePrivacy rules so they can voluntarily scan private communications not covered by end-to-end encryption for child sexual abuse material, and a leaked draft would let an independent administrative authority, without a court order, order scanning of all users whenever part of a service has been used for such abuse, while not excluding client-side scanning.",
+        "keyIdea": "Client-side scanning inspects messages on the device before they are encrypted, and detection orders covering every user of a service would amount to indiscriminate surveillance, as the Council's own Legal Service concluded in 2023.",
+        "whyItMatters": "Swiss federal police estimate that about 80% of machine-flagged content is not illegal, and more than 600 European cybersecurity and privacy academics warn the system builds permanent surveillance infrastructure, and Europol has already suggested extending detection to terrorism, drug offences and copyright.",
+        "tags": [
+          "privacy",
+          "encryption",
+          "regulation"
+        ],
+        "verifyNotes": "Added that the current scanning is voluntary under an ePrivacy exemption; specified an 'independent' administrative authority and the trigger condition for orders; changed 'sidesteps end-to-end encryption' to the source's description of client-side scanning; specified 'European' academics.",
+        "kind": "quick",
+        "title": "The EU is sneaking Chat Control through the backdoor",
+        "source": "Hacker News",
+        "url": "https://www.thomasfazi.com/p/the-eu-is-sneaking-mass-surveillance",
+        "track": "general",
+        "publishedAt": "2026-12-08T16:59:41.000Z",
+        "minutes": 5,
+        "whySelected": "A policy development on scanning encrypted messages, with direct consequences for end-to-end encryption design."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "bbc5a5529d",
+        "tldr": "Google's BugFixAgent, built on Gemini models, turns security findings, sanitizer crashes and production crash reports into tested, review-ready code changes. Three mechanisms help build reviewer confidence: bi-directional unit tests that prove each fix, a curated knowledge store of lessons from past runs, and repository bindings that enforce team-specific rules.",
+        "keyIdea": "A regression test only proves a fix if it fails without the fix. BugFixAgent runs the new test with the patch applied, where it and the existing tests must pass, and with the code edit reverted, where the new test must fail. A test that passes both ways is flagged as vacuous, and structured feedback is returned so the next attempt can tighten the test or revise the patch within a bounded retry budget.",
+        "whyItMatters": "When a model writes both the fix and its test, the test can compile and pass without ever exercising the defective code path. This matters most for static findings and production crashes, which rarely come with an executable reproducer. The reverse check against the unpatched baseline catches this failure automatically before the patch is routed to team code review.",
+        "tags": [
+          "ai-agents",
+          "testing",
+          "code-review"
+        ],
+        "verifyNotes": "Softened 'reviewers can trust its output' to the source's 'help build reviewer confidence'. Replaced 'per-repository rule files' with 'repository bindings'. Clarified that existing tests must also pass in the forward check and that feedback leads to tightening the test or revising the patch. Added that verification depends on generated tests when no reproducer exists.",
+        "kind": "ai",
+        "title": "Building a bug-fixing agent that proves its patches and gets better as it learns",
+        "source": "Google Cloud SRE/DevOps",
+        "url": "https://cloud.google.com/blog/topics/systems/bugfixagent-uses-gemini-to-automate-patch-remediation-at-scale/",
+        "track": "cloud",
+        "publishedAt": "2026-12-08T17:00:00.000Z",
+        "minutes": 8,
+        "whySelected": "An engineering account of a bug-fixing agent that proves its patches are correct and learns from feedback."
+      },
+      {
+        "id": "f0d583ebb9",
+        "tldr": "Inference engines such as vLLM, TensorRT-LLM, TGI, SGLang and llama.cpp differ in how they manage memory such as the KV cache and share work across hardware, which shapes which workloads each suits. A model too large for one GPU can be split across GPUs with tensor, pipeline or expert parallelism, each of which has its own costs: frequent result exchanges, pipeline bubbles, or queuing on busy experts.",
+        "keyIdea": "Splitting a model across GPUs solves a capacity problem, while replicating a model that already fits solves a throughput problem. A 70B-parameter model at 2 bytes per parameter needs about 140 GB for its weights alone, more than an 80 GB GPU holds, and the engine also needs room for the KV cache and temporary results. Once the model is split, the GPUs must exchange intermediate results repeatedly during decode, which adds communication overhead.",
+        "whyItMatters": "The right engine depends on the model, the available hardware and how quickly the application must respond. The parallelism strategy decides how often GPUs exchange results. Tensor parallelism exchanges results frequently and works best over fast links such as NVLink, while pipeline parallelism leaves later GPUs idle in pipeline bubbles unless work on successive inputs is overlapped.",
+        "tags": [
+          "llm-inference",
+          "gpu",
+          "distributed-systems"
+        ],
+        "verifyNotes": "Replaced 'differ mainly in KV cache, batching and hardware use' with the source's framing about memory and work sharing. Made each parallelism cost specific instead of the vague 'communication and idle-time costs'. Changed 'on every decode step' to 'repeatedly during decode' and added the KV cache and temporary memory needs. Replaced unsupported claims about memory efficiency and latency with the source's selection criteria. Added the overlap mitigation for pipeline bubbles.",
+        "kind": "ai",
+        "title": "How LLM Inference Works at Scale",
+        "source": "Neo Kim System Design",
+        "url": "https://newsletter.systemdesign.one/p/how-llm-inference-works-at-scale",
+        "track": "systems",
+        "publishedAt": "2026-12-08T14:14:06.000Z",
+        "minutes": 9,
+        "whySelected": "A system-design walkthrough of serving LLMs at scale: batching, KV cache, and latency versus throughput."
+      },
+      {
+        "id": "32a73805d6",
+        "tldr": "OpenAI uses Codex and its frontier models to help coordinate responses to critical vulnerabilities: tracing a flaw across products, working out where customers are exposed, and testing protections before a patch is ready. In the NemesIIS case, a chain of logic flaws in .NET on Windows found by Searchlight Cyber allowed unauthenticated remote code execution on the Exchange server tested, but on the SharePoint server tested it required an account with permission to add or edit site content.",
+        "keyIdea": "A single flaw in shared software can carry very different risk in each product, depending on how that product uses the shared code. Confirming that one product is vulnerable says relatively little about another, so each needs its own analysis. Microsoft's later security update indicated the flaw reaches beyond Exchange and SharePoint.",
+        "whyItMatters": "AI is speeding up vulnerability discovery, and attackers will increasingly have the same capabilities, so defenders have a narrowing window to get ahead. For flaws in widely used software, how quickly defenders can act often depends on how quickly many different organisations can work together.",
+        "tags": [
+          "security",
+          "vulnerability-management",
+          "ai"
+        ],
+        "verifyNotes": "Described NemesIIS as a chain of logic flaws in .NET on Windows. Changed 'before a vendor patch ships' to 'before a patch is ready'. Removed the unsupported 'increasingly depends on fast impact analysis' and restated the source's coordination point. Added Microsoft's note that the flaw extends beyond Exchange and SharePoint.",
+        "kind": "ai",
+        "title": "Scaling a coordinated response to critical vulnerabilities",
+        "source": "OpenAI News",
+        "url": "https://openai.com/index/vulnerability-response-with-ai",
+        "track": "ai",
+        "publishedAt": "2026-12-08T18:00:00.000Z",
+        "minutes": 5,
+        "whySelected": "Shows LLM agents used in coordinated vulnerability response, including assessing risk before patches ship."
+      },
+      {
+        "id": "7f54199f24",
+        "tldr": "Ai2 released SPECTER3, four embedding models for scientific papers and patents ranging from 270M to 4B parameters, along with SPECTER-Bench, which has twice as many retrieval tasks as SciRepEval. SPECTER3 reads full papers of up to 32,000 tokens, follows task instructions instead of using adapters, and is trained on real research queries and relevance signals from opt-in Asta logs, plus citations and patents.",
+        "keyIdea": "Off-the-shelf LLM-based embedders now beat SPECTER2 on scientific retrieval, but they are trained on general-purpose queries. SPECTER3 adapts that modern base to scientific search using domain-specific data, InfoNCE contrastive learning (pulling matching query–document pairs together in vector space) and distillation from a stronger reranker. It also adds storage-saving options: Ai2 experimented with Matryoshka embeddings and evaluated binary quantization, which uses 32x fewer bits per dimension.",
+        "whyItMatters": "Research agents must retrieve the right evidence before they can answer a question. At index sizes like Semantic Scholar's, retrieval quality and the storage cost of embeddings must be balanced against each other.",
+        "tags": [
+          "embeddings",
+          "search",
+          "retrieval"
+        ],
+        "verifyNotes": "Merged the tldr from 3 sentences into 2. Stopped grouping InfoNCE and distillation under 'storage-conscious techniques'. Clarified that Matryoshka learning was experimented with and binary quantization was evaluated, not shipped as settled features.",
+        "kind": "ai",
+        "title": "SPECTER3: Embeddings for scientific search and patent retrieval",
+        "source": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/allenai/specter3",
+        "track": "ai",
+        "publishedAt": "2026-12-08T20:06:21.000Z",
+        "minutes": 12,
+        "whySelected": "A new open embedding model for scientific and patent retrieval, relevant to anyone building search or RAG."
+      },
+      {
+        "id": "80e6343e42",
+        "tldr": "OpenRouter's analysis of 3.13 quadrillion tokens across 209 billion requests, from December 2025 to November 2026, shows agentic API keys rising from 19% of tokens in December 2025 to 79% in November 2026. From early January to late November 2026, the average price per million paid tokens fell 84%, from $0.88 to $0.14.",
+        "keyIdea": "Cheaper models explain only a small part of the price drop; most of it came from how models were used. The share of paid input tokens served from cache rose from 28% to 85%, which was the single biggest factor. More traffic also shifted to cheaper open-weight models, and agent traffic pushed the input-to-output token ratio from 11.5 to 45.7.",
+        "whyItMatters": "In October 2026, agentic requests averaged 86,200 tokens versus about 3,500 for human keys. For workloads like these, caching and an input-heavy token mix drove more of the falling average price than cheaper model list prices did.",
+        "tags": [
+          "llm-economics",
+          "ai-agents",
+          "caching"
+        ],
+        "verifyNotes": "Gave the exact analysis window and price-comparison period instead of 'roughly the same period'. Noted that caching was the single biggest driver and that cheaper models explain only a small part. Softened the unsupported 'far more than headline price' to match the source's evidence.",
+        "kind": "ai",
+        "title": "What 3.13 quadrillion tokens processed on OpenRouter show about the AI economy in 2026",
+        "source": "Stripe Engineering",
+        "url": "https://stripe.com/blog/analyzing-quadrillions-of-tokens-processed-on-openrouter-2026",
+        "track": "backend",
+        "publishedAt": "2026-12-08T00:00:00.000Z",
+        "minutes": 5,
+        "whySelected": "A data-driven view of real model usage across 209 billion requests, showing which models and workloads dominate."
+      }
+    ],
+    "concept": {
+      "track": "AI Engineering",
+      "title": "How LLMs Work for an Engineer: Tokens, Context, Sampling, and Their Limits",
+      "minutes": 12,
+      "intro": "An LLM call is your most expensive, slowest, and least predictable dependency, and its behaviour follows a few mechanical facts. Cost is billed per token. Latency splits into prompt processing and output generation. Context has a hard size limit and a softer quality limit. Output is sampled from a probability distribution, not looked up. Once you know these mechanics you can estimate a feature's cost before building it, explain why a 100k-token prompt is slow, debug why the model ignored an instruction in the middle of a long document, and design around hallucination instead of hoping it won't happen.",
+      "sections": [
+        {
+          "heading": "Tokens: the unit of everything",
+          "body": "Models do not read characters or words. They read tokens, which are integer IDs from a fixed vocabulary, usually 32k to 200k entries. The vocabulary is built with byte-pair encoding (BPE) or a similar method: start with bytes, then repeatedly merge the most frequent adjacent pairs found in training data. Common words become one token (' the'), and rare strings split into pieces ('tokenization' might become 'token' + 'ization'). For English prose, a rough rule is 1 token ≈ 4 characters ≈ 0.75 words, so 1,000 words is about 1,300 tokens.\n\nThat ratio varies, and the variation matters for cost. Code, JSON, UUIDs, base64, and long numbers tokenize poorly. A UUID can cost 20 or more tokens. Many non-Latin scripts (Hindi, Thai, and others) can cost 2 to 4 times more tokens than English for the same meaning, which raises both price and latency for those users. Different model families use different tokenizers, so the same prompt has a different token count, and a different cost, per provider. Always measure with the real tokenizer (for example, tiktoken for OpenAI models, or the provider's count-tokens endpoint) rather than counting characters.\n\nTokenization also explains some classic failures. Counting the letters in 'strawberry', reversing strings, and exact digit arithmetic are hard because the model never sees individual characters. It sees chunks. Number tokenization is inconsistent: '1234' and '1235' may split differently. If correctness depends on character-level or arithmetic precision, give the model a tool such as a code interpreter or calculator. Do not rely on the model's own reasoning for this."
+        },
+        {
+          "heading": "Generation: one token at a time, in two phases",
+          "body": "A transformer takes a sequence of tokens and outputs a vector of scores called logits, one per vocabulary entry, for what the next token should be. Generation is autoregressive. The model picks one token, appends it to the sequence, and runs again. A 500-token answer means 500 sequential forward passes. This is why output tokens are slower and usually priced 3 to 5 times higher than input tokens.\n\nInference has two phases with different bottlenecks. Prefill processes the whole prompt in parallel and is compute-bound. It mostly determines time-to-first-token (TTFT), which grows with prompt length: tens of milliseconds for a short prompt, and often several seconds for 100k tokens. Decode generates output tokens one at a time and is memory-bandwidth-bound, because every step must read the model weights plus the cached attention state. Typical decode speeds are 30 to 150 tokens/sec per stream on hosted APIs. So estimate latency as TTFT + (output_tokens / tokens_per_sec). A 1,000-token response at 50 tok/s takes 20 seconds no matter how fast your backend is. Stream responses to the UI, and cap max_tokens.\n\nTo avoid recomputing attention over the whole prefix at every step, servers keep a KV cache, which stores the attention keys and values for every past token. It is large. For a Llama-3-70B-class model (80 layers, 8 KV heads, head dimension 128, 16-bit values), it costs 2 × 80 × 8 × 128 × 2 bytes ≈ 320 KB per token, so a single 128k-token context needs about 40 GB of GPU memory for the cache alone. This is why long-context requests cost more, why providers limit concurrency, and why prompt caching exists. When many requests share an identical prefix, the provider can reuse the computed KV state and charge you much less for those tokens, often around 10% of the normal input price. Practical rule: put stable content (system prompt, tool definitions, reference documents) first, and variable content (the user's question) last, so the prefix stays byte-identical and cacheable."
+        },
+        {
+          "heading": "Context: hard limits and soft limits",
+          "body": "The context window is the maximum number of tokens (input plus output) the model can attend to in one call. Current models range from about 128k to over 1M. The model has no memory between calls. A chat 'remembers' only because your application resends the entire conversation every turn. That means cost per turn grows linearly with conversation length, and total cost across a conversation grows roughly quadratically. A 50-turn agent loop that resends a growing history can cost far more than you expect. You need an explicit strategy: truncation, summarizing older turns, or retrieving only the relevant history.\n\nThe soft limit matters more than the advertised number. Attention compares every token with every other token, so compute grows roughly with the square of the sequence length. Quality also degrades well before the hard limit. Studies such as 'Lost in the Middle' (Liu et al., 2023) found that models use information at the start and end of a long context more reliably than information in the middle. Simple 'needle in a haystack' retrieval tests often pass at full length, but tasks that need reasoning across many scattered facts degrade much sooner. Treat effective context as a fraction of the stated window, and measure it on your own task.\n\nIn practice, more context is not free. It is slower, more expensive, and can be more distracting, because irrelevant retrieved chunks measurably reduce answer quality. Retrieving the best 5 to 10 chunks usually beats dumping 200 pages into the prompt, even when the 200 pages would fit. Put critical instructions at the start or end, not in the middle of a large pasted document."
+        },
+        {
+          "heading": "Sampling: turning probabilities into text",
+          "body": "Logits pass through softmax to become a probability distribution over the vocabulary. Sampling settings then choose a token. Temperature divides the logits before softmax. Values below 1 sharpen the distribution toward the top choice, and values above 1 flatten it toward more random choices. Temperature 0 is treated as greedy decoding: always take the most likely token. Top-k keeps only the k most likely tokens. Top-p (nucleus sampling) keeps the smallest set of tokens whose probabilities sum to p, for example 0.9, so the candidate pool adapts to how confident the model is. Use low temperature (0 to 0.3) for extraction, classification, and code. Use higher values (0.7 to 1.0) when you want varied wording or brainstorming.\n\nTemperature 0 is not a determinism guarantee. Hosted inference batches your request with others, and GPU floating-point arithmetic is not associative. Different batch compositions can change logits slightly, flip a near-tie, and send generation down a different path. Expect occasional different outputs for identical inputs. Design tests and caches accordingly: assert on properties and schemas, not on exact strings, and cache responses yourself if you need reproducibility.\n\nFor machine-readable output, prefer the provider's structured output or JSON-schema mode over 'please return JSON' in the prompt. These modes use constrained decoding, which masks out any token that would violate the grammar at each step, so output is guaranteed to parse. It is still not guaranteed to be correct, so you still validate the values. Also handle the stop reason. If generation ends because max_tokens was reached, you have truncated output, which is a common source of broken JSON in production."
+        },
+        {
+          "heading": "What fundamentally limits them, and how to engineer around it",
+          "body": "An LLM is trained to produce plausible continuations, not true ones. Hallucination is not a bug that will be patched out. It is what happens when the model produces a high-probability sequence that is not supported by the facts it has. Its parametric knowledge also stops at a training cutoff, and it has no built-in signal for 'I don't know'. Mitigations are architectural. Ground answers in retrieved sources and require citations. Constrain the output space. Verify with code, schemas, or a second check. Make 'no answer' an explicit, allowed output.\n\nOther structural limits matter in system design. The model cannot reliably tell instructions apart from data in its context, so any untrusted text (emails, web pages, tool results) can carry prompt injection. Treat model output as untrusted input, and gate dangerous tool calls behind permissions or human confirmation. Behaviour is also sensitive to prompt phrasing and to model version, so a silent provider-side model update can change your results. Pin model versions, and keep an evaluation set of 50 to 200 real cases that you rerun on every prompt or model change.\n\nWhat a 10-year engineer does differently: treat the LLM like an unreliable, slow, metered network service. Budget tokens and latency per request. Set timeouts, retries with backoff for rate limits (429s), and fallbacks to a smaller model. Log prompts, token counts, and stop reasons. Measure quality with evals rather than intuition. Most production problems with LLMs come from treating them as deterministic functions."
+        }
+      ],
+      "diagram": "  \"Hello world\" --tokenizer--> [9906, 1917]\n                                   |\n                   PREFILL (parallel, compute-bound) -> builds KV cache\n                                   |                     sets TTFT\n                                   v\n        +---------------------------------------------------+\n        | DECODE LOOP (sequential, memory-bandwidth-bound)  |\n        |   forward pass -> logits[vocab]                   |\n        |   /temperature -> softmax -> top-k / top-p        |\n        |   sample token -> append -> extend KV cache       |\n        |   repeat until stop token or max_tokens           |\n        +---------------------------------------------------+\n                                   |\n                                   v\n             token IDs --detokenizer--> \"Hi there!\"\n\n  |<---------------- context window (input + output) -------------->|",
+      "commonMistakes": [
+        "Estimating cost and limits from characters or words instead of the real tokenizer, then being surprised by bills or context overflow with JSON, code, IDs, or non-English text.",
+        "Assuming temperature 0 gives deterministic output, then writing exact-match tests or caches that break intermittently because of batching and floating-point nondeterminism.",
+        "Filling the context window because it fits: resending full chat history every turn and pasting whole documents. This increases cost, latency, and lost-in-the-middle errors when targeted retrieval or summarization would work better.",
+        "Asking for JSON in the prompt without schema-constrained output, validation, and a check of the stop reason, so max_tokens truncation and malformed output reach production."
+      ],
+      "interviewQuestions": [
+        "Your chat feature's p95 latency is 12 seconds. How do you break it down and reduce it? Hint: separate TTFT (prefill, grows with prompt length, helped by prompt caching and shorter context) from decode time (output_tokens / tok_per_sec, helped by capping output, streaming, or a smaller model).",
+        "Why might a model with a 1M-token context still give worse answers than a RAG system using 8k tokens? Hint: effective context is lower than advertised, lost-in-the-middle, distraction from irrelevant tokens, plus quadratic attention cost and KV cache memory.",
+        "You need reproducible, machine-parseable output from an LLM in a billing pipeline. How do you design it? Hint: low temperature, schema-constrained decoding, validation plus retry, stop-reason checks, pinned model version, caching your own outputs, and assertions on properties rather than exact strings."
+      ],
+      "questions": [
+        "What are the two phases of LLM inference, what bottlenecks each one, and which latency metric does each mainly drive?",
+        "Using the per-token KV cache formula (2 × layers × kv_heads × head_dim × bytes), roughly how much memory does a 128k-token context need for a Llama-3-70B-class model, and why does that matter operationally?",
+        "How do temperature and top-p each change the next-token distribution, and why can temperature 0 still produce different outputs for the same input?"
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "go over",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ɡoʊ ˈoʊvər/",
+        "syllables": "go o-ver",
+        "meaning": "To review or examine something carefully, often step by step.",
+        "examples": [
+          "Let's go over the deployment plan before we merge anything.",
+          "I went over my notes the night before the interview."
+        ],
+        "synonyms": [
+          "review",
+          "run through",
+          "look over"
+        ],
+        "commonMistake": "Learners confuse it with 'overgo' (not a word) or 'go through' in the sense of suffering; 'go over' means reviewing, while 'go over budget' means exceeding it.",
+        "etymology": "Old English 'gān' (go) + 'ofer' (over, across).",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "come up",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/kʌm ˈʌp/",
+        "syllables": "come up",
+        "meaning": "To arise or be mentioned, often unexpectedly.",
+        "examples": [
+          "The question of on-call rotation came up in the retro.",
+          "Sorry, something came up and I can't make dinner tonight."
+        ],
+        "synonyms": [
+          "arise",
+          "crop up",
+          "be raised"
+        ],
+        "commonMistake": "Don't use it with an object: say 'the issue came up', not 'he came up the issue'. Use 'bring up' when someone raises a topic.",
+        "etymology": "Old English 'cuman' (come) + 'up'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "get stuck",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ɡɛt ˈstʌk/",
+        "syllables": "get stuck",
+        "meaning": "To be unable to make progress on something.",
+        "examples": [
+          "I got stuck on the authentication bug, so I asked Priya for a second pair of eyes.",
+          "We got stuck in traffic for an hour."
+        ],
+        "synonyms": [
+          "hit a wall",
+          "be stalled",
+          "be blocked"
+        ],
+        "commonMistake": "Learners say 'I am stucked'. 'Stuck' is already the past participle: 'I'm stuck' or 'I got stuck'.",
+        "etymology": "From 'stick', Old English 'stician' (to pierce, remain fixed).",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "set aside",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/sɛt əˈsaɪd/",
+        "syllables": "set a-side",
+        "meaning": "To reserve time or resources for a purpose, or to put an issue to one side for now.",
+        "examples": [
+          "Let's set aside the naming debate and focus on the API contract.",
+          "I set aside an hour every Friday for learning."
+        ],
+        "synonyms": [
+          "reserve",
+          "put aside",
+          "earmark"
+        ],
+        "commonMistake": "It does not mean 'cancel'. Setting an issue aside means postponing it, not rejecting it.",
+        "etymology": "Old English 'settan' (to place) + 'aside' (on the side).",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "on purpose",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ɑn ˈpɝpəs/",
+        "syllables": "on pur-pose",
+        "meaning": "Intentionally, not by accident.",
+        "examples": [
+          "We left the cache disabled on purpose so we could measure the raw query time.",
+          "Did you skip breakfast on purpose?"
+        ],
+        "synonyms": [
+          "intentionally",
+          "deliberately",
+          "by design"
+        ],
+        "commonMistake": "Learners say 'by purpose' or 'with purpose'. The idiom is 'on purpose'. 'With purpose' means 'with determination'.",
+        "etymology": "Old French 'porpos' (intention), from Latin 'proponere' (to put forward).",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "weigh in",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/weɪ ˈɪn/",
+        "syllables": "weigh in",
+        "meaning": "To give your opinion in a discussion, especially one already in progress.",
+        "examples": [
+          "Before we decide, I'd like the security team to weigh in.",
+          "Everyone weighed in on where to go for the team dinner."
+        ],
+        "synonyms": [
+          "chime in",
+          "contribute",
+          "give input"
+        ],
+        "commonMistake": "It takes 'on' for the topic: 'weigh in on the design', not 'weigh in the design'.",
+        "etymology": "From boxing and horse racing, where competitors are officially weighed before an event.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "hash out",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/hæʃ ˈaʊt/",
+        "syllables": "hash out",
+        "meaning": "To discuss something thoroughly until you reach agreement or a solution.",
+        "examples": [
+          "Let's grab thirty minutes tomorrow to hash out the schema changes.",
+          "They hashed out the details of the move over coffee."
+        ],
+        "synonyms": [
+          "thrash out",
+          "work out",
+          "settle"
+        ],
+        "commonMistake": "It is informal and implies some back-and-forth debate. Avoid it in formal writing; use 'resolve' or 'agree on' instead.",
+        "etymology": "From 'hash' (to chop finely), from French 'hacher'.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "lay out",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/leɪ ˈaʊt/",
+        "syllables": "lay out",
+        "meaning": "To explain or present something clearly and in an organized way.",
+        "examples": [
+          "In the design doc, I laid out three options and the cost of each.",
+          "She laid out her reasons for leaving the company."
+        ],
+        "synonyms": [
+          "set out",
+          "present",
+          "outline"
+        ],
+        "commonMistake": "Don't confuse it with 'layout' (noun, one word) or 'lay off' (dismiss employees). The verb is two words: 'lay out the plan'.",
+        "etymology": "Old English 'lecgan' (to place) + 'out'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "tangible",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈtændʒəbəl/",
+        "syllables": "tan-gi-ble",
+        "meaning": "Real and concrete enough to be clearly seen or measured.",
+        "examples": [
+          "The migration had a tangible impact: page load time dropped by 40%.",
+          "After weeks of planning, it's nice to see tangible progress on the house."
+        ],
+        "synonyms": [
+          "concrete",
+          "measurable",
+          "real"
+        ],
+        "commonMistake": "Learners say 'tangible' when they mean 'big'. It means concrete and visible, not necessarily large.",
+        "etymology": "Latin 'tangere' (to touch), so literally 'touchable'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "compelling",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/kəmˈpɛlɪŋ/",
+        "syllables": "com-pel-ling",
+        "meaning": "Strong and convincing, so it gets attention or agreement.",
+        "examples": [
+          "The benchmark data made a compelling case for switching databases.",
+          "It's a compelling book; I finished it in two days."
+        ],
+        "synonyms": [
+          "convincing",
+          "persuasive",
+          "powerful"
+        ],
+        "commonMistake": "Don't confuse it with 'compulsory' (required). A compelling argument persuades you; a compulsory task is mandatory.",
+        "etymology": "Latin 'compellere' (to drive together, force).",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "track record",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈtræk ˌrɛkərd/",
+        "syllables": "track rec-ord",
+        "meaning": "The history of someone's past performance or achievements.",
+        "examples": [
+          "I have a track record of shipping reliable features under tight timelines.",
+          "That restaurant has a good track record, so let's try it."
+        ],
+        "synonyms": [
+          "history",
+          "record",
+          "reputation"
+        ],
+        "commonMistake": "It is countable and usually takes 'a': 'a strong track record', not 'strong track records' for one person.",
+        "etymology": "From racing, where a 'track record' is the best time recorded on a particular track.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "low-hanging fruit",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ˌloʊ ˈhæŋɪŋ ˈfrut/",
+        "syllables": "low-hang-ing fruit",
+        "meaning": "Tasks or improvements that are easy to achieve and bring quick benefits.",
+        "examples": [
+          "Adding an index on that column is low-hanging fruit; let's do it first.",
+          "Cutting subscriptions I never use was the low-hanging fruit in my budget."
+        ],
+        "synonyms": [
+          "quick wins",
+          "easy targets",
+          "easy gains"
+        ],
+        "commonMistake": "It is uncountable and singular: 'that's low-hanging fruit', not 'those are low-hanging fruits'.",
+        "etymology": "Metaphor for fruit you can pick without a ladder.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "moving parts",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈmuvɪŋ ˈpɑrts/",
+        "syllables": "mov-ing parts",
+        "meaning": "The separate components or factors in a system or plan that must work together.",
+        "examples": [
+          "This architecture has too many moving parts; every extra service is another thing that can fail.",
+          "Planning a wedding involves a lot of moving parts."
+        ],
+        "synonyms": [
+          "components",
+          "pieces",
+          "variables"
+        ],
+        "commonMistake": "It is almost always plural and used to describe complexity: 'there are a lot of moving parts'.",
+        "etymology": "From mechanical engineering, where moving parts wear out and break.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "regression",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/rɪˈɡrɛʃən/",
+        "syllables": "re-gres-sion",
+        "meaning": "A return to a worse state; in software, a bug where something that used to work stops working.",
+        "examples": [
+          "The new release introduced a performance regression in the search endpoint.",
+          "After the injury, his running times showed a clear regression."
+        ],
+        "synonyms": [
+          "decline",
+          "setback",
+          "relapse"
+        ],
+        "commonMistake": "In software it means a feature broke that previously worked, not any bug. A brand-new feature that never worked is not a regression.",
+        "etymology": "Latin 'regredi' (to go back).",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "stale",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/steɪl/",
+        "syllables": "stale",
+        "meaning": "No longer fresh or current; out of date.",
+        "examples": [
+          "Users were seeing stale data because the cache wasn't being invalidated.",
+          "This bread is stale; let's buy some more."
+        ],
+        "synonyms": [
+          "outdated",
+          "old",
+          "out of date"
+        ],
+        "commonMistake": "Use 'stale' for food that has lost freshness, like bread or chips, and for outdated data. For food that has gone bad, say 'spoiled' or 'off'.",
+        "etymology": "Possibly from Old French 'estaler' (to come to a standstill).",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "interim",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈɪntərɪm/",
+        "syllables": "in-ter-im",
+        "meaning": "Temporary; meant to last only until something permanent is in place.",
+        "examples": [
+          "As an interim fix, we're rate-limiting the endpoint until the rewrite ships.",
+          "She's the interim manager until they hire someone new."
+        ],
+        "synonyms": [
+          "provisional",
+          "temporary",
+          "acting"
+        ],
+        "commonMistake": "As a noun it is used in the fixed phrase 'in the interim' (meanwhile). Don't say 'in interim' without 'the'.",
+        "etymology": "Latin 'interim' (meanwhile).",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "succinct",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/səkˈsɪŋkt/",
+        "syllables": "suc-cinct",
+        "meaning": "Expressed clearly in few words.",
+        "examples": [
+          "Keep the incident summary succinct: what happened, impact, and next steps.",
+          "Her answer was succinct but covered everything."
+        ],
+        "synonyms": [
+          "concise",
+          "brief",
+          "to the point"
+        ],
+        "commonMistake": "It is pronounced 'suk-SINKT', not 'suh-SINKT'. The double c is a hard /k/ sound followed by an /s/ sound.",
+        "etymology": "Latin 'succinctus' (girded up, tucked in).",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "deliberate",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/dɪˈlɪbərət/",
+        "syllables": "de-lib-er-ate",
+        "meaning": "Done consciously and intentionally, often after careful thought.",
+        "examples": [
+          "Keeping the service stateless was a deliberate choice to simplify scaling.",
+          "He spoke in a slow, deliberate way."
+        ],
+        "synonyms": [
+          "intentional",
+          "conscious",
+          "considered"
+        ],
+        "commonMistake": "The adjective ends in /ət/ ('de-LIB-er-it'); the verb 'to deliberate' (to think carefully) ends in /eɪt/. Don't mix the pronunciations.",
+        "etymology": "Latin 'deliberare' (to weigh well), from 'libra' (scales).",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      }
+    ],
+    "grammar": {
+      "topic": "Conditionals: zero, first, second and third, for explaining decisions",
+      "minutes": 6,
+      "explanation": "Conditionals connect a condition (if-clause) with a result. Use them to explain why you chose something, what will happen next, and what you would or would have done differently. 1) ZERO conditional, for general truths and system behavior: If + present simple, present simple. 'If the cache is empty, the service calls the database.' 2) FIRST conditional, for real, likely future situations and plans: If + present simple, will + base verb. 'If we merge this today, QA will test it tomorrow.' 3) SECOND conditional, for hypothetical or unlikely present/future situations and alternatives: If + past simple, would + base verb. 'If we had more time, we would rewrite the auth module.' 4) THIRD conditional, for imagined past situations, regrets and lessons learned: If + past perfect (had + past participle), would have + past participle. 'If we had added monitoring earlier, we would have caught the bug before release.' Key rules: never put 'will' or 'would' in the if-clause. Use a comma when the if-clause comes first; no comma is needed when it comes second ('We will deploy if the tests pass'). 'Unless' means 'if not': 'We won't release unless the tests pass.' In formal speech, 'If I were...' is preferred in the second conditional: 'If I were the tech lead, I would split this ticket.'",
+      "commonErrors": [
+        {
+          "wrong": "If the tests will pass, we will deploy.",
+          "right": "If the tests pass, we will deploy.",
+          "why": "In a first conditional, the if-clause uses present simple, not 'will'."
+        },
+        {
+          "wrong": "If I would have known about the outage, I would have joined the call.",
+          "right": "If I had known about the outage, I would have joined the call.",
+          "why": "The third conditional uses 'had + past participle' in the if-clause, never 'would have'."
+        },
+        {
+          "wrong": "If we have more budget, we would hire another engineer.",
+          "right": "If we had more budget, we would hire another engineer.",
+          "why": "For a hypothetical situation (second conditional), use past simple with 'would', not present simple."
+        },
+        {
+          "wrong": "If we had chosen Postgres, we would avoid this migration.",
+          "right": "If we had chosen Postgres, we would have avoided this migration.",
+          "why": "The result of an imagined past event needs 'would have + past participle'."
+        },
+        {
+          "wrong": "Unless the build doesn't fail, we can release.",
+          "right": "Unless the build fails, we can release. / If the build doesn't fail, we can release.",
+          "why": "'Unless' already means 'if not', so adding 'doesn't' creates a double negative."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "If the request ______ (time out), the client automatically retries it. (general system behavior)",
+          "answer": "times out",
+          "explanation": "Zero conditional: present simple in both clauses for things that always happen."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "If we ______ (finish) the refactor by Friday, we ______ (start) the new feature on Monday.",
+          "answer": "finish; will start",
+          "explanation": "First conditional: a real, likely plan uses present simple + will."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "If I ______ (be) you, I ______ (ask) for a design review before coding.",
+          "answer": "were; would ask",
+          "explanation": "Second conditional for advice: 'If I were you' + would + base verb."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "If we ______ (write) integration tests, we ______ (notice) the API change earlier.",
+          "answer": "had written; would have noticed",
+          "explanation": "Third conditional: imagined past, so had + past participle, then would have + past participle."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "If we would use a message queue, the system would handle traffic spikes better.",
+          "answer": "If we used a message queue, the system would handle traffic spikes better.",
+          "explanation": "Don't use 'would' in the if-clause. A second conditional needs the past simple: 'used'."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "We chose React because if we chose Angular, the team would have needed more training.",
+          "answer": "We chose React because if we had chosen Angular, the team would have needed more training.",
+          "explanation": "This is a past decision, so it is a third conditional: 'had chosen' to match 'would have needed'."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "In a sprint planning meeting, explain why your team should delay a feature release by one week. Describe what will happen if you release now and what will happen if you wait.",
+        "tips": [
+          "Use the first conditional for both options: 'If we release now, ...' / 'If we wait a week, ...'",
+          "Finish with a clear recommendation, such as 'So I suggest we...'"
+        ],
+        "usefulPhrases": [
+          "If we release now, we will risk...",
+          "If we wait one more week, we will have time to...",
+          "On balance, I'd recommend..."
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "Lead a short retrospective on a recent incident or bug. Explain what happened, what you would have done differently, and what the team will do next time.",
+        "tips": [
+          "Use the third conditional for lessons learned, and keep it blame-free ('we', not 'he' or 'she').",
+          "Switch to the first conditional for the action plan: 'If this happens again, we will...'"
+        ],
+        "usefulPhrases": [
+          "If we had set up an alert, we would have caught it sooner.",
+          "Looking back, we could have...",
+          "Going forward, if X happens, we will..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Answer the interview question: 'Tell me about a technical decision you made that you would change today.' Describe the decision, the result, and what you would do differently.",
+        "tips": [
+          "Use a STAR structure: Situation, Task, Action, Result. Then add the lesson with a third conditional.",
+          "Show growth: say what you do now because of that lesson (zero or first conditional)."
+        ],
+        "usefulPhrases": [
+          "At the time, we decided to... because...",
+          "If I had known then what I know now, I would have...",
+          "Now, whenever I start a project, I..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Answer this hypothetical question: 'If you joined our team and found the codebase had no tests, what would you do in your first month?'",
+        "tips": [
+          "Stay in the second conditional throughout: 'I would...', 'I wouldn't...'",
+          "Give 2-3 concrete steps in order, using 'First', 'Then', 'Finally'."
+        ],
+        "usefulPhrases": [
+          "If I joined a team in that situation, I would first...",
+          "I wouldn't try to... all at once; instead I'd...",
+          "That way, if something broke, we would know..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Explain caching simply to a non-technical friend or family member, using an everyday comparison such as keeping snacks in your desk instead of walking to the store.",
+        "tips": [
+          "Use the zero conditional for how it works: 'If the data is already saved, the app shows it instantly.'",
+          "Avoid jargon, or define each technical word in one short sentence."
+        ],
+        "usefulPhrases": [
+          "Think of it like...",
+          "If the app already has the information, it doesn't need to...",
+          "That's why the app feels faster the second time."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Talk to a colleague over coffee about a life or career choice, for example: 'What would you do if you didn't work in software?' or 'If you could live in any city, where would you live?'",
+        "tips": [
+          "Use the second conditional naturally, and contract 'would' to 'I'd' to sound fluent.",
+          "Ask a follow-up question back to keep the conversation going."
+        ],
+        "usefulPhrases": [
+          "If I didn't work in tech, I'd probably...",
+          "Honestly, if I could choose, I'd...",
+          "What about you? What would you do if...?"
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a short Slack message (4-6 sentences) to your manager explaining why you chose one library or tool over another for a task. Include one first conditional and one second conditional.",
+        "tip": "Start with the decision, then give the reason. For example: 'If we used X, we would need to...; with Y, if requirements change, we will be able to...'"
+      },
+      {
+        "prompt": "Write a brief post-mortem summary (5-7 sentences) of a real or imagined production bug. Include what happened, its impact, at least two third conditional sentences about what would have prevented it, and one first conditional for the follow-up action.",
+        "tip": "Keep the tone factual and blame-free. Focus on systems and processes ('If the pipeline had included...'), not on people."
+      }
+    ]
+  }
+}
