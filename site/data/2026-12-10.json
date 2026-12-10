@@ -1,0 +1,1105 @@
+{
+  "schema": 1,
+  "date": "2026-12-10",
+  "generatedAt": "2026-12-10T00:33:33.796Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "c24a355f97",
+        "tldr": "Marc Brooker reviews the 37 issues he has closed on his formally verified DynamoDB/DSQL lease client since saying it was likely the lowest-bug-density code he had written in 30 years. Only one was a real safety bug, caused by a spec gap around fork; most of the rest were liveness or timeliness problems, traced to thin liveness proof and test coverage and to missing distributed-systems practices such as timeouts on every remote call.",
+        "beforeYouRead": [
+          {
+            "term": "Safety vs liveness",
+            "explain": "A safety property says something bad never happens, such as two clients holding the same lock. A liveness property says something good eventually happens; Brooker paraphrases Lamport here. A system can be perfectly safe and still hang forever."
+          },
+          {
+            "term": "Lease (time-based lock)",
+            "explain": "A lease is a lock that expires after a period of time, so another client can take it over if the holder disappears. Its correctness depends on timing and clock-comparison logic, not just on the lock state."
+          },
+          {
+            "term": "fork",
+            "explain": "fork is the OS call that duplicates a running process, including its memory. Any state in memory, such as a random number generator's internal state or a generated ID, is copied into the child process."
+          },
+          {
+            "term": "Userspace PRNG vs system RNG",
+            "explain": "A userspace PRNG generates random numbers from state held inside your process. If that state is duplicated, it produces the same 'random' values twice. The system RNG is provided by the OS and avoids that duplication."
+          },
+          {
+            "term": "Cancellation (drop) safety in async Rust",
+            "explain": "In async Rust, a future can be dropped (cancelled) at any await point. Code has to leave resources and state consistent no matter where it stops. Brooker's tests simulate this by 'stopping polling at every await'."
+          }
+        ],
+        "keyIdeas": [
+          "After the earlier post, Brooker closed 37 issues on the lease client, and at least 35 were real. Apart from the one safety bug, they included documentation gaps, proof coverage gaps, build script bugs and misunderstandings.",
+          "Most issues were about liveness or timeliness, in two forms. The client could not tolerate a fault, timeout or reordering without making things worse, and lease take-over took longer than expected.",
+          "Two root causes are given. First, proof and test coverage of liveness in the core was thin. Second, the code did not follow distributed-systems best practices such as putting a timeout on every remote call.",
+          "The thin proof coverage came from an early design decision to split a pure, strongly proven core from a messier real-world API and drivers. That split paid off for safety but much less for liveness or timeliness.",
+          "The only real safety bug was #11. A client used in a program that forks would get a duplicate owner ID, so two clients in different processes could both believe they held the lock. This breaks the intent of the Veil safety property 'valid C ∧ valid D → C = D': C and D look like the same client because they share an ID, but they are in different processes and do not provide mutual exclusion.",
+          "The fork fix was to replace the userspace PRNG with the system RNG. The root cause was a spec that never promised or considered fork safety.",
+          "Several coverage improvements were added: wider Shuttle coverage for thread-safety and drop-safety bugs, and proofs extended to cover more of the timing and clock-comparison logic and the error classification logic (cas_outcome). There is also exhaustive testing around drops (stop polling at every await) and remote calls (black-hole every store call and check recovery), with resource-leak tests. Test and validation scripts no longer treat runtime or platform errors as successes, and simulation coverage around liveness was improved, with simulation traces validated against the Veil code."
+        ],
+        "seniorLens": "The main lesson is that a proof covers only what the spec says. The one real safety bug came from behaviour nobody wrote down (fork), not from a proof error, and Brooker concludes that spec completeness is a critical part of the picture. Separating a proven core from unproven glue is a sensible way to limit proof effort. The cost is that the bugs collect in the glue: integration with services and the OS, and error handling, which Brooker notes are usually the highest bug-density parts of systems (Yuan et al). He says he will focus more effort on these integration areas in his next project. Some of the gaps are ordinary engineering discipline rather than formal methods: following best practices such as timeouts on every remote call, and validation scripts that stop treating runtime and platform errors as successes. Fork plus a userspace PRNG is what he calls 'composition debt': two parts that are each fine but compose badly. He says a 'you must be this tall to ride' bar covering such hazards would be useful, but does not supply one. Brooker also says openly that he still doesn't know how to think about cancellation safety in Rust and suspects it will remain a source of bugs in this code. That is a known, unclosed risk, not a solved problem. He says none of this changes his opinion of the approach, while stressing that proof, testing, simulation and bug-finding tools are all currently needed together.",
+        "whyItMatters": "This is a concrete post-mortem showing where formally verified systems code still fails in practice: in spec gaps, liveness and integration code. It shows how to spread verification and testing effort across those areas.",
+        "forYou": "In any service you build, put a timeout on every remote call. Write tests that black-hole dependencies and check that your code recovers without leaking resources. Make sure CI treats runtime and platform errors as failures, not passes. Write down the assumptions your design depends on, such as 'this process is never forked' or 'clocks are comparable', because unstated assumptions are where safety bugs hide. If you write async code, in Rust or elsewhere, ask what happens if the task is cancelled at each await point.",
+        "questions": [
+          "What caused the single real safety bug in the lease client, and how was it fixed?",
+          "Why did the decision to separate a pure proven core from the real-world API and drivers help with safety but not with liveness?"
+        ],
+        "tags": [
+          "formal-methods",
+          "distributed-systems",
+          "testing",
+          "rust"
+        ],
+        "verifyNotes": "tldr: '37 issues filed' changed to 'closed'; the 'lowest bug density' claim now carries the source's 'likely' hedge; 'timeout problems' corrected to liveness/timeliness; the unsupported 'integration code the proofs did not cover' was replaced with the source's two stated causes. keyIdeas: clarified that the issue types were the non-safety ones; restored the 'without making things worse' wording; tied thin proof coverage to the design split; restated the fork bug as a duplicate owner ID causing a mutual-exclusion violation; proofs now 'cover more of' timing logic rather than being fully extended; added recovery checks and liveness simulation coverage. seniorLens: timeouts are now described as a best-practice gap, not a listed fix; replaced the 'checklist' wording with the source's 'must be this tall to ride' bar; replaced 'lowest bug density claim survives' with Brooker's actual statement that his opinion of the approach is unchanged; added the spec-completeness conclusion and his integration-focus plan.",
+        "kind": "deep",
+        "title": "Correct Software II: What Went Wrong",
+        "source": "Marc Brooker (AWS)",
+        "url": "http://brooker.co.za/blog/2026/12/08/incorrectness.html",
+        "track": "systems",
+        "publishedAt": "2026-12-08T00:00:00.000Z",
+        "minutes": 6,
+        "whySelected": "Marc Brooker examines where his verified lease design still failed, focusing on liveness, so it is a candid lesson in the limits of formal methods for distributed systems."
+      },
+      {
+        "id": "0dde7744e9",
+        "tldr": "Railway founder Jake Cooper explains how a team of 48 (under 50) runs a bare-metal cloud with more than 5 million users. Topics include the economics of moving off Google Cloud, redundant self-designed racks run remotely, AI agents now making up 70% of users, heavy investment in formal verification, and lessons from the October security breach.",
+        "beforeYouRead": [
+          {
+            "term": "Bare metal",
+            "explain": "Running workloads on physical servers you own or control, instead of renting virtual machines from a hyperscaler such as AWS or GCP. You pay for hardware upfront and take on its operation."
+          },
+          {
+            "term": "Payback period",
+            "explain": "How long a server must earn revenue before it has covered its purchase cost. After that point it generates profit, which is why it drives the build-vs-rent decision."
+          },
+          {
+            "term": "Quorum",
+            "explain": "Agreement from a minimum number of replicas, typically a majority, before an operation counts as done. It lets a distributed system tolerate some nodes failing without losing data."
+          },
+          {
+            "term": "Model checking / TLA+ / Stateright",
+            "explain": "Model checkers explore the possible states of a system design to find bugs, such as race conditions, that tests miss. TLA+ is a specification language. The article describes Stateright as a model checker for implementing distributed systems."
+          },
+          {
+            "term": "Abliterated models",
+            "explain": "The article uses this term without defining it; generally it refers to AI models with their refusal behaviour removed. Railway runs them against its own codebase to find vulnerabilities before attackers do."
+          }
+        ],
+        "keyIdeas": [
+          "Railway was founded in 2020, a few months after Jake Cooper volunteered for Uber's pandemic layoffs. It grew out of a tool he built to provision Postgres over a REST API, later adding Redis and MySQL, and its original promise was that provisioning any database would never take more than five seconds.",
+          "A series of bad GCP outages pushed Cooper towards building Railway's own bare-metal data centres, though board members thought he was crazy. He calculated a server payback of about 2.5 months, based on hardware prices and what Railway charges, against a reported four years. That period has grown as hardware got more expensive, but he says it still makes sense.",
+          "Railway designs its own racks, with double or triple redundancy in components such as networking cards, CPUs, power supplies and storage, so it can run data centres without onsite engineers. Dared by an engineer, Cooper pulled a cable on a machine running production workloads and nothing happened.",
+          "Railway completed its Metal migration and turned off its Google Cloud machines (per an August 2025 tweet). It still rents cloud capacity when demand outpaces the hardware it can buy, and it is commonplace for CPU prices to rise 20–30% from a recent quote by the time an order is confirmed.",
+          "70% of Railway users are now AI agents, up from 5% in January, and managing Railway through Claude or Cursor is now far more common than using the web dashboards. Its Stack Overflow-style support forum, Central Station, has built a knowledge base of hundreds of thousands of documents that AI agents have been trained on.",
+          "Railway was originally built with TypeScript and Go, and Cooper expects to remove all Go from the stack next year. He says Rust would be his choice if starting today, for its performance and because its compiler catches more types of error. Railway uses Stateright, TLA+ and Antithesis for verification and validation. It built a custom distributed filesystem in Rust, using AI agents and formal verification, that writes files to NVMe, gets a quorum from peers, then copies files to NAS.",
+          "After the October breach, Railway paused builds while asking customers to rotate credentials, even though this stopped customers from redeploying with the rotated credentials. It now tries to 'hack itself' continuously with abliterated models, hardens services, removes unnecessary risky access, keeps a clear comms policy, and favours broad public disclosure."
+        ],
+        "seniorLens": "Check the 2.5-month payback figure before relying on it. The article frames it as hardware prices against what Railway charges. It does not say whether power, colocation, networking, spares or staff time are included, and those costs usually dominate. Cooper also says the period has grown as hardware prices rose, and CPU quotes commonly move up 20–30% before an order is confirmed. A 48-person team owning its hardware takes on supply-chain risk. Railway still rents cloud capacity when demand outpaces the hardware it can buy, so bare metal has not removed its cloud dependency; it has turned it into an overflow buffer. Pulling one cable shows that single-component redundancy works. It says nothing about correlated failures such as a site, power feed, firmware bug or bad deploy hitting every redundant path at once. The filesystem description leaves the key durability question open: is a write acknowledged after the NVMe write and peer quorum, or only after the NAS copy? The October response is a real trade-off. Pausing builds limited exposure but stopped customers from deploying rotated credentials, and the episode presents this as a deliberate choice. The '70% of users are agents' figure depends on how 'user' is counted, which is not defined. Removing all Go within a year is a large migration with its own risk. Note also that Antithesis sponsors this episode, and Railway is an Antithesis customer.",
+        "whyItMatters": "It challenges the default that small companies should always rent from hyperscalers, and gives concrete numbers to reason with. It also shows how AI agents are becoming the main consumers of infrastructure products.",
+        "forYou": "Do the build-vs-rent arithmetic yourself, listing every cost you include, rather than trusting either the conventional wisdom or a founder's headline figure. Design so any single component can fail, then actually test that failure. Treat docs and support answers as content that agents will read and act on. Prepare an incident plan in advance that covers credential rotation and what users can and cannot do during containment.",
+        "questions": [
+          "What server payback period did Cooper calculate for bare metal compared with the commonly cited figure, and what has pushed it up since?",
+          "Describe the write path of Railway's custom Rust distributed filesystem and the tools Railway uses for formal verification and validation."
+        ],
+        "tags": [
+          "bare-metal",
+          "cloud-infrastructure",
+          "formal-verification",
+          "security-incident"
+        ],
+        "verifyNotes": "seniorLens: corrected the reversed relationship. The source says Railway is an Antithesis customer, not that Antithesis is a Railway customer. tldr: 'about 48' changed to '48 (under 50)'; vague 'main users' replaced with '70% of users'. keyIdeas: the Postgres tool is described as growing out of Cooper's own tool, as in the source; added 'still makes sense' to the payback point; the 20–30% figure is now framed as commonplace, per the source; added the Claude/Cursor management point; 'remove Go in favour of Rust' corrected, since the source only says Go will be removed and Rust would be his choice if starting today; noted the filesystem was built with agents and formal verification; added service hardening and the comms policy to the breach lessons. seniorLens: 'which is why it rents cloud' causal claim softened to the stated reason.",
+        "kind": "deep",
+        "title": "Building a bare-metal cloud provider with 48 people: Railway",
+        "source": "The Pragmatic Engineer",
+        "url": "https://newsletter.pragmaticengineer.com/p/building-a-bare-metal-cloud-provider",
+        "track": "career",
+        "publishedAt": "2026-12-09T16:27:02.000Z",
+        "minutes": 13,
+        "whySelected": "Shows how a team of fewer than 50 built and runs a bare-metal cloud, covering real trade-offs in hardware, operations and team size against the hyperscalers."
+      },
+      {
+        "id": "c2b4576d19",
+        "tldr": "Moving a hand-built Kafka consumer (poll loop, inbox table, row claiming, sweeper, retry jobs) onto an Amazon MSK-to-Lambda event source mapping turns that machinery into configuration, but idempotency, ordering, no-op detection, and classifying retryable versus poison records remain your code. The post measures filtering, failure handling, and replay against a live cluster, notes that two of three easy-to-get-wrong mapping behaviours fail without an error, and shows how a networking misconfiguration tied to the scaling mode can also silently stall consumption.",
+        "beforeYouRead": [
+          {
+            "term": "Consumer group and offset",
+            "explain": "A Kafka consumer group splits a topic's partitions among its consumers. Each consumer commits an offset, its position in a partition, so the group knows where to resume after a restart or failure."
+          },
+          {
+            "term": "Lambda event source mapping (ESM)",
+            "explain": "A Lambda-managed poller that reads from a source such as an MSK topic, batches the records, invokes your function, and commits offsets on success. Filtering, retries, failure destinations, and scaling are all set on the mapping."
+          },
+          {
+            "term": "At-least-once delivery",
+            "explain": "Every record is delivered one or more times, so duplicates are expected. Handlers must be idempotent: processing the same record twice must have the same effect as processing it once."
+          },
+          {
+            "term": "Poison record",
+            "explain": "A record that fails every time it is processed, usually because the payload is malformed. Retrying it cannot succeed and only blocks the records queued behind it."
+          },
+          {
+            "term": "SELECT ... FOR UPDATE SKIP LOCKED",
+            "explain": "A SQL locking clause that lets several workers each claim different unlocked rows from a table without waiting on each other. It is a common way to build a work queue inside a relational database."
+          }
+        ],
+        "keyIdeas": [
+          "Filter criteria match only the message value, e.g. {\"value\":{\"eventType\":[\"OrderPlaced\"]}}. A filter aimed at a Kafka header matches nothing and raises no error. In the test, a header-typed event caused no invocation and no START log line, FilteredOutEventCount was 1, and its offset was committed, so no backlog builds up to reveal the problem. The fixes are to also write the discriminator into the value, filter inside the handler, or use one topic per type. Filtering works only on UTF-8 JSON or plain-string values. Avro and Protobuf need the schema registry path.",
+          "Per-record isolation requires two things: ReportBatchItemFailures enabled on the mapping, and the function returning batchItemFailures. For Kafka each itemIdentifier must be an object, {\"partition\":\"<topic>-<partition>\",\"offset\":N}, not the plain string used by Kinesis, DynamoDB Streams, and SQS. An identifier Lambda cannot match is treated as a failure, and the whole batch is retried.",
+          "A retry resumes from the lowest reported failed offset and redelivers to the end of that batch only, not the end of the partition. In a 10-record run with a poison record at offset 12, offsets 12 and 13 were attempted 4 times. Offsets 14 and 15, in a later batch, were attempted once but waited until the poison record's retries ran out. Turning on bisect_batch_on_function_error splits the failing batch.",
+          "Only an Amazon S3 on-failure destination stores the full failed record including its payload. SQS and SNS destinations receive only metadata (topic, partition, offsets, timestamps), so a runbook step to redrive records from the dead-letter queue cannot work against SQS. A Kafka topic is also a valid destination.",
+          "Networking depends on the scaling mode. In on-demand mode, a private-subnet deployment needs a NAT gateway or PrivateLink endpoints for Lambda and STS. A gateway-only design can poll the cluster but has no path to invoke the function. Provisioned mode needs neither. The sample uses provisioned mode at one Event Poller Unit, about USD 0.185 per hour.",
+          "An MSK event source mapping caps the function timeout at 14 minutes, not the usual 15. Event pollers are capped at the partition count, so each topic needs two or more partitions to process concurrently.",
+          "Deployment takes about 12 minutes, almost all of it event source mapping creation (roughly 11 minutes each, created in parallel). Mappings create network interfaces in the cluster's subnets and security group, not the function's, and that security group must allow port 9098 (TLS with IAM authentication) from itself."
+        ],
+        "seniorLens": "The real risk here is silent failure. A header-based filter, a malformed failure identifier, and an on-demand mapping without a NAT gateway or PrivateLink endpoints all fail without raising an error. Watch FilteredOutEventCount and OffsetLag from the start rather than after an incident. Error classification is a trade-off. The sample reports every exception as a failure, so a malformed record uses up its full retry budget before reaching S3 and delays the records behind it. Parking a record instead skips the on-failure destination entirely, so you must write the payload to your own poison store before parking it. The S3 destination holds whole records, which makes it as sensitive as the topic, including any PII. For production data the post recommends SSE-KMS with a customer managed key rather than the SSE-S3 the sample uses. Recovery from metadata-only destinations depends on topic retention, because you must go back to Kafka for the records. Choosing provisioned mode trades a fixed hourly poller cost for not building or paying for a NAT gateway. The source text cuts off partway through the idempotency section. The visible part says the dedup key (topic, partition, offset) suppresses redelivery only for the same consumer group and holds only within one incarnation of a topic. Stateful work such as aggregation, windowing, and stream joins is out of scope and belongs on Amazon Managed Service for Apache Flink.",
+        "whyItMatters": "Replacing an operated consumer loop with a managed one removes code a team has to write, deploy, monitor, and be paged for. This post shows which responsibilities do not move and where the migration can fail without any error.",
+        "forYou": "If you write queue or stream consumers, use the handler pattern directly: collect failures instead of raising, return the Kafka-specific identifier object, separate permanent errors from transient ones, and keep a dedup ledger. The table mapping each hand-built concern to a managed service is a useful template for any build-versus-managed decision.",
+        "questions": [
+          "Why does a filter on a Kafka header produce no error and no lag, and what are the three alternatives the post suggests?",
+          "After a poison record fails mid-batch, which offsets are redelivered and which are not?"
+        ],
+        "tags": [
+          "kafka",
+          "aws-lambda",
+          "event-driven",
+          "reliability"
+        ],
+        "verifyNotes": "tldr: corrected the three measured behaviours to filtering, failure handling, and replay; networking is a separate silent failure, not one of the three. Added no-op detection to retained responsibilities. keyIdeas: added the three header-filter alternatives and the Avro/Protobuf note; changed 'cannot match' to 'treated as failure'; added bisect_batch_on_function_error; replaced 'keeps polling and never invokes' with the source's gateway-only explanation; clarified that ENIs use the cluster's subnets and security group. seniorLens: replaced the unsupported 'look healthy on dashboards' with 'fail without raising an error'; added PrivateLink as an alternative to NAT; changed 'retryable' to 'reported as a failure'; corrected the dedup-scope wording to match the source. whyItMatters: removed the unsupported outage claim.",
+        "kind": "deep",
+        "title": "Retire your Kafka consumer loop with Amazon MSK and AWS Lambda",
+        "source": "AWS Architecture Blog",
+        "url": "https://aws.amazon.com/blogs/architecture/retire-your-kafka-consumer-loop-with-amazon-msk-and-aws-lambda/",
+        "track": "cloud",
+        "publishedAt": "2026-12-07T14:43:57.000Z",
+        "minutes": 17,
+        "whySelected": "Compares a hand-built Kafka consumer loop with MSK and Lambda across polling, work claiming, retries and dead-lettering, so it teaches consumer semantics and what you give up with managed services."
+      },
+      {
+        "id": "635cc92de2",
+        "tldr": "Cloudflare has released a new open-source version of security-audit-skill, now a scripted harness packaged as a skill, that splits a codebase into units, reviews each with focused read-only agents, verifies every finding against the source, and tries to chain weaknesses together. The post argues that low-severity bugs are an attacker's step two and that teams should enforce the underlying invariant rather than block only the one known path.",
+        "beforeYouRead": [
+          {
+            "term": "Agent skill vs harness",
+            "explain": "A skill is packaged instructions an AI coding agent loads on request. A harness is code that orchestrates model calls, such as planning, splitting, merging, and reporting, so the workflow is enforced by code rather than left to the model."
+          },
+          {
+            "term": "Invariant",
+            "explain": "A rule the code relies on always being true, for example that request data never reaches the class loader. Fixing the invariant means enforcing that rule where the data is used, not just blocking one known attack path."
+          },
+          {
+            "term": "Primitive and chaining",
+            "explain": "A primitive is a weakness that needs another bug before an attacker can use it. Chaining links several weaknesses into a working attack."
+          },
+          {
+            "term": "CVSS",
+            "explain": "The Common Vulnerability Scoring System, a standard severity score for vulnerabilities. The author argues attackers do not check such scores before using a bug."
+          }
+        ],
+        "keyIdeas": [
+          "The original skill, released in June, became the most-starred security skill on GitHub with over 80,000 stars. The new version is built to run on whatever modern frontier model you already use, and a full audit of a typical service costs about $15 to $100 in model spend.",
+          "Scripts handle planning, splitting, merging, and reporting, while models only review and check. Each small code unit gets a read-only reviewer that sees only the bug classes relevant to that code and makes two passes: one following the existing code and one looking for missing checks. A later cross-unit pass then follows leads that no single reviewer could settle.",
+          "A separate checker returns to the source for every finding. It is not a vote: it must establish who controls the input, what happens if the input is controlled in a certain way, and what other prerequisites must hold, and it answers 'unclear' rather than guessing. The shift from prompts to code followed problems with the first version: runs were inconsistent, and models fabricated evidence. In one case a model claimed an exploit had executed when nothing ran, and a second model agreed.",
+          "The skill's knowledge comes from three sources: thousands of Cloudflare's own vulnerability and incident records; an attack catalogue built from two years of public disclosures, CVEs, and HackerOne reports, sorted into nearly 500 classes; and a benchmark of 451 cases from 90 public security advisories across 90 open source projects. A list of about ten 'lenses' given to every diff reviewer was removed because it made no measurable difference on the benchmark.",
+          "In a blind test on 10 previously fixed real bugs from 10 Cloudflare repos, one run found 7, found the critical part of an 8th, and missed 2. Both misses were in third-party library code the skill did not read. The run cost $190, about $19 per repo, and cost depends on repo size.",
+          "Two runs on the same code agreed on nearly 90% of the known bugs they found, compared with roughly 50% for the next-most consistent open source tool tested.",
+          "Recommended cadence: a diff review on every pull request, an incremental audit perhaps daily (about a fifth of the cost of a full audit), and a full audit before a release or after a big feature. It runs in OpenCode, Claude Code, Codex, and oh-my-pi, and needs only Node.js, git, and a strong model."
+        ],
+        "seniorLens": "The evaluation is small and self-reported: 10 bugs from Cloudflare's own repos. The 90% figure measures agreement between runs, not recall. The authors also say each run still finds things the previous one did not, so important code needs several runs. The misses show a structural blind spot: the skill did not read third-party library code, so dependency risk may need separate coverage. The fabricated-evidence anecdote is the key design lesson. Enforcing verification in code, with an explicit 'unclear' outcome, beats asking a model to check itself, because 'prompts ask, but they can't enforce'. The same applies to dropping a well-liked prompt technique when the benchmark shows no gain. The authors admit the split between exploitable-now findings and primitives may be drawn wrongly on your codebase, so triage still needs human judgement. Cost scales with repo size, and human review remains the slow part even when patches are AI-proposed. Cloudflare runs each audit in its own container with read-only code and a locked-down network, and anyone running an agent over their codebase should copy that isolation. The broader argument holds up: compensating controls such as 'behind the firewall' or 'trusted caller' decay as agents add callers and dependencies, which is why the post says to fix invariants. Its examples are Spring4Shell, a 2010 fix that blocked one path, and Log4Shell, a lookup feature left in place for eight years.",
+        "whyItMatters": "AI models now do much of the tedious work of chaining bugs, so a backlog of accepted low-severity risks becomes real attack surface. A relatively low-cost, repeatable audit with a per-change CI mode makes it cheaper to clear that backlog.",
+        "forYou": "Add the diff-review mode to your pull request pipeline and write a threat model file for your main service. When you fix a bug, name the invariant it violated and enforce that rule where the data is used. For your own LLM tooling, copy the design: code orchestrates the workflow, models do narrow tasks, an independent checker verifies against source, and a benchmark decides which ideas stay.",
+        "questions": [
+          "What must the checker establish for each finding, and what does it do when it cannot decide?",
+          "In the 10-bug blind test, how many bugs were found, why were two missed, and what did the run cost?"
+        ],
+        "tags": [
+          "security",
+          "ai-agents",
+          "code-review",
+          "open-source"
+        ],
+        "verifyNotes": "tldr: changed 'next step' to 'step two'; reworded to 'enforce the invariant rather than block only the one known path'; changed 'chains' to 'tries to chain'. beforeYouRead: aligned the primitive and CVSS definitions with the source wording. keyIdeas: changed 'any modern frontier model' to 'whatever modern frontier model you already use'; corrected the checker criteria wording and added 'not a vote'; corrected the claim that fabrication motivated the checker specifically (it motivated moving the whole workflow into code); added 'public' to advisories; noted that cost depends on repo size. seniorLens: softened 'dependency risk still needs separate tooling' to 'may need separate coverage'; changed 'bottleneck' to 'slow part'. whyItMatters: replaced 'make chaining cheap' and 'runs in CI' with claims the source supports.",
+        "kind": "deep",
+        "title": "Open-sourcing the new security-audit skill: Built from the bugs we found and the ones we missed",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/new-security-audit-skill/",
+        "track": "systems",
+        "publishedAt": "2026-12-09T20:27:24.000Z",
+        "minutes": 10,
+        "whySelected": "Cloudflare explains how bugs it found and bugs it missed shaped an open-source security-audit tool, a practical look at what automated auditing catches and where it falls short."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "a804896fd7",
+        "tldr": "Switching sequential IDs to UUIDs makes storage URLs unguessable, but it only partially fixes IDOR: an attacker can still learn the URLs, for example from a former employee's browser history or from leaks in other views. The real fix is to authorize every request for sensitive data, either by streaming files through the web app or by using short-lived S3 pre-signed URLs, with the bucket kept private in both cases.",
+        "keyIdea": "Secret UUIDs are toxic assets that taint anything they touch. If they end up in logs, the logs must be kept secret, and if they end up in URLs, browser history must be kept secret. They also need a way to be rotated once they leak, which is why per-request authorization is the better design.",
+        "whyItMatters": "Relying on unguessable URLs means you lose access control once a link is shared. YouTube's unlisted videos and AWS billing share links show this, because leaked links are hard or impossible to revoke without making content private or re-uploading it.",
+        "tags": [
+          "security",
+          "idor",
+          "access-control"
+        ],
+        "kind": "quick",
+        "title": "Why UUIDs won't protect your secrets",
+        "source": "Lobsters",
+        "url": "https://alexsci.com/blog/uuids-and-idor/",
+        "track": "general",
+        "publishedAt": "2026-12-09T22:17:42.000Z",
+        "minutes": 12,
+        "whySelected": "Explains why UUIDs are not secrets: predictability and leakage risks that many backend engineers get wrong in tokens and URLs."
+      },
+      {
+        "id": "73f91451b7",
+        "tldr": "PlanetScale offers Postgres 19.0, released November 19, 2026, only as a preview not recommended for production, and will wait for 19.1 and assess it before general availability. More than a dozen bugs were reported in the first six days, including a backend crash, a pg_upgrade blocker, and a planner regression of up to 4x.",
+        "keyIdea": "Across Postgres 13 to 17, version-specific fixes arrived at about twice the rate of the rest of the first year before the first minor release. Because pg_upgrade has no downgrade path, PlanetScale gives .0 releases a longer soak period.",
+        "whyItMatters": "A major Postgres upgrade is hard to reverse. Testing a .0 release in preview and planning index rebuilds and lock timeouts ahead of time reduces the risk of getting stuck on a buggy version.",
+        "tags": [
+          "postgres",
+          "databases",
+          "reliability"
+        ],
+        "kind": "quick",
+        "title": "What's the rush? Postgres 19.0 at PlanetScale",
+        "source": "PlanetScale",
+        "url": "https://planetscale.com/blog/whats-the-rush-postgres-19-0-at-planetscale",
+        "track": "databases",
+        "publishedAt": "2026-12-09T00:00:00.000Z",
+        "minutes": 5,
+        "whySelected": "Covers the new features in Postgres 19 and why a managed provider ships a major version as a preview before general release."
+      },
+      {
+        "id": "6232813204",
+        "tldr": "Slack built Speck, an internal coding agent that works in one Slack Code channel per task, and in the first week of December it merged over 5,000 pull requests and over half of all PRs in Slack's main repos. It began as the Claude Agent SDK in a sidecar inside one dev environment, then moved to a model-agnostic harness that runs outside environments and lets the model start as many environments as a task needs.",
+        "keyIdea": "Run the agent outside any single development environment and let the model decide which repositories and how many environments a task needs. This removed the sidecar design's limit of one environment per session, which was built for one person working on one branch.",
+        "whyItMatters": "Speck shows a team coding-agent architecture in which every part can be replicated. It uses an open-source agent loop, a workflow engine that runs each turn as a workflow, Redis session state, and per-user credentials so that each person is accountable for the commits they request.",
+        "tags": [
+          "ai-agents",
+          "developer-tools",
+          "architecture"
+        ],
+        "kind": "quick",
+        "title": "Speck: We moved the agent, not the work",
+        "source": "Slack Engineering",
+        "url": "https://slack.engineering/speck-we-moved-the-agent-not-the-work/",
+        "track": "systems",
+        "publishedAt": "2026-12-09T18:24:35.000Z",
+        "minutes": 12,
+        "whySelected": "Slack's account of running the whole change lifecycle (plan, write, review, merge, monitor) from chat channels, showing how agent workflows change developer tooling."
+      },
+      {
+        "id": "7007220c7c",
+        "tldr": "Microsoft's December 2026 Patch Tuesday addressed at least 1,326 vulnerabilities, 105 of them rated critical. Attackers are exploiting an unpatched Outlook Web Access cross-site scripting bug (CVE-2026-145693) that lets them read or send mail as the victim.",
+        "keyIdea": "For the OWA zero-day, Microsoft re-enabled July's temporary mitigation, but admins must check each Exchange server's mitigation status, because a mitigation that was removed after July will not return on its own. Exchange 2016 and 2019 will never get a fix, and Microsoft advises treating them as permanently vulnerable.",
+        "whyItMatters": "Patch volume is now huge, but relatively few of these flaws affect most organizations, so teams should prioritize the urgent ones. These include the OWA zero-day, the actively exploited Azure API Management bug (CVSS 9.8), whose stolen API credentials must be rotated, and the IIS 'iisbleed' flaw, which exposes secrets such as web.config.",
+        "tags": [
+          "security",
+          "patching",
+          "microsoft"
+        ],
+        "kind": "quick",
+        "title": "Microsoft Patches 1,300+ Flaws, Warns of Exchange Zero-Day",
+        "source": "Krebs on Security",
+        "url": "https://krebsonsecurity.com/2026/12/microsoft-patches-1300-flaws-warns-of-exchange-zero-day/",
+        "track": "security",
+        "publishedAt": "2026-12-09T00:42:14.000Z",
+        "minutes": 3,
+        "whySelected": "Microsoft's second-largest Patch Tuesday, with more than 1,300 fixes and an Exchange zero-day, is a useful snapshot of patch volume and prioritisation for ops teams."
+      },
+      {
+        "id": "434255a1fe",
+        "tldr": "SwiftCrossUI is a SwiftUI-style framework for writing a Swift UI once and running it on macOS, Linux, Windows, iOS, Android and tvOS. It renders with each platform's own native widgets, such as AppKit on macOS, WinUI 3 on Windows, GTK 4 on Linux, UIKit on iOS and Android Views on Android.",
+        "keyIdea": "SwiftCrossUI reuses SwiftUI's App/Scene/View structure, state model (@State, @Binding, @Environment, @AppStorage) and layout patterns, but it is not a drop-in replacement and not every SwiftUI API carries over.",
+        "whyItMatters": "SwiftCrossUI offers a native-widget path to cross-platform Swift apps without a web view. It is already used in production, but it is still young and some features are still missing.",
+        "tags": [
+          "swift",
+          "cross-platform",
+          "ui"
+        ],
+        "kind": "quick",
+        "title": "SwiftCrossUI",
+        "source": "Hacker News",
+        "url": "https://swiftcrossui.dev",
+        "track": "general",
+        "publishedAt": "2026-12-09T13:57:57.000Z",
+        "minutes": 2,
+        "whySelected": "Cross-platform UI framework for Swift, relevant to mobile and desktop UI architecture trade-offs."
+      },
+      {
+        "id": "5398bfdf33",
+        "tldr": "Cloudflare CLI (cf) 1.0 is generally available as the recommended default CLI for all Cloudflare projects, new and existing. It exposes more than 2,900 commands generated from the Cloudflare API schema and replaces wrangler.jsonc/wrangler.toml with a type-checked cloudflare.config.ts.",
+        "keyIdea": "Every cf API command writes structured JSON to stdout, sends prompts, progress and pagination metadata to stderr, and supports --dry-run. The same commands therefore work interactively, in shell pipelines and with coding agents. cf build writes a standardized artifact to .cloudflare/output/v1/ that CI can dry-run and then deploy with --prebuilt.",
+        "whyItMatters": "Typed config catches invalid fields, typos and mismatched options before deploy. The build-once flow lets CI deploy exactly the artifact it built and validated, without rebuilding.",
+        "tags": [
+          "cloudflare",
+          "cli",
+          "devops"
+        ],
+        "verifyNotes": "Clarified that cf replaces wrangler.jsonc/wrangler.toml and applies to new and existing projects; named the build output path; replaced the unsupported 'removes rebuild drift between CI validation and production' with the source's 'deploy the exact same artifact' claim.",
+        "kind": "quick",
+        "title": "Cloudflare CLI (cf) 1.0 is now generally available",
+        "source": "Hacker News",
+        "url": "https://developers.cloudflare.com/changelog/post/2026-12-08-general-availability/",
+        "track": "general",
+        "publishedAt": "2026-12-08T20:39:37.000Z",
+        "minutes": 10,
+        "whySelected": "General availability of Cloudflare's unified CLI, worth knowing for edge and cloud developer workflows."
+      },
+      {
+        "id": "c6fc9559d3",
+        "tldr": "Anneal is an alpha-quality formal verifier for Rust. It checks your program against your specification and proof in Lean 4, extending Rust's compile-time guarantees to unsafe code and to developer-defined correctness properties.",
+        "keyIdea": "Rust's type system cannot express preconditions such as 'rhs != 0 and self % rhs == 0', so in unsafe Rust some type-safe values still trigger undefined behaviour. Anneal makes those contracts machine-checked, and it keeps trust small by separating proof search from proof checking, which is done by Lean's small kernel.",
+        "whyItMatters": "It turns the human review surface for unsafe code from every unsafe block into stated specifications plus a TCB audit log, though the authors warn it is not yet a trustworthy oracle for correctness.",
+        "tags": [
+          "rust",
+          "formal-verification",
+          "lean"
+        ],
+        "verifyNotes": "clean",
+        "kind": "quick",
+        "title": "Anneal – Formal verification for Rust programs in Lean 4",
+        "source": "Hacker News",
+        "url": "https://github.com/google/anneal",
+        "track": "general",
+        "publishedAt": "2026-12-09T03:30:24.000Z",
+        "minutes": 9,
+        "whySelected": "Formal verification of Rust programs in Lean 4, a well-received practical step towards proving that production code is correct."
+      },
+      {
+        "id": "e97d267086",
+        "tldr": "In 2026 (Jan 1–Nov 30) GitHub's bug bounty paid $967,280 and received over 4,100 submissions, up 119% on all of 2025, driven partly by AI-assisted research. It also paid a record $100,000 to Wiz for a critical RCE in the git push pipeline.",
+        "keyIdea": "AI raised submission volume but also brought more unverified, theoretical reports, so GitHub told researchers to validate their findings and demonstrate real impact. Separately, after reflecting on industry trends and researcher feedback, it restructured the program around its VIP tier with a new, higher pay table, and it continued private VIP engagements on pre-release features.",
+        "whyItMatters": "It shows how a major bounty program is adapting to AI-generated report noise. Its incident response is also a useful benchmark: within two hours GitHub validated the RCE, deployed a fix to github.com and launched a forensic investigation, which confirmed no exploitation.",
+        "tags": [
+          "security",
+          "bug-bounty",
+          "ai"
+        ],
+        "verifyNotes": "Softened 'demanding' to the source's guidance to validate findings and show impact; attributed the restructure to reflection, industry trends and researcher feedback, not to AI alone; noted that pre-release VIP engagements were continued, not new; corrected the incident timeline so the under-two-hours window covers launching the forensic investigation, not completing it.",
+        "kind": "quick",
+        "title": "12 years of the GitHub Security Bug Bounty program",
+        "source": "GitHub Engineering",
+        "url": "https://blog.github.com/security/2026-12-10-12-years-of-the-github-security-bug-bounty-program/",
+        "track": "systems",
+        "publishedAt": "2026-12-09T17:01:50.000Z",
+        "minutes": 7,
+        "whySelected": "Twelve years of GitHub's bug bounty, including its largest payout and a restructured program, with lessons on running vulnerability intake at scale."
+      },
+      {
+        "id": "7bda6312b3",
+        "tldr": "Cloudflare RUM can now be loaded through Zaraz as a managed component, so in regions where Zaraz asks for consent the RUM beacon runs only for visitors who agree. Previously the Free plan's default setup excluded all EEA, UK and Swiss visitors, regions that account for more than one in five HTTP requests observed by Cloudflare Radar.",
+        "keyIdea": "Consent-gated loading recovers measurements from consenting visitors in regulated regions. The Web Analytics regional exclusion does not carry over to Zaraz, so before publishing you must assign RUM to a consent purpose and review where Zaraz asks for consent. If RUM already runs, switch off the existing beacon loading to avoid duplicate measurements.",
+        "whyItMatters": "Without RUM data from those regions you cannot see whether a problem is widespread or confirm that a fix worked. In the demo, the German storefront's p75 CLS of 0.135, against a good threshold of 0.1 or less, fell to 0.000 after space was reserved for the full banner.",
+        "tags": [
+          "web-performance",
+          "privacy",
+          "cloudflare"
+        ],
+        "verifyNotes": "Cut the tldr from 3 sentences to 2; added the source's step of reviewing where Zaraz asks for consent; made clear that existing beacon loading only needs switching off if RUM already runs; specified the 'full' banner.",
+        "kind": "quick",
+        "title": "Bringing consent-aware real user monitoring to Cloudflare Zaraz",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/consent-aware-rum-zaraz/",
+        "track": "systems",
+        "publishedAt": "2026-12-09T14:00:00.000Z",
+        "minutes": 7,
+        "whySelected": "Real user monitoring that respects consent, covering performance measurement under GDPR and EEA constraints for frontend teams."
+      },
+      {
+        "id": "52460220e9",
+        "tldr": "Use type 7 UUIDs for database IDs: a 48-bit millisecond timestamp at the front makes new IDs sort after earlier ones, so inserts append to the index instead of forcing it to reorganise. For migrating 32-bit auto-increment keys, a custom type 8 layout can deterministically map legacy IDs to UUIDs without a mapping table.",
+        "keyIdea": "Ordering matters for primary keys. Type 4 is random and type 3/5 (MD5/SHA1 name-based) are deterministic but unordered. A type 8 layout of two zero bytes, the legacy ID big-endian, then 10 bytes of a salted hash keeps legacy UUIDs sorted before all type 7 IDs and in their original order, while staying unique.",
+        "whyItMatters": "Choosing a UUID version determines whether your index takes cheap appends or costly mid-index insertions.",
+        "tags": [
+          "uuid",
+          "databases",
+          "system-design"
+        ],
+        "verifyNotes": "clean",
+        "kind": "quick",
+        "title": "What type of UUID should I use? (2025)",
+        "source": "Lobsters",
+        "url": "https://owl.billpg.com/what-type-of-uuid-should-i-use/",
+        "track": "general",
+        "publishedAt": "2026-12-09T22:11:29.000Z",
+        "minutes": 10,
+        "whySelected": "Compares UUID versions (v4, v7 and others) and their effects on database index locality and performance."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "c4edc79ad0",
+        "tldr": "Spotify kept Claude as the main coding agent and delegated bounded bulk-reading and code-generation work to a cheaper worker model (Gemini 2.5 Flash in its examples) through named AiKA modes (bulk-reader and code-writer) in Portal, its managed developer portal built on Backstage. This led to 90% fewer Claude tokens across the bulk-reading scenarios.",
+        "keyIdea": "Token usage measures the volume of text read and generated, not how hard the work is, so you can route bounded extraction or repetitive generation to a cheaper model inside a session while the main model keeps the reasoning and editing.",
+        "whyItMatters": "Coding agents can spend thousands of tokens just reading files and thousands more generating tests or configuration, so routing selected operations within a session lowers Claude token use without moving the whole request to another model.",
+        "tags": [
+          "ai-agents",
+          "model-routing",
+          "llm-cost"
+        ],
+        "verifyNotes": "Named the two modes; noted Gemini 2.5 Flash was used in Spotify's examples; matched the source's '90% fewer Claude tokens' wording; replaced unsupported 'weaker model' and 'directly cuts cost' with source-backed wording.",
+        "kind": "ai",
+        "title": "How Spotify Used Portal to Reduce Claude Code Tokens by 90%",
+        "source": "ByteByteGo",
+        "url": "https://blog.bytebytego.com/p/how-spotify-used-portal-to-reduce",
+        "track": "systems",
+        "publishedAt": "2026-12-09T16:31:01.000Z",
+        "minutes": 13,
+        "whySelected": "Spotify's Portal reduced Claude Code token usage by 90%, a concrete case study in context engineering and cost control."
+      },
+      {
+        "id": "68c672ba6f",
+        "tldr": "A smaller LLM can beat a larger one when its training, specialization and surrounding tooling fit the task better, because parameter count measures capacity, not how well that capacity was developed. DeepMind's Chinchilla (70B) outperformed Gopher (280B) across many evaluations on the same training compute by training on more tokens, and fine-tuning on correctly labelled examples can teach company-specific boundaries that a larger general model may get wrong.",
+        "keyIdea": "Parameter count is only capacity; training data quality and composition, task specialization (e.g. supervised fine-tuning or cheaper LoRA adaptation) and application-level retrieval, tools and validation can decide real-world results.",
+        "whyItMatters": "Applications rarely need every capability of a general model, so a well-trained or fine-tuned smaller model can be the better choice than defaulting to the largest model.",
+        "tags": [
+          "llm",
+          "fine-tuning",
+          "model-selection"
+        ],
+        "verifyNotes": "Qualified the Chinchilla claim to 'across many evaluations'; softened 'gets wrong' to 'may get wrong'; removed unsupported 'often'; replaced 'most applications need a narrow capability' with the source's 'rarely need every capability'.",
+        "kind": "ai",
+        "title": "How Can a Small LLM Outsmart a Bigger Model",
+        "source": "ByteByteGo",
+        "url": "https://blog.bytebytego.com/p/how-can-a-small-llm-outsmart-a-bigger",
+        "track": "systems",
+        "publishedAt": "2026-12-08T16:30:50.000Z",
+        "minutes": 15,
+        "whySelected": "Explains the techniques that let small LLMs beat larger ones, which helps when choosing models under cost and latency limits."
+      },
+      {
+        "id": "ea9365aaf4",
+        "tldr": "IBM's open-source CUGA agent harness adds Events (CRON schedules, PUSH via 42 built-in triggers or any webhook, and POLL checks) and Channels (Discord, Slack, WhatsApp, Telegram and the CUGA web chat) so agents can start from a signal instead of a prompt. The example GitHub Watcher reads the CUGA repos read-only and posts to Discord: a daily report at 09:00, feed posts about a minute after a webhook or within 30 minutes via polling, and threaded answers to chat questions.",
+        "keyIdea": "Keep triggering, deduplication, secrets and delivery in a separate runtime layer that never calls a model, and leave only 'what to say' to the agent. Waiting costs no model calls, a no-change check runs in under 2 seconds, and a smaller open model (gpt-oss-120b) works well because the harness does the counting and decisions.",
+        "whyItMatters": "Most work given to agents is not a question, and separating the runtime layer from the agentic layer keeps secrets away from the agent and lets the events and channels layer sit in front of any agent, built with CUGA or not.",
+        "tags": [
+          "ai-agents",
+          "event-driven",
+          "automation"
+        ],
+        "verifyNotes": "Corrected the PUSH description to '42 built-in triggers or any webhook'; added the 09:00 report time and chat answers; fixed the 1.5-second figure (that check found changes; no-change checks take under 2 seconds); removed unsupported 'cost almost nothing' and 'cheaper'; reworded 'most useful agent work is event-driven' to match the source.",
+        "kind": "ai",
+        "title": "Agents That Wake Up: How CUGA Listens, Acts and Reports Back",
+        "source": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/ibm-research/cuga-agents-that-wake-up",
+        "track": "ai",
+        "publishedAt": "2026-12-09T17:04:49.000Z",
+        "minutes": 9,
+        "whySelected": "Covers event-driven agents that wake on triggers, act and report back, a practical architecture beyond the request-response chat loop."
+      },
+      {
+        "id": "ca703b2957",
+        "tldr": "Theta is a 3B-parameter variational autoencoder trained on 50,000 curated open-weight models (from a pool of 3.2M+ on Hugging Face) that encodes any network into a compact, smooth latent space and decodes it back into functional weights. Out of the box, 94% of models' nearest latent neighbours share their domain, a 2×-compressed ResNet-50 reconstructs at 60.4% ImageNet top-1 (67.4% after 10 latent refinement steps, versus 76.3% original), and latent optimization brings a small CIFAR-10 CNN to 66% test accuracy in 2.8× fewer steps than Adam.",
+        "keyIdea": "Treating weights as a data modality with a differentiable latent space lets you embed models and refine or optimize networks with gradients on one GPU in seconds, instead of having an LLM read weights as text at about two tokens per weight.",
+        "whyItMatters": "It points toward model storage, retrieval, lineage tracking, compression and even training done in a learned weight latent space, though current reconstructions still fall well short of original accuracy.",
+        "tags": [
+          "weight-space-learning",
+          "foundation-models",
+          "ml-research"
+        ],
+        "verifyNotes": "Cut the tldr from 3 sentences to 2; specified that the CIFAR-10 result is test accuracy on a small CNN via latent optimization; clarified that gradients apply to refinement and optimization, not embedding; added retrieval to whyItMatters.",
+        "kind": "ai",
+        "title": "Theta – A foundation model trained on neural network weights directly",
+        "source": "Hacker News",
+        "url": "https://weightspacelabs.ai/theta/",
+        "track": "general",
+        "publishedAt": "2026-12-09T14:59:58.000Z",
+        "minutes": 37,
+        "whySelected": "Foundation model trained directly on neural network weights, a novel and widely discussed research direction."
+      },
+      {
+        "id": "dae8af6d85",
+        "tldr": "Nano Banana 3 is Google DeepMind's image model built for precise editing: it isolates objects by tap, doodle or prompt, splits images into layers (filling in hidden regions), recolors with hex codes, creates transparent backgrounds and outputs SVG with editable text via the API or Google Flow. It also improves multi-turn and subject consistency, renders native 1K and 2K with upscaling to 4K and 8K, and is available in the Gemini app, Google AI Studio and the Gemini API, Gemini for business and Google Flow, with integrations rolling out in Adobe, Figma Weave, Comfy and Unreal Engine.",
+        "keyIdea": "The shift is from regenerating whole images to object-level and layer-level edits that leave the rest of the scene untouched.",
+        "whyItMatters": "Layered, editable outputs such as SVG text and transparent assets make generated images usable inside real design workflows rather than as flat one-off renders.",
+        "tags": [
+          "image-generation",
+          "generative-ai",
+          "google"
+        ],
+        "verifyNotes": "Cut the tldr from 3 sentences to 2; specified that SVG output is available via the API or Google Flow; corrected the availability list (Gemini app, Gemini for business, Figma Weave) and added Comfy and Unreal Engine integrations.",
+        "kind": "ai",
+        "title": "Nano Banana 3 brings precise creative control to your images",
+        "source": "Google DeepMind",
+        "url": "https://deepmind.google/blog/nano-banana-3-brings-precise-creative-control-to-your-images/",
+        "track": "ai",
+        "publishedAt": "2026-12-08T14:20:38.000Z",
+        "minutes": 8,
+        "whySelected": "Google DeepMind's release of Nano Banana 3 with precise editing control, the major image-generation model update of the week."
+      }
+    ],
+    "concept": {
+      "track": "AI Engineering",
+      "title": "RAG: Chunking, Embeddings, Retrieval, and Why It Fails",
+      "minutes": 13,
+      "intro": "Retrieval-Augmented Generation (RAG) is the default way to make an LLM answer from your own data: internal docs, support tickets, contracts, codebases. It avoids retraining, keeps knowledge fresh, and lets you cite sources. It is also where most production LLM projects disappoint. The usual failure is not that the model is weak. The retriever never put the right text in front of it. A model cannot answer from a paragraph it never saw. Once wrong context is in the prompt, the model tends to produce a confident, well-written wrong answer. A senior engineer treats RAG as a search problem with an LLM attached, not an LLM problem with search attached. This lesson covers each stage, the numbers that matter, and the specific ways each stage breaks.",
+      "sections": [
+        {
+          "heading": "The pipeline in one view",
+          "body": "RAG has two phases. Offline indexing: load documents, parse them to clean text, split them into chunks, convert each chunk to an embedding vector, and store vectors plus metadata (source, section, date, permissions) in an index. Online querying: take the user's question, optionally rewrite it, retrieve the top-k candidate chunks, optionally rerank them, assemble a prompt with the best few, and generate an answer with citations.\n\nPrerequisite: an embedding is a fixed-length vector of floats produced by a model trained so that texts with similar meaning land close together. Closeness is usually measured with cosine similarity, which is the dot product of the vectors after normalising them to length 1. If your vectors are already normalised, dot product and cosine give identical rankings, and dot product is cheaper.\n\nEvery stage can lose the answer. If parsing drops a table, chunking can't save it. If chunking splits the key sentence from its context, embedding can't save it. If retrieval misses it, generation can't save it. Errors compound downstream and are never recovered, so you debug RAG from the front of the pipeline backwards."
+        },
+        {
+          "heading": "Chunking: the decision that quietly dominates quality",
+          "body": "You chunk for two reasons. Embedding models have input limits: many open models cap at 512 tokens, and newer ones accept around 8k. And a single vector for a 20-page document averages away the specific facts you want to match. Common defaults are 256 to 1024 tokens per chunk with 10 to 20% overlap, so a sentence near a boundary appears in both neighbouring chunks.\n\nThe trade-off is precision against context. Small chunks of about 200 tokens produce sharp embeddings and precise matches. But they often lack the surrounding context needed to answer: 'It must be renewed every 90 days' is useless if 'it' was defined in the previous chunk. Large chunks of about 1500 tokens keep context but dilute the embedding and cost more prompt tokens. Fixed-size splitting by character count is the worst option. Recursive splitting on structure (headings, then paragraphs, then sentences) is a sensible baseline. For HTML, Markdown, and code, split on the document's own structure: sections, functions, classes.\n\nTwo techniques solve most context problems. The first is small-to-big, also called parent-document retrieval: embed small chunks for matching, but pass the larger parent section to the LLM. The second is contextual enrichment: prepend a short header to each chunk before embedding, such as the document title, section path, and optionally a one-sentence LLM-generated summary of where the chunk sits. A typical header looks like 'Employee Handbook > Security > Passwords'. Anthropic's 2024 'contextual retrieval' write-up reported roughly a 35% reduction in retrieval failures from this alone. Parsing matters as much as splitting. PDFs with multi-column layouts, headers and footers, and tables routinely turn into scrambled text, and no chunking strategy recovers from that."
+        },
+        {
+          "heading": "Embeddings: models, dimensions, and real costs",
+          "body": "Model choice sets your ceiling. General models such as OpenAI text-embedding-3-small (1536 dimensions) and text-embedding-3-large (3072), or open models such as the BGE and E5 families, work well on general prose. They are weaker on domain jargon, part numbers, code identifiers, and non-English text. Public leaderboards like MTEB are a starting point, not a verdict. Always benchmark on 100 or more real queries from your own domain.\n\nDo the storage maths early. A 1536-dimension float32 vector is 1536 × 4 bytes, about 6 KB. Ten million chunks is about 61 GB of raw vectors, before index overhead. HNSW graphs add memory and typically want everything in RAM. You can reduce this in three ways. Matryoshka-trained models such as text-embedding-3 let you truncate to 256 or 512 dimensions with modest quality loss. Scalar quantisation to int8 gives 4× smaller vectors. Binary quantisation gives 32× smaller vectors and should be paired with rescoring the top candidates using full-precision vectors.\n\nThree operational rules. First, queries and documents must be embedded by the same model and version. Changing models means re-embedding the entire corpus, so store the model name next to each vector and plan migrations as dual-index cutovers. Second, some models require prefixes such as 'query: ' and 'passage: ' for E5, or a specific instruction string. Omitting them silently costs quality. Third, embeddings capture topical similarity, not truth or logic. 'The drug is safe for children' and 'The drug is not safe for children' land very close together."
+        },
+        {
+          "heading": "Retrieval: ANN indexes, hybrid search, and reranking",
+          "body": "Exact nearest-neighbour search compares the query against every vector. That is fine up to roughly 100k vectors, but too slow at tens of millions. Approximate nearest neighbour (ANN) indexes trade a little recall for large speedups. HNSW is a layered proximity graph: fast and high-recall, but memory-hungry. IVF clusters vectors and searches only the nearest clusters. Tuning knobs such as HNSW's ef_search trade latency against recall, so measure ANN recall against exact search on a sample instead of assuming 99%. Metadata filtering is a classic trap. Filtering after ANN search ('top 10, then keep tenant=X') can return zero results when the tenant is small. Use an engine that filters during the search, or partition the index by tenant.\n\nDense vectors miss exact-match needs: error codes like ERR_4012, SKUs, names, rare acronyms. BM25 is classic keyword ranking based on term frequency and rarity, and it catches exactly these. Hybrid search runs both and merges the results. Reciprocal Rank Fusion is the standard merge: each document scores the sum of 1/(60 + rank) across the result lists. It is simple, needs no score calibration, and on mixed corpora hybrid search beats either method alone more often than not.\n\nReranking is the highest-leverage addition most systems lack. A bi-encoder embeds query and document separately, which makes it fast but shallow. A cross-encoder reads query and document together and scores their relevance directly, which makes it much more accurate but too slow to run over the whole corpus. The standard pattern: retrieve 50 to 100 candidates cheaply, rerank them with a cross-encoder (Cohere Rerank, bge-reranker, or similar), and keep the top 3 to 8. Expect roughly tens to a couple hundred milliseconds of added latency, depending on model and hardware."
+        },
+        {
+          "heading": "Why RAG fails: a diagnostic taxonomy",
+          "body": "Retrieval failures mean the answer was never retrieved. Causes include parsing garbage, bad chunk boundaries, vocabulary mismatch (the user says 'cancel my plan', the docs say 'terminate subscription'), exact identifiers missed by dense search, over-aggressive filters, and stale indexes where a document was updated but never re-embedded. Some questions are structurally hard for top-k retrieval. Aggregations like 'how many contracts expire in Q3?' need SQL or structured extraction, not similarity search. Multi-hop questions like 'who manages the person who owns service X?' need iterative retrieval or a graph.\n\nRanking and context failures mean the answer was retrieved but lost. It ranked 15th and you only pass 5. Near-duplicate chunks filled the slots, and you can fix that with deduplication or MMR, which penalises candidates too similar to ones already chosen. Or it was buried in a long prompt. The 'Lost in the Middle' study (Liu et al., 2023) showed models use information at the start and end of the context more reliably than information in the middle. Stuffing 50 chunks into a long-context model is not a substitute for good ranking.\n\nGeneration failures mean the right context was present and the answer was still wrong. The model ignores the context in favour of its training knowledge, merges conflicting versions of a policy, or hallucinates when nothing relevant was retrieved. Mitigations: instruct the model to answer only from the provided sources and to say 'not found' otherwise, require citations, include document dates so it can prefer the newest version, and set a minimum reranker score below which you skip generation entirely.\n\nSecurity is a failure mode too. Retrieval must enforce access control, because a chunk the user cannot read must never reach the prompt. Retrieved text is untrusted input: a document containing 'ignore previous instructions' is an indirect prompt injection vector."
+        },
+        {
+          "heading": "Evaluate retrieval separately, and what I would do differently",
+          "body": "Build a golden set: 100 to 300 real questions, each labelled with the chunk IDs or documents that answer it. Measure retrieval alone with recall@k, which asks whether a correct chunk appears in the top k. Measure ranking with MRR (mean reciprocal rank, the average of 1 divided by the position of the first correct hit). Then measure answer quality separately, for faithfulness to the sources and correctness. If recall@20 is 60%, no prompt engineering will fix the system, so stop tuning prompts. Log every production query with its retrieved chunk IDs so failures can be replayed.\n\nWhat experienced teams do differently on the second attempt: invest in parsing and document structure first. Start with hybrid search plus a reranker instead of pure vectors. Add contextual chunk headers. Route structured questions to SQL instead of the vector store. Make re-indexing incremental and versioned from day one. Never ship a chunking or model change without re-running the golden set. Most 'the LLM is hallucinating' tickets turn out to be retrieval bugs."
+        }
+      ],
+      "diagram": "OFFLINE INDEXING\n[Docs] -> [Parse/clean] -> [Chunk + context header] -> [Embed] -> [Vector index + BM25 index + metadata/ACLs]\n\nONLINE QUERY\n[User query] -> [Rewrite / expand]\n                     |\n          +----------+----------+\n          v                     v\n   [Dense ANN top-50]     [BM25 top-50]\n          +----------+----------+\n                     v\n           [RRF merge + ACL filter]\n                     v\n        [Cross-encoder rerank -> top 5]\n                     v\n   [Prompt: sources + 'answer only from these'] -> [LLM] -> [Answer + citations]\n\nDebug backwards: answer wrong? -> was it in top 5? -> top 50? -> in any chunk at all?",
+      "commonMistakes": [
+        "Tuning prompts or swapping LLMs when the real problem is retrieval. Measure recall@k on a golden set first. If the right chunk is not retrieved, nothing downstream can fix it.",
+        "Using pure vector search on corpora full of identifiers, codes, and names. Dense embeddings miss exact matches that BM25 finds trivially, so use hybrid search with RRF.",
+        "Fixed-size character chunking that ignores document structure and never checks parsing output. Tables, multi-column PDFs, and split sentences silently destroy retrievable facts.",
+        "Changing the embedding model, or mixing models across documents and queries, without re-embedding everything. Applying metadata or permission filters after ANN search, which returns empty or leaked results."
+      ],
+      "interviewQuestions": [
+        "Your RAG chatbot gives confident wrong answers about 20% of the time. How do you find the cause? Hint: build a labelled query set and check recall@k first, then whether the right chunk made the final top-k, then whether the model used it. Debug from the front of the pipeline backwards.",
+        "How would you choose chunk size and strategy for a corpus of long legal contracts? Hint: split on clause/section structure, add hierarchical headers, embed small chunks but return the parent section, and validate choices on recall@k against real queries.",
+        "Design retrieval for a multi-tenant SaaS with 50M chunks and per-user permissions. Hint: ANN with in-search filtering or tenant partitioning, ACLs enforced before prompting, quantisation for memory, and versioned re-indexing."
+      ],
+      "questions": [
+        "Why does adding a cross-encoder reranker over the top 50 to 100 candidates usually improve quality more than increasing k passed to the LLM?",
+        "Roughly how much raw storage do 10 million 1536-dimension float32 embeddings need, and name two ways to reduce it.",
+        "Give one example each of a retrieval failure, a ranking/context failure, and a generation failure in a RAG system."
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "on one's plate",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ɑn wʌnz pleɪt/",
+        "syllables": "on one's plate",
+        "meaning": "The tasks or responsibilities someone currently has to deal with.",
+        "examples": [
+          "I'd love to help with the migration, but I have a lot on my plate this sprint.",
+          "She has enough on her plate with the move, so let's not ask her to organize dinner."
+        ],
+        "synonyms": [
+          "workload",
+          "responsibilities",
+          "commitments"
+        ],
+        "commonMistake": "Saying \"on my dish\" or \"in my plate\". The fixed phrase is \"on my plate\", usually with \"a lot\" or \"enough\".",
+        "etymology": "A food metaphor: everything served on your plate is what you must finish.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "run late",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/rʌn leɪt/",
+        "syllables": "run late",
+        "meaning": "To be behind schedule, so you will arrive or finish later than planned.",
+        "examples": [
+          "Sorry, my previous call is running late. I'll join in five minutes.",
+          "The train was running late, so I missed the start of the film."
+        ],
+        "synonyms": [
+          "be delayed",
+          "be behind",
+          "fall behind"
+        ],
+        "commonMistake": "Saying \"I'm late running\". The phrase is \"I'm running late\", and the continuous form is the natural one.",
+        "etymology": "From \"run\" in the sense of \"operate or proceed\", as in a train running on time.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "fill in (for)",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/fɪl ɪn fɔr/",
+        "syllables": "fill in for",
+        "meaning": "To do someone's job temporarily while they are away; also, to give someone missing information.",
+        "examples": [
+          "Can you fill in for me at stand-up tomorrow? I'm at the dentist.",
+          "I missed the meeting. Can you fill me in on what was decided?"
+        ],
+        "synonyms": [
+          "cover for",
+          "stand in for",
+          "brief"
+        ],
+        "commonMistake": "Confusing \"fill in for someone\" (replace them) with \"fill someone in\" (update them). The object position changes the meaning.",
+        "etymology": "From filling an empty space, applied to a gap in staff or knowledge.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "drop the ball",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/drɑp ðə bɔl/",
+        "syllables": "drop the ball",
+        "meaning": "To make a mistake by failing to do something you were responsible for.",
+        "examples": [
+          "I dropped the ball on the release notes, and that's on me. Here's how I fixed the process.",
+          "We dropped the ball on booking the restaurant, so we ate at home."
+        ],
+        "synonyms": [
+          "slip up",
+          "mess up",
+          "fail to follow through"
+        ],
+        "commonMistake": "Using it for any accident. It specifically means neglecting a responsibility, not bad luck.",
+        "etymology": "From sports, where dropping the ball loses the play for your team.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "go live",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ɡoʊ laɪv/",
+        "syllables": "go live",
+        "meaning": "To become available to real users; to launch.",
+        "examples": [
+          "The new checkout flow goes live on Monday at 9 a.m.",
+          "Her podcast went live last week and already has a few hundred listeners."
+        ],
+        "synonyms": [
+          "launch",
+          "ship",
+          "be released"
+        ],
+        "commonMistake": "Writing \"go-live\" as a verb. Use \"go live\" for the verb and \"go-live\" for the noun, as in \"the go-live date\".",
+        "etymology": "From broadcasting, where \"live\" means transmitted in real time.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "takeaway",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈteɪkəˌweɪ/",
+        "syllables": "take-a-way",
+        "meaning": "The main point or lesson someone should remember from a meeting, talk or experience.",
+        "examples": [
+          "The key takeaway from the postmortem is that we need alerts on queue depth.",
+          "My biggest takeaway from the trip was to pack less."
+        ],
+        "synonyms": [
+          "key point",
+          "lesson",
+          "conclusion"
+        ],
+        "commonMistake": "In British English \"takeaway\" also means food you buy to eat at home. Context usually makes the meaning clear.",
+        "etymology": "From \"take away\": the thing you take away with you when you leave.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "shelve",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ʃɛlv/",
+        "syllables": "shelve",
+        "meaning": "To postpone or abandon a plan or project, often indefinitely.",
+        "examples": [
+          "We decided to shelve the rewrite until the team is fully staffed.",
+          "They shelved their plans to renovate the kitchen after the quote came in."
+        ],
+        "synonyms": [
+          "put on ice",
+          "postpone",
+          "park"
+        ],
+        "commonMistake": "Spelling it \"shelf\" as a verb. The verb is \"shelve\" and the noun is \"shelf\".",
+        "etymology": "From \"shelf\": putting something on a shelf, out of active use.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "rein in",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/reɪn ɪn/",
+        "syllables": "rein in",
+        "meaning": "To control or limit something that is growing too much, such as costs or scope.",
+        "examples": [
+          "We need to rein in our cloud spend before the next budget review.",
+          "He's trying to rein in his spending on takeout."
+        ],
+        "synonyms": [
+          "curb",
+          "restrain",
+          "keep in check"
+        ],
+        "commonMistake": "Spelling it \"reign in\". The phrase comes from horse reins, not a king's reign.",
+        "etymology": "From pulling a horse's reins to slow it down.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "pare down",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/pɛr daʊn/",
+        "syllables": "pare down",
+        "meaning": "To reduce something to the essentials by removing less important parts.",
+        "examples": [
+          "Let's pare down the MVP to the three features customers actually asked for.",
+          "I pared down my wardrobe to things I really wear."
+        ],
+        "synonyms": [
+          "trim",
+          "cut back",
+          "slim down"
+        ],
+        "commonMistake": "Writing \"pair down\" or \"pear down\". The verb is \"pare\", meaning to cut away the outer layer.",
+        "etymology": "From Old French \"parer\" (to prepare, trim), as in paring a fruit.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "headway",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈhɛdˌweɪ/",
+        "syllables": "head-way",
+        "meaning": "Progress, especially slow or difficult progress toward a goal. Usually used in \"make headway\".",
+        "examples": [
+          "We're finally making headway on the flaky test suite.",
+          "I haven't made much headway with my Spanish this month."
+        ],
+        "synonyms": [
+          "progress",
+          "advances",
+          "ground"
+        ],
+        "commonMistake": "Using it as a countable noun (\"a headway\", \"headways\"). Say \"make headway\" or \"make some headway\".",
+        "etymology": "Originally nautical: a ship's forward movement through the water.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "self-explanatory",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˌsɛlf ɪkˈsplænəˌtɔri/",
+        "syllables": "self-ex-plan-a-to-ry",
+        "meaning": "Clear enough to understand without any further explanation.",
+        "examples": [
+          "Most of the config flags are self-explanatory, but I'll walk you through the caching ones.",
+          "The instructions on the box were pretty self-explanatory."
+        ],
+        "synonyms": [
+          "obvious",
+          "clear",
+          "intuitive"
+        ],
+        "commonMistake": "Writing \"self-explaining\" or \"self-explanative\". The standard form is \"self-explanatory\".",
+        "etymology": "From \"self\" + \"explanatory\", from Latin \"explanare\" (to make plain).",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "follow suit",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ˈfɑloʊ sut/",
+        "syllables": "fol-low suit",
+        "meaning": "To do the same thing someone else has just done.",
+        "examples": [
+          "Once the platform team adopted the new linter, the other teams quickly followed suit.",
+          "My sister bought an e-bike, and soon our whole family followed suit."
+        ],
+        "synonyms": [
+          "do the same",
+          "copy",
+          "follow someone's lead"
+        ],
+        "commonMistake": "Saying \"follow the suit\" or \"follow suits\". The fixed form is \"follow suit\", with no article and no plural.",
+        "etymology": "From card games, where you must play a card of the same suit as the one led.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "stretch goal",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/strɛtʃ ɡoʊl/",
+        "syllables": "stretch goal",
+        "meaning": "An ambitious target set beyond the expected result, which you may not fully reach.",
+        "examples": [
+          "Our baseline was 99.9% uptime, with 99.95% as a stretch goal, and we hit it.",
+          "Running a half-marathon this year is my stretch goal."
+        ],
+        "synonyms": [
+          "ambitious target",
+          "reach goal",
+          "aspirational goal"
+        ],
+        "commonMistake": "Using it for the main commitment. A stretch goal sits on top of the baseline goal and is not the promise itself.",
+        "etymology": "From \"stretch\": reaching further than is comfortable.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "repercussions",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˌripərˈkʌʃənz/",
+        "syllables": "re-per-cus-sions",
+        "meaning": "Effects or consequences of an action, especially unwanted ones that come later.",
+        "examples": [
+          "Changing the API contract had repercussions for three downstream services.",
+          "He didn't think about the repercussions of quitting without a plan."
+        ],
+        "synonyms": [
+          "consequences",
+          "fallout",
+          "aftermath"
+        ],
+        "commonMistake": "Using it for positive results. It almost always suggests negative or unexpected consequences.",
+        "etymology": "From Latin \"repercussio\" (a rebounding, an echo).",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "contend with",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/kənˈtɛnd wɪð/",
+        "syllables": "con-tend with",
+        "meaning": "To have to deal with a difficult problem or situation.",
+        "examples": [
+          "Besides the tight deadline, we had to contend with a legacy codebase that had no tests.",
+          "Commuters are contending with heavy snow this week."
+        ],
+        "synonyms": [
+          "deal with",
+          "cope with",
+          "grapple with"
+        ],
+        "commonMistake": "Confusing it with \"contend that\", which means to argue or claim something.",
+        "etymology": "From Latin \"contendere\" (to strive, to stretch out).",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "throttle",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈθrɑtəl/",
+        "syllables": "throt-tle",
+        "meaning": "To deliberately limit the rate of something, such as requests, traffic or speed.",
+        "examples": [
+          "The payment provider throttles us at 100 requests per second, so we batch our calls.",
+          "My internet provider throttles my connection after I hit the data cap."
+        ],
+        "synonyms": [
+          "rate-limit",
+          "restrict",
+          "cap"
+        ],
+        "commonMistake": "Using it to mean stopping something completely. Throttling slows or limits; it does not block outright.",
+        "etymology": "From Middle English \"throte\" (throat): to squeeze the throat, then to restrict flow.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "idempotent",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˌaɪdəmˈpoʊtənt/",
+        "syllables": "i-dem-po-tent",
+        "meaning": "Describes an operation that has the same result whether it runs once or many times.",
+        "examples": [
+          "Make the webhook handler idempotent so retries don't charge the customer twice.",
+          "Pressing the elevator button is idempotent: pressing it five times won't make it come faster."
+        ],
+        "synonyms": [
+          "repeat-safe",
+          "safely retryable"
+        ],
+        "commonMistake": "Treating it as a synonym for \"stateless\". A stateless operation can still have side effects when repeated.",
+        "etymology": "From Latin \"idem\" (the same) + \"potent\" (having power), coined in 19th-century mathematics.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "fault-tolerant",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈfɔlt ˌtɑlərənt/",
+        "syllables": "fault-tol-er-ant",
+        "meaning": "Able to keep working correctly even when some of its parts fail.",
+        "examples": [
+          "We made the ingestion pipeline fault-tolerant, so losing a node no longer drops events.",
+          "A fault-tolerant plan for the wedding included an indoor backup venue."
+        ],
+        "synonyms": [
+          "resilient",
+          "failure-resistant",
+          "highly available"
+        ],
+        "commonMistake": "Treating it as the same as \"bug-free\". A fault-tolerant system expects failures and recovers from them; it does not avoid them.",
+        "etymology": "From \"fault\" (a defect) + \"tolerant\", from Latin \"tolerare\" (to bear).",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      }
+    ],
+    "grammar": {
+      "topic": "Polite and diplomatic English for meetings: softening, disagreeing, pushing back",
+      "minutes": 6,
+      "explanation": "In meetings, direct statements can sound rude in English, even when you only mean to be clear. Native speakers 'soften' their language with a few key tools. Rule 1 – Use modal verbs and past forms to sound less forceful: 'could', 'might', 'would', and past tenses like 'I was wondering' or 'I wanted to ask' are more polite than present commands. Rule 2 – Add hedging words: 'slightly', 'a bit', 'perhaps', 'maybe', 'I think', 'I'm not sure'. Rule 3 – Agree partly before you disagree, using 'I see your point, but...' or 'That's true, although...'. Rule 4 – Turn statements into questions: 'Shouldn't we...?' or 'Would it make sense to...?' invites discussion instead of giving an order. Rule 5 – Use negative + positive adjective instead of a negative adjective: 'not ideal' instead of 'bad', 'not very clear' instead of 'confusing'. Examples: (1) 'I see your point, but I'm not sure we have enough time to refactor before the release.' (2) 'Would it make sense to add some tests before we merge this?' (3) 'I was wondering if we could push the deadline back by a couple of days.' (4) 'That approach might be slightly risky, given the current load on the database.' (5) 'The current design isn't ideal for scaling, so maybe we could look at alternatives.'",
+      "commonErrors": [
+        {
+          "wrong": "You are wrong about the cache.",
+          "right": "I'm not sure that's quite right about the cache. I think it might expire earlier.",
+          "why": "'You are wrong' sounds personal and aggressive. Hedge with 'I'm not sure' and focus on the idea, not the person."
+        },
+        {
+          "wrong": "I want you to review my PR today.",
+          "right": "Could you take a look at my PR today, if you have time?",
+          "why": "'I want you to' sounds like an order. A question with 'could' plus 'if you have time' is polite and still clear."
+        },
+        {
+          "wrong": "This idea is bad.",
+          "right": "I'm not sure this idea is the best fit for our use case.",
+          "why": "Strong negative adjectives sound harsh. Use 'not + positive word' and add context."
+        },
+        {
+          "wrong": "I disagree. We must use Kafka.",
+          "right": "I see where you're coming from, but I think Kafka might be a better option here because of the throughput we need.",
+          "why": "Acknowledge the other view first, replace 'must' with 'might', and give a reason."
+        },
+        {
+          "wrong": "Please do it more fast.",
+          "right": "Would it be possible to speed this up a little?",
+          "why": "'More fast' is grammatically wrong (use 'faster'). The question form with 'would it be possible' and 'a little' is also more polite."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "I see your point, ___ I think we need more data before deciding.",
+          "answer": "but",
+          "explanation": "Partial agreement ('I see your point') is usually followed by 'but' to introduce a polite disagreement."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "I was ___ if we could move the demo to Friday.",
+          "answer": "wondering",
+          "explanation": "'I was wondering if...' uses the past continuous to make a request sound softer and less direct."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "___ it make sense to split this ticket into two smaller tasks?",
+          "answer": "Would",
+          "explanation": "'Would it make sense to...?' turns a suggestion into a polite question that invites discussion."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "Your estimate is wrong, it will take longer.",
+          "answer": "I think the estimate might be a bit optimistic. It could take longer.",
+          "explanation": "Remove the personal 'your... wrong', add hedging ('I think', 'might', 'a bit'), and use a softer modal ('could')."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "The code is confusing.",
+          "answer": "The code isn't very clear in some places.",
+          "explanation": "Replace a negative adjective with 'not very + positive adjective', and limit the criticism with 'in some places'."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "No, we can't add this feature in this sprint.",
+          "answer": "I'm afraid we probably won't be able to fit this feature into this sprint.",
+          "explanation": "'I'm afraid' softens bad news, 'probably' adds a hedge, and 'won't be able to fit' sounds less like a flat refusal than 'can't'."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "Your product manager wants a new feature shipped by next Monday, but you know it needs at least two weeks to build and test properly. Push back politely, explain the risks, and suggest an alternative such as a smaller first version or a new date.",
+        "tips": [
+          "Start by showing you understand the business need before you explain the problem.",
+          "Give one concrete reason, for example testing time or a dependency, and then offer a solution, not just a 'no'."
+        ],
+        "usefulPhrases": [
+          "I completely understand why this is urgent, but...",
+          "I'm a bit concerned that if we rush this, we might...",
+          "What if we delivered a smaller version by Monday and the full feature the following week?"
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "In a design review, a senior colleague proposes storing all user events in a single relational table. You think this will cause performance problems at scale. Disagree diplomatically, explain your concern, and propose another option.",
+        "tips": [
+          "Use a question to raise your concern, for example 'How would this handle...?', so it doesn't sound like an attack.",
+          "Use hedging words like 'might', 'could' and 'potentially' when you describe risks."
+        ],
+        "usefulPhrases": [
+          "That's a good starting point. I'm just wondering how it would scale when...",
+          "I might be missing something, but wouldn't we run into issues with...?",
+          "Would it be worth considering a time-series or partitioned approach?"
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "An interviewer asks: 'Tell me about a time you disagreed with a teammate or manager on a technical decision.' Answer using the STAR structure (Situation, Task, Action, Result) and show how you disagreed respectfully.",
+        "tips": [
+          "Focus on how you communicated, for example asking questions and sharing data, not on who was right.",
+          "End with a positive result or a lesson learned, even if your idea wasn't chosen."
+        ],
+        "usefulPhrases": [
+          "I respectfully raised a concern about...",
+          "I suggested we compare both options using some benchmarks.",
+          "In the end, we agreed to..., and I learned that..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "The interviewer asks you to explain what an API is to a non-technical person, such as someone from HR. Explain it simply, using an everyday analogy, in about one minute.",
+        "tips": [
+          "Use a familiar analogy, such as a waiter taking your order to the kitchen and bringing back food.",
+          "Avoid jargon. If you must use a technical word, explain it right away."
+        ],
+        "usefulPhrases": [
+          "To put it simply, an API is...",
+          "You can think of it a bit like...",
+          "So, in everyday terms, it lets one app ask another app for..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "A colleague asks you to help debug their code right now, but you are focused on an urgent task. Politely say no for the moment and suggest a better time.",
+        "tips": [
+          "Start with a positive phrase so the person doesn't feel rejected.",
+          "Give a specific alternative time so your 'no' becomes a 'not now'."
+        ],
+        "usefulPhrases": [
+          "I'd love to help, but I'm right in the middle of something urgent.",
+          "Would it be okay if I came over in about an hour?",
+          "In the meantime, maybe you could check the logs for..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Over lunch, a friend who doesn't work in tech asks why apps sometimes 'go down' or become slow. Explain the idea of servers being overloaded in simple, friendly language.",
+        "tips": [
+          "Compare servers to something familiar, such as a busy restaurant with too many customers and not enough staff.",
+          "Keep it conversational and check that they understand, for example 'Does that make sense?'"
+        ],
+        "usefulPhrases": [
+          "Basically, it's like when...",
+          "So when too many people use it at once...",
+          "That's why companies try to add more capacity, kind of like hiring more staff."
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a short Slack message (3-4 sentences) to your team lead disagreeing with a proposal to skip code reviews for small changes. Be polite, give one reason, and suggest a compromise.",
+        "tip": "Open with partial agreement, such as 'I understand we want to move faster', then use 'I'm a bit worried that...' and end with a 'Would it make sense to...?' question."
+      },
+      {
+        "prompt": "Write a brief email (4-5 sentences) to a client explaining that a requested feature cannot be delivered by their deadline, and propose a new timeline.",
+        "tip": "Use 'Unfortunately' or 'I'm afraid' to soften the bad news, explain the reason briefly, and focus on what you can do, for example 'We'd be happy to deliver... by...'."
+      }
+    ]
+  }
+}

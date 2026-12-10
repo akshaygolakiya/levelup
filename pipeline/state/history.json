@@ -242,7 +242,26 @@
     "f0d583ebb9",
     "32a73805d6",
     "7f54199f24",
-    "80e6343e42"
+    "80e6343e42",
+    "c24a355f97",
+    "0dde7744e9",
+    "c2b4576d19",
+    "635cc92de2",
+    "a804896fd7",
+    "73f91451b7",
+    "6232813204",
+    "7007220c7c",
+    "434255a1fe",
+    "5398bfdf33",
+    "c6fc9559d3",
+    "e97d267086",
+    "7bda6312b3",
+    "52460220e9",
+    "c4edc79ad0",
+    "68c672ba6f",
+    "ea9365aaf4",
+    "ca703b2957",
+    "dae8af6d85"
   ],
   "words": [
     "nuance",
@@ -478,7 +497,25 @@
     "stale",
     "interim",
     "succinct",
-    "deliberate"
+    "deliberate",
+    "on one's plate",
+    "run late",
+    "fill in (for)",
+    "drop the ball",
+    "go live",
+    "takeaway",
+    "shelve",
+    "rein in",
+    "pare down",
+    "headway",
+    "self-explanatory",
+    "follow suit",
+    "stretch goal",
+    "repercussions",
+    "contend with",
+    "throttle",
+    "idempotent",
+    "fault-tolerant"
   ],
   "seenTitles": [
     {
@@ -1695,6 +1732,101 @@
       "id": "80e6343e42",
       "title": "What 3.13 quadrillion tokens processed on OpenRouter show about the AI economy in 2026",
       "date": "2026-12-09"
+    },
+    {
+      "id": "c24a355f97",
+      "title": "Correct Software II: What Went Wrong",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "0dde7744e9",
+      "title": "Building a bare-metal cloud provider with 48 people: Railway",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "c2b4576d19",
+      "title": "Retire your Kafka consumer loop with Amazon MSK and AWS Lambda",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "635cc92de2",
+      "title": "Open-sourcing the new security-audit skill: Built from the bugs we found and the ones we missed",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "a804896fd7",
+      "title": "Why UUIDs won't protect your secrets",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "73f91451b7",
+      "title": "What's the rush? Postgres 19.0 at PlanetScale",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "6232813204",
+      "title": "Speck: We moved the agent, not the work",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "7007220c7c",
+      "title": "Microsoft Patches 1,300+ Flaws, Warns of Exchange Zero-Day",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "434255a1fe",
+      "title": "SwiftCrossUI",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "5398bfdf33",
+      "title": "Cloudflare CLI (cf) 1.0 is now generally available",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "c6fc9559d3",
+      "title": "Anneal – Formal verification for Rust programs in Lean 4",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "e97d267086",
+      "title": "12 years of the GitHub Security Bug Bounty program",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "7bda6312b3",
+      "title": "Bringing consent-aware real user monitoring to Cloudflare Zaraz",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "52460220e9",
+      "title": "What type of UUID should I use? (2025)",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "c4edc79ad0",
+      "title": "How Spotify Used Portal to Reduce Claude Code Tokens by 90%",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "68c672ba6f",
+      "title": "How Can a Small LLM Outsmart a Bigger Model",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "ea9365aaf4",
+      "title": "Agents That Wake Up: How CUGA Listens, Acts and Reports Back",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "ca703b2957",
+      "title": "Theta – A foundation model trained on neural network weights directly",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "dae8af6d85",
+      "title": "Nano Banana 3 brings precise creative control to your images",
+      "date": "2026-12-10"
     }
   ]
 }
