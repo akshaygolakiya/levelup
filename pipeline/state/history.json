@@ -261,7 +261,26 @@
     "68c672ba6f",
     "ea9365aaf4",
     "ca703b2957",
-    "dae8af6d85"
+    "dae8af6d85",
+    "49ee4bdd34",
+    "eedcfc101b",
+    "8c1be17c4b",
+    "8f66322f3b",
+    "63e9e8b4aa",
+    "a11d57f90e",
+    "a60e0ad801",
+    "0fd77dbf1b",
+    "b853306c11",
+    "6a01b309cf",
+    "6574d83f37",
+    "684990a884",
+    "9f60b26a61",
+    "30156ebfee",
+    "6426c15ceb",
+    "86761cf8ba",
+    "943cb21e64",
+    "d144f5d457",
+    "cf110853a2"
   ],
   "words": [
     "nuance",
@@ -515,7 +534,25 @@
     "contend with",
     "throttle",
     "idempotent",
-    "fault-tolerant"
+    "fault-tolerant",
+    "bring up",
+    "run out of",
+    "put off",
+    "on short notice",
+    "elaborate on",
+    "mindful",
+    "subtle",
+    "compound",
+    "action item",
+    "retrospective",
+    "oversee",
+    "champion",
+    "be on the hook for",
+    "bottom line",
+    "decommission",
+    "observability",
+    "migrate",
+    "safeguard"
   ],
   "seenTitles": [
     {
@@ -1827,6 +1864,101 @@
       "id": "dae8af6d85",
       "title": "Nano Banana 3 brings precise creative control to your images",
       "date": "2026-12-10"
+    },
+    {
+      "id": "49ee4bdd34",
+      "title": "What we learned from scaling Git to 40 million repos in 3 months",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "eedcfc101b",
+      "title": "Oblivious HTTP (OHTTP): Raising the Bar for Privacy at Meta",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "8c1be17c4b",
+      "title": "Update on the May 2026 GitHub security incident",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "8f66322f3b",
+      "title": "The Full Spectrum Of Data Consistency Models",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "63e9e8b4aa",
+      "title": "Introducing Cloud Workload Security: A policy check before cloud changes",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "a11d57f90e",
+      "title": "GitLab pushes a prompt injection to every instance",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "a60e0ad801",
+      "title": "Unpatched Critical Vulnerabilities in Orjson",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "0fd77dbf1b",
+      "title": "Cisco Secure Email Gateway: unauthenticated root RCE under active exploitation",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "b853306c11",
+      "title": "Cloudflare's forced withdrawal of 1.1.1.1 from Belgium",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "6a01b309cf",
+      "title": "A 10x faster Hebrew Date algorithm",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "6574d83f37",
+      "title": "Programming Vehicles in Games",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "684990a884",
+      "title": "Fortinet confirms FortiManager auth bypass exploited in the wild (CVSS 9.6)",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "9f60b26a61",
+      "title": "GitHub Sponsors took a $1k fee on a $1k donation",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "30156ebfee",
+      "title": "Approaching security as risks accelerate.",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "6426c15ceb",
+      "title": "Decision Models for Security: Gemini Leads, Jev Is Leaky and Clef Costs Double",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "86761cf8ba",
+      "title": "Inside Lovable: Engineering the $13B Vibe Coding Machine — A Latent Space × Syntax.fm Special",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "943cb21e64",
+      "title": "Gemini Transcribe 1",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "d144f5d457",
+      "title": "The Open Data Behind Nemotron Models",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "cf110853a2",
+      "title": "Training the next Olmo with Google Cloud TPUs",
+      "date": "2026-12-11"
     }
   ]
 }

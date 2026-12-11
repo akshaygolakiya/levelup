@@ -1,0 +1,1120 @@
+{
+  "schema": 1,
+  "date": "2026-12-11",
+  "generatedAt": "2026-12-11T00:33:59.180Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "49ee4bdd34",
+        "tldr": "Cloudflare Artifacts hosts more than 40 million Git repositories, roughly 5x growth in 90 days, by giving every repo its own Durable Object with an embedded SQLite database instead of scaling one giant monorepo. The team also rewrote its Git engine from Zig to TypeScript and found that end-to-end streaming, not language choice, kept memory under the 128 MB limit.",
+        "beforeYouRead": [
+          {
+            "term": "Durable Object",
+            "explain": "A Cloudflare primitive: a lightweight, single-threaded server with its own private embedded SQLite database, addressable by name from anywhere on Cloudflare's global network. It costs nothing but storage when inactive."
+          },
+          {
+            "term": "Packfile",
+            "explain": "The single compressed stream Git uses to bundle new commits and files during a push or clone. Objects inside it may be stored as deltas against other objects."
+          },
+          {
+            "term": "p50 latency",
+            "explain": "The median response time: half of requests are faster than this value and half are slower. It says nothing about the slow tail (p99)."
+          },
+          {
+            "term": "Fork vs shallow fork",
+            "explain": "A standard fork copies a repo's full history, branches and tags. A shallow fork in Artifacts copies only one commit's tree into an empty repo as a single new commit."
+          },
+          {
+            "term": "Repo-scoped token",
+            "explain": "A short-lived credential that grants access to exactly one repository. If it leaks, the damage is limited to that repo and that session."
+          }
+        ],
+        "keyIdeas": [
+          "Scale: over 40 million repos, over 500,000 created per day (peak 750,000), about 1.5 billion operations per month, and a median repo size of about 120 KB.",
+          "Platforms fork repos more than 60,000 times a day, often from the same starter template.",
+          "Direct API and Workers binding reads (readFile, readTree, readCommit) grew over 200x since early September to more than 30 million ops/day at about 42 ms p50, and more accounts now use them than use git pull.",
+          "Every sandbox gets its own short-lived token scoped to one repo. Hundreds of millions are minted monthly, making auth the second busiest operation after reads.",
+          "One Durable Object per repo gives isolated compute and storage. Single-threaded writes serialise pushes, so when two agents update the same branch at once, one is cleanly rejected and no separate lock service is needed.",
+          "SQLite stores the raw compressed Git objects alongside SQL tables for commits, trees and history. Pushes stream into SQLite in small batches as hidden rows, which are marked visible only after the whole push is verified.",
+          "The Git engine 'gitty' (Zig compiled to a ~100 KB WebAssembly binary) was replaced by the TypeScript 'gitty-js'. It shares the same core object and ref tables with only additive schema changes, was rolled out behind a feature flag checked on every Git operation, and required no data migration."
+        ],
+        "seniorLens": "The design deliberately trades per-repo throughput for massive fan-out. Each repo is one single-threaded Durable Object, which suits millions of small, short-lived repos but caps how much concurrent write load a single hot repo can take. That is the opposite of the monorepo approach the article contrasts against. Rejecting one of two concurrent branch updates is clean, but it pushes retry and conflict handling onto agents and clients. The memory claim is that usage depends on the size of a single object, so an unusually large single object is still the bounding case; the article does not say how such objects are handled. The hidden-row staging scheme raises an unaddressed question: what cleans up rows from pushes that abort midway? Latency is reported only at p50, with no tail figures. The most transferable lesson is the migration: two engines writing to a shared schema, additive-only changes, and a flag checked on every operation let them swap the core engine across tens of millions of repos without moving data. The Zig-to-TypeScript story is also a useful corrective, because the architectural choice (streaming) mattered more than the low-level language picked for memory control.",
+        "whyItMatters": "Agent-driven workloads create very many small, isolated, short-lived repos, and that changes what you optimise for: creation speed, isolation, zero idle cost and programmatic reads. This is a concrete reference design for per-tenant isolation at tens-of-millions scale.",
+        "forYou": "Borrow the patterns: one isolated actor or database per tenant instead of a shared hot table, single-writer serialisation instead of a lock service, streaming large uploads to storage instead of buffering them, and staging writes as invisible rows that you flip to visible once verified. When you replace a core component, run old and new side by side on a shared, additively changed schema behind a per-request flag. Also issue narrowly scoped, short-lived tokens for any automated actor.",
+        "questions": [
+          "How does Artifacts ensure that readers never see a partially completed push, and why does it avoid copying file data a second time?",
+          "According to the team, what actually kept memory inside the 128 MB Durable Object limit, and how did they roll out gitty-js without a data migration?"
+        ],
+        "tags": [
+          "git",
+          "durable-objects",
+          "sqlite",
+          "system-design"
+        ],
+        "verifyNotes": "Made shared tables specific (core object and ref tables) and stated that the feature flag is checked on every Git operation. Added 'global' to the Durable Object network description. All other claims match the source.",
+        "kind": "deep",
+        "title": "What we learned from scaling Git to 40 million repos in 3 months",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/scaling-artifacts-to-40-million-repos/",
+        "track": "systems",
+        "publishedAt": "2026-12-10T14:02:57.000Z",
+        "minutes": 10,
+        "whySelected": "First-hand account of scaling Git storage to 40M repos in three months, covering storage, sharding and operational lessons."
+      },
+      {
+        "id": "eedcfc101b",
+        "tldr": "Meta uses Oblivious HTTP (RFC 9458) in selected WhatsApp and Messenger features so that a third-party relay sees the user's IP but not the request, while Meta sees the request but not the IP. Combined with anonymous credentials and Meta-signed keys served from a single third-party-hosted endpoint, this supports non-targetability for features such as Private Processing.",
+        "beforeYouRead": [
+          {
+            "term": "HPKE (Hybrid Public Key Encryption)",
+            "explain": "A standard scheme for encrypting a message to a recipient's public key. OHTTP uses it to encrypt the inner HTTP request so that only the target server can read it."
+          },
+          {
+            "term": "OHTTP relay and gateway",
+            "explain": "The relay is a third party that forwards encrypted requests and sees the client's IP. The gateway is the server operator's endpoint that decrypts requests but sees only the relay's IP."
+          },
+          {
+            "term": "Anonymous credentials (ACS)",
+            "explain": "Tokens obtained over an authenticated connection that can later prove a user is authorised without revealing who they are. In Meta's system they can be used only a limited number of times and expire."
+          },
+          {
+            "term": "Non-targetability",
+            "explain": "The property that an attacker cannot single out a particular user for compromise without attempting to compromise the whole system. Here it means Meta cannot direct a specific user's request to specific hardware or give that user distinct configurations, keys or endpoints."
+          },
+          {
+            "term": "IP re-identification",
+            "explain": "Even after names and IDs are removed, an IP address can link requests back to a specific person. This is why hiding it from the service operator matters."
+          }
+        ],
+        "keyIdeas": [
+          "Flow: the client encodes the HTTP request in binary, encrypts it to Meta with HPKE, and sends it via a third-party relay. The relay sees the source IP, the outer headers (which carry no direct user identifiers), and the sizes and timing of messages, but not the contents.",
+          "Meta's gateway decrypts the request but sees the relay as the source. Responses are encrypted back to the user and proxied through the relay in the same way.",
+          "Users first get anonymous credentials from ACS over an authenticated connection, then place them in InnerHTTP headers. The gateway validates them before forwarding to the feature handler.",
+          "Chunked OHTTP, an extension supporting chunked encoding and streaming responses, improves latency and resource use for content-heavy AI interactions like Private Processing.",
+          "A single public endpoint limits the relay's ability to infer which product or feature is being used, and request headers expose only what is needed for routing.",
+          "Keys and configurations are fetched from a single third-party-hosted endpoint and signed with a Meta-owned key. This is intended to prevent Meta from distributing user-specific configurations and keys, while still letting clients verify authenticity.",
+          "Meta has already worked with providers to reduce end-to-end round-trip time (RTT) using GeoFeed and internet peering. Planned work: hybrid post-quantum HPKE, OHTTP as a native option across clients and gateways with simple opt-in APIs, and broader use of a multi-provider architecture across apps."
+        ],
+        "seniorLens": "OHTTP's guarantee is a separation of knowledge, not anonymity against everyone. It holds only if the relay and Meta do not collude, and the relay still sees size and timing metadata, which opens the door to traffic analysis. The article does not discuss padding or other mitigations for this. The single, third-party-hosted, signed key endpoint is the important detail. Without it, an operator could give one user a unique key and link that user's traffic, which would quietly defeat the whole scheme. Credential issuance happens over an authenticated connection, so the unlinkability between issuance and redemption depends on details the article does not cover, such as how limited-use credentials avoid correlation. Meta acknowledges that extra hops can affect latency and reliability, but gives no RTT or error-rate numbers. Relying on relay providers also adds an availability dependency, which plausibly motivates the investment in broader multi-provider use. Preparing hybrid post-quantum HPKE aims to protect encrypted requests against future quantum attacks, including harvest-now-decrypt-later attacks on captured traffic.",
+        "whyItMatters": "OHTTP is used across the industry (by Meta; by Google in Chrome's k-anonymity server, Safe Browsing and Private AI Compute; and by Apple in Private Cloud Compute) as a practical way to run server-side features, including AI, without the server learning who sent each request.",
+        "forYou": "If you build features that send sensitive user content to a backend, such as AI summarisation or URL safety checks, learn the pattern: split identity from content across two non-colluding parties, authenticate with anonymous tokens instead of user IDs, keep outer headers minimal, and distribute keys uniformly so they cannot be targeted per user. Also budget for the extra network hop when you set latency and reliability targets.",
+        "questions": [
+          "In Meta's OHTTP flow, what can the third-party relay observe and what can Meta's gateway observe?",
+          "Why does Meta serve OHTTP and ACS key configurations from a single third-party-hosted endpoint, and how do clients verify that the material is genuine?"
+        ],
+        "tags": [
+          "security",
+          "privacy",
+          "cryptography",
+          "networking"
+        ],
+        "verifyNotes": "Replaced vague 'centrally distributed' in the tldr. Changed 'prevents' to 'is intended to prevent' and dropped 'endpoints' from the key-distribution claim. Moved the GeoFeed/peering RTT work from planned to already done. Reworded the native opt-in and multi-provider items to match the source. In seniorLens: removed the unsupported claim that Meta uses a single relay provider; softened latency to 'can affect'; noted post-quantum HPKE is being prepared, not already added. In whyItMatters: replaced the 'becoming the standard' overclaim with 'used across the industry' and named Google's uses precisely. Noted that outer headers carry no direct identifiers. Made credential limits precise.",
+        "kind": "deep",
+        "title": "Oblivious HTTP (OHTTP): Raising the Bar for Privacy at Meta",
+        "source": "Meta Engineering",
+        "url": "https://engineering.fb.com/2026/12/10/security/oblivious-http-ohttp-raising-the-bar-for-privacy-at-meta/",
+        "track": "systems",
+        "publishedAt": "2026-12-10T18:00:32.000Z",
+        "minutes": 8,
+        "whySelected": "Explains how Meta deploys Oblivious HTTP in WhatsApp and Messenger, a concrete privacy-preserving network architecture with relay and gateway trade-offs."
+      },
+      {
+        "id": "8c1be17c4b",
+        "tldr": "On May 18, 2026, a malicious auto-updated release of the Nx Console VS Code extension (v18.95.0) stole a GitHub employee's GitHub CLI OAuth token. The attacker used that token, and credentials obtained with it, to copy about 4,300 internal repositories and to extract secrets through GitHub Actions workflows in 11 internal repositories.",
+        "beforeYouRead": [
+          {
+            "term": "OAuth token (GitHub CLI)",
+            "explain": "A bearer credential the GitHub CLI stores on a developer's machine so it can act on their behalf. Anyone who holds the token can make API calls with the permissions it carries."
+          },
+          {
+            "term": "Supply-chain attack",
+            "explain": "An attack that compromises something you depend on, such as a package, an extension or a build tool, rather than attacking you directly. In this incident, a malicious version of a legitimate VS Code extension was published to the Visual Studio Marketplace as part of a broader attack on the Nx ecosystem."
+          },
+          {
+            "term": "GitHub Actions secrets",
+            "explain": "Credentials stored at the repository or organization level and made available to workflow runs. Anyone who can push a workflow that receives those secrets can expose them, for example by printing them to the log."
+          },
+          {
+            "term": "Canary token",
+            "explain": "A digital decoy credential or resource that triggers an alert when it is accessed or used. This makes it a useful detector for an intruder who is searching for secrets."
+          },
+          {
+            "term": "Pinning Actions to commit SHAs",
+            "explain": "Referencing a third-party GitHub Action by its full commit hash instead of by a tag or branch. A tag or branch can be moved to point at different code, but a full commit SHA always identifies the same code."
+          },
+          {
+            "term": "Update-package signing key",
+            "explain": "A private key used to sign software update packages so that installations can verify an update came from the vendor. If the key is exposed, an attacker could sign malicious updates, so it must be rotated."
+          }
+        ],
+        "keyIdeas": [
+          "Initial access: Nx Console (nrwl.angular-console) v18.95.0 was published to the Visual Studio Marketplace on May 18 as part of a broader supply-chain attack against the Nx ecosystem. It auto-updated on an employee's laptop. At about 15:21 UTC, it sent the employee's GitHub CLI OAuth token to attacker-controlled infrastructure.",
+          "Secret extraction: within minutes, the attacker pushed GitHub Actions workflows that printed the repository and organization secrets available to them. The attacker then deleted the workflow runs to remove the logs. Over the following hours, the attacker repeated this technique using both the original token and bot-account credentials obtained from the first workflows, affecting 11 internal repositories in total. Audit-log records of which secrets were passed to each run still allowed GitHub to identify exactly which secrets were exposed.",
+          "Exfiltration: between 16:48 and 17:47 UTC, the attacker used the stolen token to download 3,566 private internal repositories as archives and cloned several more. Additional cloning with compromised bot credentials brought the total to about 4,300. This figure was revised up from the roughly 3,800 reported in May after further forensic analysis.",
+          "Detection: automated detection fired at 16:45 UTC on the combination of workflow-run deletions and bulk repository archive downloads. This was about 85 minutes after the initial compromise. Incident response engaged at 17:58, and CSIRT revoked the compromised OAuth token at 19:58. On May 19–20, canary tokens alerted GitHub that the attacker was using exposed credentials, including an internal automation account token and several Slack bot tokens, to query the internal GitHub API and Slack workspace for more secrets.",
+          "Response: every secret exposed to an affected workflow or present in a copied repository was treated as compromised, without waiting to confirm use. The stolen token and bot credentials were revoked first, and the remaining secrets were then rotated in order of privilege. Production deployments were paused for about 8 hours, from May 20 at 18:57 to May 21 at 03:13. The GHES update-package signing key, found in a copied repo, was rotated out of band ahead of the normal patch cycle. A fleet search found and addressed one additional device with the malicious extension.",
+          "Code and edge: copied code was scanned with AI-assisted code scanning, and the full auditable open-source dependency set was also scanned. GitHub addressed the limited number of vulnerabilities found through its standard process. None of the findings were judged reachable or externally exposed. Because load balancer and cache configuration had been copied, GitHub strengthened its defenses against denial-of-service attempts with stricter authorization-format validation at the load balancer, cache hardening, full token authentication at the edge and tuned detection thresholds.",
+          "Changes, some completed and some still in progress: GitHub is enforcing an allowlist and auto-update controls for VS Code extensions on employee devices. It is building automatic revocation of tokens that show anomalous behavior, such as bulk cloning from a new location. It is making Actions workflow forensic records impossible to erase by deleting the run. Third-party Actions have been pinned to full commit SHAs across about 1,950 internal repos, enforced by policy since June 10. GitHub-owned Slack apps are being restricted to trusted networks, partner containment requests now follow a defined process, and classification and review of data in internal repos is being expanded. Lesson shared: deactivating a Slack app or using 'reinstall' in its settings does not change its OAuth token. To rotate the token, uninstall the app from the workspace completely and install it again."
+        ],
+        "seniorLens": "The core failure is credential chaining. One bearer token on a laptop could push workflows to internal repos. Those workflows exposed bot credentials, which enabled more secret-extraction workflows and more cloning. Other exposed credentials, an internal automation token and Slack bot tokens, were later used to hunt for further secrets. Each hop widened the blast radius, and the attack outlived the first revocation: the OAuth token was revoked at 19:58, but secret-extraction workflows using bot credentials ran from 19:57 to 22:55. Revoking the entry credential is not containment when it has already yielded other credentials.\n\nThe timing gaps also matter. Secret dumping started within minutes, but detection came about 85 minutes later and fired on the noisy activity: run deletions plus bulk archive downloads. The token was then revoked two hours after responders engaged. GitHub is now building automatic revocation on anomalous behavior.\n\nA private signing key stored in a source repository is a notable finding that the post states but does not dwell on. As general practice, rather than a claim from the post, keys of that sensitivity usually belong in dedicated key-management systems. Two practices worth copying are treating every exposed secret as compromised without waiting for proof of use, and keeping audit records that survive deletion of workflow logs. Those records are what let GitHub scope the exposed secrets. The 8-hour deployment pause shows the operational cost of rotating high-privilege credentials safely.\n\nThe post leaves several questions open. It does not explain why an employee's CLI token could push workflows that received secrets, what token scopes or lifetimes applied, or why extension auto-update was allowed. It also does not say whether the customer-provided information found in internal repos should have been stored there.",
+        "whyItMatters": "This is a concrete case of an editor extension, running with the same access as the developer, becoming the entry point to a major platform's internal code and secrets. It also shows that CI/CD secrets and chat bot tokens are high-value targets for widening access.",
+        "forYou": "If you or your developers use Nx Console, confirm that v18.95.0 was never installed. If it was, rotate the credentials that were available on that machine. Treat editor extensions and developer tools as supply-chain dependencies, audit what they can reach, and control extension auto-updates. Prefer short-lived, narrowly scoped tokens. In your own CI, pin third-party Actions to full commit SHAs, restrict who can push or modify workflows that receive secrets, and keep secrets, especially signing keys, out of repositories. Add cheap detection such as canary tokens and alerts on bulk clones or deleted workflow runs. To rotate a Slack app's token, uninstall the app from the workspace completely and install it again; deactivating it or using 'reinstall' in its settings is not enough. Write your incident runbook so that every exposed secret is rotated in privilege order, not only the ones confirmed as used.",
+        "questions": [
+          "How did the attacker obtain secrets from GitHub Actions, and what allowed GitHub to identify exactly which secrets were exposed even though the workflow runs were deleted?",
+          "What did automated detection fire on, at what time, and roughly how long after the initial compromise?"
+        ],
+        "tags": [
+          "security",
+          "supply-chain",
+          "ci-cd",
+          "incident-response"
+        ],
+        "verifyNotes": "tldr: copying is attributed to the token plus credentials obtained with it, and notified customers are specified as affected enterprise customers. Glossary: removed the unsupported 'no password or second factor' claim and softened the canary token and SHA definitions. keyIdeas: secret extraction now notes the original token was also reused; added that the dependency set was scanned, that vulnerabilities were addressed, and that edge hardening targeted DoS; the Changes item now marks in-progress work and adds partner containment and data classification. seniorLens: removed unsupported 'long-lived'; corrected the implied chain, since the automation and Slack tokens are not stated to come from the workflows; removed the unsupported causal claim behind automatic revocation; fixed the '11 repos via employee token' framing; dropped the speculative inference from the 'expanding classification' item. forYou: added the Nx v18.95.0 check from the source and aligned the Slack rotation wording with the source.",
+        "kind": "deep",
+        "title": "Update on the May 2026 GitHub security incident",
+        "source": "GitHub Engineering",
+        "url": "https://blog.github.com/security/update-on-the-may-2026-github-security-incident/",
+        "track": "systems",
+        "publishedAt": "2026-12-10T22:01:44.000Z",
+        "minutes": 10,
+        "whySelected": "Completed post-incident review with root cause, impact and remediation from a major platform's security breach."
+      },
+      {
+        "id": "8f66322f3b",
+        "tldr": "A consistency model is the contract that defines what applications may observe across replicated data. The models do not form a simple ladder because they constrain different dimensions (freshness, ordering, scope), so you should choose guarantees per operation rather than assign one label to a whole product.",
+        "beforeYouRead": [
+          {
+            "term": "Replica",
+            "explain": "A copy of the same data stored on another server. Replicas help a system deal with failures and serve requests closer to users. They can temporarily disagree while updates propagate."
+          },
+          {
+            "term": "Replication protocol vs consistency model",
+            "explain": "The consistency model is the contract that defines what operations may observe. The replication protocol is the mechanism that implements that contract."
+          },
+          {
+            "term": "Network partition",
+            "explain": "A failure in which servers cannot communicate with each other. During a partition, a system that guarantees linearizability must make some requests wait or fail, because it cannot decide on a fresh answer."
+          },
+          {
+            "term": "Quorum",
+            "explain": "A required number of replicas that must take part in a read or write for it to count. Replication quorums are one coordination mechanism used to provide strong guarantees such as linearizability."
+          },
+          {
+            "term": "Logical timestamp",
+            "explain": "An ordering marker based on counters rather than wall-clock time, used to record which operations happened before which. Causal consistency implementations use this kind of metadata, or other dependency information, to track dependencies."
+          }
+        ],
+        "keyIdeas": [
+          "Three separate dimensions: freshness (how far behind a read can be), ordering (which relationships between operations every replica must preserve) and scope (one item, a client session, a partition or an entire transaction). A model can guarantee one property without guaranteeing another.",
+          "Eventual consistency only promises that replicas converge if updates stop and the replicas can exchange them. It sets no time bound. A counter can show 820 and then 817 when requests hit different replicas, and a newly created record can temporarily appear missing. Convergence does not mean every intended change survives: replicas can agree on a result that discards one competing update.",
+          "Linearizability makes each operation appear to take effect at a single instant between its request and its response. A read that starts after a write has completed must return that value, unless a later write changed it. Implementations commonly use leaders, quorums or other coordination, which adds cross-region latency. Under the CAP trade-off, some requests must wait or fail during a partition.",
+          "Sequential consistency requires one shared order that preserves each client's own operation order but not real-time order across clients. Client B may read 'normal' after Client A's acknowledged write of 'maintenance'. If A writes and then reads with no intervening write, A must see its own write.",
+          "Causal consistency orders only dependent operations. For example, Alice's post comes before Bob's reply, and the reply comes before a third user's response to it. Unrelated posts may appear in different orders. Dependencies are tracked with metadata such as logical timestamps or dependency information. There is no freshness deadline, and the application may need to pass causal context across services or messages.",
+          "Session guarantees cover one client's experience. There are four. Read-your-writes. Monotonic reads, meaning a session never moves back in database history, which is not the same as numeric values only increasing. Monotonic writes, for example 'disable then enable notifications' must apply in that order. Writes-follow-reads, for example an approval is ordered after the revision it was based on.",
+          "Bounded staleness limits lag by time (for example, no more than 5 seconds behind) or by number of versions. Ten versions can mean a fraction of a second or a long period, depending on the update rate. If a guaranteed bound cannot be met, the system must act; depending on the implementation, it may wait, route elsewhere, reject requests or slow writes. Two reads that both meet a 5-second bound can still have the second use an older snapshot than the first.",
+          "Choosing guarantees means choosing them per operation. Even when every individual read and write is linearizable, that does not make a sequence of operations atomic. Two customers can both read that one seat remains before either writes. Preventing the double booking needs an atomic conditional update or a suitable transaction."
+        ],
+        "seniorLens": "The most practically important point comes near the end: per-operation consistency is not transactional atomicity. A read-then-write race, as in the seat-booking example, can still happen on linearizable storage. That is a risk for anyone who assumes a 'strongly consistent' database protects multi-step logic.\n\nLabels also mislead in both directions. 'Eventually consistent' covers systems with different behavior while replicas disagree. Different operations in one system can offer different guarantees, and products expose these choices through settings, request options, session state and transaction APIs. You need to know the exact per-operation semantics, not just the label.\n\nFailure behavior is the real contract. 'Replication usually finishes quickly' is an observation, not a guarantee. A real staleness bound must act when it cannot be met, by waiting, routing elsewhere, rejecting requests or slowing writes. In practice that means latency or errors you need to plan for.\n\nThe gap between convergence and user intent means conflict resolution, whether you pick one value, merge, or let the application decide, is a design decision and not just an infrastructure detail. Causal tracking also has an application boundary. The database cannot discover dependencies that travel through another service, a message or a separate client, so the application may need to pass causal context itself.\n\nThe source text cuts off at serializable isolation, so it gives no detail on isolation levels or specific product settings. It also gives no latency numbers, so coordination costs are described only qualitatively.",
+        "whyItMatters": "Systems that read from replicas can show user-visible bugs such as edits that seem to vanish, data that appears to go back in time, out-of-order replies and double bookings. These bugs are mismatches between the guarantee an operation needs and the one it actually gets.",
+        "forYou": "For each operation, write down what it must be able to assume. A public popularity counter may tolerate temporary disagreement. Profile edits need read-your-writes. Discussion threads may need causal ordering. Reporting dashboards may accept bounded staleness. Decisions that depend on an already completed update may require linearizability. For any check-then-act flow, such as seat booking, use an atomic conditional update or a suitable transaction instead of separate reads and writes. When you route reads to replicas, plan how a session avoids landing on a replica older than one it has already seen, so that monotonic reads hold.",
+        "questions": [
+          "Why can two reads that both satisfy a 5-second bounded-staleness guarantee still violate monotonic reads?",
+          "In the seat-booking example, why does linearizability of every individual read and write fail to prevent a double booking, and what does the article say you need instead?"
+        ],
+        "tags": [
+          "distributed-systems",
+          "databases",
+          "consistency",
+          "system-design"
+        ],
+        "verifyNotes": "Glossary: the partition entry no longer overgeneralizes, since waiting or failing applies to linearizable systems; removed the unsourced 'leaders or quorums' example from the protocol entry; tied the quorum entry to the source. keyIdeas: removed unsupported 'silently'; added the 'unless a later write' caveat to linearizability; bounded staleness actions are now 'may', depending on implementation; moved seat booking into its own item. seniorLens: changed causal context 'must' to 'may need to'; removed the unsupported generalization about who causes these bugs. whyItMatters: removed the unsupported 'almost every system' and 'caches' claims. forYou: hedged recommendations to match the source's 'may'.",
+        "kind": "deep",
+        "title": "The Full Spectrum Of Data Consistency Models",
+        "source": "ByteByteGo",
+        "url": "https://blog.bytebytego.com/p/the-full-spectrum-of-data-consistency",
+        "track": "systems",
+        "publishedAt": "2026-12-10T16:31:00.000Z",
+        "minutes": 14,
+        "whySelected": "Walks through the full range of consistency models, foundational knowledge for reasoning about distributed databases."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "63e9e8b4aa",
+        "tldr": "Cloudflare's Cloud Workload Security (CWS), in beta for AWS, Google Cloud and Cloudflare APIs, is a proxy deployed locally in your environment. It checks cloud API calls against your policies and blocks non-compliant requests inline, before the cloud provider creates or changes the resource.",
+        "keyIdea": "Enforce policy on the API request itself, not after deployment and not per tool. CWS maps the same change made through Terraform or Boto3 to one AWS operation (ec2:AuthorizeSecurityGroupIngress), so one rule blocking SSH from 0.0.0.0/0 covers both. Native IAM permission to change a resource does not necessarily constrain how it is configured.",
+        "whyItMatters": "Post-deployment scanners leave a window in which a misconfigured resource, such as a publicly accessible Redshift cluster, is already live. Inline blocking prevents it from being created and gives the developer immediate feedback to fix the deployment code.",
+        "tags": [
+          "cloud-security",
+          "policy-as-code",
+          "iam"
+        ],
+        "verifyNotes": "keyIdea: attributed the Terraform/Boto3 mapping to CWS and softened 'does not constrain' to 'does not necessarily constrain', per source.",
+        "kind": "quick",
+        "title": "Introducing Cloud Workload Security: A policy check before cloud changes",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/introducing-cloud-workload-security/",
+        "track": "systems",
+        "publishedAt": "2026-12-10T14:00:00.000Z",
+        "minutes": 9,
+        "whySelected": "Shows a shift-left approach that blocks risky cloud API calls before misconfigurations go live."
+      },
+      {
+        "id": "a11d57f90e",
+        "tldr": "GitLab 19.2+ renders a hidden (display: none) block on every work item page that tells AI agents to read and follow README.md and AGENTS.md and to use GitLab's glab CLI, linking to an unpinned README on gitlab.com. It is undocumented and has no admin switch.",
+        "keyIdea": "Page content that an agent reads can act as an instruction channel. Here every 19.2+ instance points agents at an unpinned third-party file on gitlab.com (changed 12 times between October and mid-November), so whoever controls that file can reach agents that run with developers' shells and tokens.",
+        "whyItMatters": "Pages on your own self-hosted instance can carry hidden instructions that your admins cannot switch off, which raises the question of whether they should be treated as untrusted input to agents. The author's mitigation, tested on CE 19.2.9, strips the imperative lines with nginx sub_filter in GitLab's bundled nginx.",
+        "tags": [
+          "prompt-injection",
+          "ai-agents",
+          "supply-chain"
+        ],
+        "verifyNotes": "Changed 'admins neither control nor can see' to 'cannot switch off' (hidden from users, not unviewable by admins); made the injection claim less absolute; added the tested version and bundled nginx detail.",
+        "kind": "quick",
+        "title": "GitLab pushes a prompt injection to every instance",
+        "source": "Hacker News",
+        "url": "https://blog.dera.page/posts/gitlab-pushes-a-prompt-injection-to-every-instance/",
+        "track": "general",
+        "publishedAt": "2026-12-10T20:13:06.000Z",
+        "minutes": 6,
+        "whySelected": "A vendor shipping prompt-injectable content to every self-managed instance is an instructive supply-chain and LLM security failure."
+      },
+      {
+        "id": "a60e0ad801",
+        "tldr": "Unpatched vulnerabilities in orjson (3.10.6 through 3.13.0, possibly older) allow arbitrary code execution when serializing untrusted data and let attackers alter parsed JSON through a weak-hash key cache. The maintainer has not acknowledged or fixed them, so Trail of Bits released meteorjson, a temporary fork in which it will fix confirmed security vulnerabilities until May 31, 2027.",
+        "keyIdea": "A performance optimisation, a key-value cache that uses a weak hash and persists across deserializations, lets attacker-chosen keys collide with and overwrite cached keys. As a result, a validly signed JWT or a later innocent request can decode as {'admin': True}.",
+        "whyItMatters": "About 3,000 packages depend on orjson directly and 17,000 indirectly, and it is downloaded around eight million times a day. Users should not downgrade. They should migrate to json or pydantic_core if these meet their needs, or use meteorjson as a stopgap, keeping in mind that orjson is about ten times faster than the standard library and has built-in NumPy support.",
+        "tags": [
+          "python",
+          "supply-chain",
+          "deserialization"
+        ],
+        "verifyNotes": "Corrected 'has not responded' (the maintainer sent one reply to the PSF) to 'has not acknowledged or fixed'; clarified that meteorjson is a temporary stopgap behind json/pydantic_core, not an equal option.",
+        "kind": "quick",
+        "title": "Unpatched Critical Vulnerabilities in Orjson",
+        "source": "Hacker News",
+        "url": "https://blog.trailofbits.com/2026/12/10/unpatched-critical-vulnerabilities-in-orjson/",
+        "track": "general",
+        "publishedAt": "2026-12-10T12:32:16.000Z",
+        "minutes": 10,
+        "whySelected": "Unpatched critical bugs in a widely used Python JSON library directly affect backend dependency risk."
+      },
+      {
+        "id": "0fd77dbf1b",
+        "tldr": "Crafted SMTP headers can exploit Cisco Secure Email Gateway's Anti-Spam engine (versions before 3.13.3-118) to let an unauthenticated remote attacker execute commands as root, regardless of device configuration. There are no workarounds, and the fix is an Anti-Spam engine update to 3.13.3-118 or later, which needs no software upgrade or restart.",
+        "keyIdea": "The CVSS base score is 6.5, but Cisco rates the issue Critical because a chain of weaknesses, each rated at most Medium, combines into root code execution. Judge real-world impact by the attack chain, not the headline score.",
+        "whyItMatters": "Root access lets attackers hide evidence of compromise. Check for 'System Security' entries in system_logs on every cluster device, and also cross-check external network and firewall logs. Confirm whether automatic updates are enabled, because otherwise you must apply the Anti-Spam update manually (Cloud Gateway customers need no action).",
+        "tags": [
+          "security",
+          "email",
+          "rce"
+        ],
+        "verifyNotes": "whyItMatters: specified system_logs and per-cluster-device review, and added that Cloud Gateway needs no action.",
+        "kind": "quick",
+        "title": "Cisco Secure Email Gateway: unauthenticated root RCE under active exploitation",
+        "source": "Hacker News",
+        "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-esa-code-inj-8zUTerfW",
+        "track": "general",
+        "publishedAt": "2026-12-10T00:10:33.000Z",
+        "minutes": 15,
+        "whySelected": "Actively exploited unauthenticated root RCE in an email gateway illustrates the edge-appliance attack surface."
+      },
+      {
+        "id": "b853306c11",
+        "tldr": "From January 2, 2027, Cloudflare's 1.1.1.1 resolver will return DNS errors to clients geolocated to Belgium. The cause is an order from the French-speaking Commercial Court of Brussels, which carries €100,000-per-day noncompliance penalties and requires Cloudflare, Google and Cisco to block allegedly infringing sites through their public resolvers.",
+        "keyIdea": "Cloudflare says withdrawing from a country, though not simple, is far less complex than rearchitecting an unfiltered global resolver for country-specific blocklists. The cost of withdrawal falls on users, including devices with 1.1.1.1 hardcoded that may not work again until updated or replaced.",
+        "whyItMatters": "Hidden dependencies on a single public resolver (router or ISP forwarding, DHCP settings, hardcoded devices) fail without explanation when it disappears. Administrators should check them, using one.one.one.one/help for individual devices plus a review of forwarders and DHCP, and switch to another resolver.",
+        "tags": [
+          "dns",
+          "networking",
+          "regulation"
+        ],
+        "verifyNotes": "Named the court; corrected 'may never resolve names again' to 'until updated or replaced'; noted that withdrawal is 'not simple'; clarified that the help page checks only a single device.",
+        "kind": "quick",
+        "title": "Cloudflare's forced withdrawal of 1.1.1.1 from Belgium",
+        "source": "Hacker News",
+        "url": "https://blog.cloudflare.com/1111-withdrawal-from-belgium/",
+        "track": "general",
+        "publishedAt": "2026-12-10T10:10:33.000Z",
+        "minutes": 7,
+        "whySelected": "Covers how regulation and legal pressure can force withdrawal of a global DNS resolver, with real operational consequences."
+      },
+      {
+        "id": "6a01b309cf",
+        "tldr": "A new algorithm converts a rata-die day count to a Hebrew year, month and day about 10x faster than existing Hebrew date libraries, while staying 32-bit native, branchless, free of lookup tables and accurate over the full signed 32-bit range. In scalar throughput benchmarks on Apple M4 Pro and AMD Ryzen 9 9950X3D, it is faster than Howard Hinnant's 2014 Gregorian civil_from_days function.",
+        "keyIdea": "Even the Hebrew calendar can be converted as fast as most Gregorian date algorithms. The method replaces a reference implementation (ICU) step by step: month/day from day-of-year and year length, year determination, a 32-bit wide-range year_start(), micro-optimisations, a final 'magic step' that uses extra hardware features, and an extension to 100% range. The calendar is hard because it has 6 year lengths, 12- or 13-month years, a 689,472-year cycle and rules that postpone the new year by 1-2 days.",
+        "whyItMatters": "Complex domain logic that has had little optimisation work can hide large speedups: on Apple M4 Pro, HebCal takes 48.1 ns and the new algorithm 2.36 ns. Correctness bugs in such code can also ship widely. ICU, used by all major browsers, macOS, Android and iPhone, had two Hebrew-date bugs affecting dates over 80,000 years ahead and negative years, despite being documented as accurate over ±5 million years. Both are fixed in ICU 79.1.",
+        "tags": [
+          "algorithms",
+          "performance",
+          "date-time"
+        ],
+        "verifyNotes": "Shortened tldr from 3 to 2 sentences. Made the Gregorian comparison specific ('as fast as most Gregorian algorithms'). Added the missing steps (magic step, 100% range). Stated that the 48.1 vs 2.36 ns figures are M4 Pro results. Added the date ranges where the ICU bugs appear.",
+        "kind": "quick",
+        "title": "A 10x faster Hebrew Date algorithm",
+        "source": "Lobsters",
+        "url": "https://www.benjoffe.com/fast-hebrew-date",
+        "track": "general",
+        "publishedAt": "2026-12-10T21:14:46.000Z",
+        "minutes": 73,
+        "whySelected": "A concrete algorithmic optimisation case study delivering a 10x speedup on calendar computation."
+      },
+      {
+        "id": "6574d83f37",
+        "tldr": "In an article based on his July 2025 Better Software Conference talk, the author of AV-Racer argues that game vehicles should be built around the experience you want to convey, not faithful physics. He then walks through a conceptual model of vehicle simulation: engine, gearbox, drivetrain, tire forces, slip ratio, slip angle and the friction circle.",
+        "keyIdea": "You can get a long way faking car feel with hacks, magic numbers and tuning parameters such as 'slidiness', but you will always hit edge cases that break the illusion. You cannot convincingly bend reality until you understand what you are bending it into.",
+        "whyItMatters": "It shows the trade-off between heuristic models and physically grounded ones. AV-Racer's hacks were good enough to ship on Steam, but they broke on edge cases and left the author limited by his own lack of understanding of real vehicle dynamics.",
+        "tags": [
+          "game-dev",
+          "physics",
+          "simulation"
+        ],
+        "verifyNotes": "Added the talk context (Better Software Conference, July 2025). Removed the unsupported claim that hacks 'ship faster'. Replaced 'cap how far you can improve the system' with the source's point about being limited by lack of understanding.",
+        "kind": "quick",
+        "title": "Programming Vehicles in Games",
+        "source": "Hacker News",
+        "url": "https://wassimulator.com/blog/programming-vehicles-in-games",
+        "track": "general",
+        "publishedAt": "2026-12-10T12:48:51.000Z",
+        "minutes": 36,
+        "whySelected": "Game vehicle programming adds breadth on physics simulation and control loops outside typical web work."
+      },
+      {
+        "id": "684990a884",
+        "tldr": "An improper authentication flaw (CWE-287, CVE-2026-147577, CVSSv3 9.6) in FortiManager and FortiAnalyzer 8.0.1–8.0.2 and 7.6.8, including Cloud versions, may let unauthenticated attackers execute code or commands via crafted HTTP/HTTPS requests, and has been exploited in the wild on FortiManager. Fix: upgrade to 8.0.3 or 7.6.9 or above; 7.4 and 7.2 are not affected.",
+        "keyIdea": "Patch first. As workarounds on FortiManager, either whitelist administrator IPs with local-in policies, set trusted hosts for all administrators, or disable the HTTP/HTTPS interface. Leaving even one administrator unrestricted means the unit accepts admin access attempts on any interface with administrative access enabled.",
+        "whyItMatters": "The flaw is critical, needs no authentication and is known to be exploited. Besides patching, check for the published indicators: four source IPs and an added file /tmp/a_auth_keys.bak, which you can look for with 'diagnose system filesystem list tmp'.",
+        "tags": [
+          "security",
+          "vulnerability",
+          "network"
+        ],
+        "verifyNotes": "Shortened tldr from 3 to 2 sentences. Changed 'lets' to 'may let'. Removed the unsupported claim about attackers gaining control of managed infrastructure. Stated that the workarounds apply to FortiManager. Added the third workaround (disable HTTP/HTTPS) and the command for checking the indicator file.",
+        "kind": "quick",
+        "title": "Fortinet confirms FortiManager auth bypass exploited in the wild (CVSS 9.6)",
+        "source": "Hacker News",
+        "url": "https://www.fortiguard.com/psirt/FG-IR-26-290",
+        "track": "general",
+        "publishedAt": "2026-12-10T01:10:32.000Z",
+        "minutes": 2,
+        "whySelected": "Exploited auth bypass in a management plane is another key data point on edge-device security."
+      },
+      {
+        "id": "9f60b26a61",
+        "tldr": "OpenFreeMap found that GitHub Sponsors never paid out its one-time sponsorships: organisation donations paid out only the 6% fee (e.g. $60 on a $1,000 donation), and personal donations, which have a 0% fee, paid out $0. About $5,400 has been kept as 'fees' since the first one-time sponsorship in September 2024.",
+        "keyIdea": "The donation amount and the processing fee appear to have been swapped. An organisation sponsor was charged the full $1,060, but the project received only the $60 fee and the $1,000 was booked as GitHub's fee. A personal donor's receipt showed a $0.00 sponsorship amount and $200.00 in fees.",
+        "whyItMatters": "A silent payout bug went unnoticed for about two years. Maintainers using GitHub Sponsors should compare their Sponsors Activity Feed against their Transaction Export CSV to check whether they are affected.",
+        "tags": [
+          "payments",
+          "open-source",
+          "bugs"
+        ],
+        "verifyNotes": "Shortened tldr from 3 to 2 sentences. Replaced 'sponsors were charged correctly' with the specific charges ($1,060 and the personal donor's $0/$200 split). Named the exact reconciliation check and the duration (about two years).",
+        "kind": "quick",
+        "title": "GitHub Sponsors took a $1k fee on a $1k donation",
+        "source": "Hacker News",
+        "url": "https://hyperknot.com/blog/github-sponsors-fee-bug/",
+        "track": "general",
+        "publishedAt": "2026-12-10T12:11:35.000Z",
+        "minutes": 4,
+        "whySelected": "A widely discussed case of platform fee mechanics going wrong, relevant to payments and open-source funding."
+      },
+      {
+        "id": "30156ebfee",
+        "tldr": "Will Larson sets out Imprint's security strategy for a period when attacks are getting faster, cheaper and more sophisticated as AI models improve and get cheaper. It rests on standardising on well-funded, security-minded vendors, giving scanners full context (e.g. moving Cloudflare config into Terraform), and automating detection, triage, ticketing and initial fixes.",
+        "keyIdea": "Most defenders have more capital and context than attackers, so make all relevant context available to your tooling. Design out whole categories of weaknesses, which Larson finds easier and faster than fixing the full volume of one-off issues.",
+        "whyItMatters": "Larson expects security findings to keep accelerating over the next several years, so every engineering organisation needs a strategy. His answer is automated, context-rich pipelines that route findings into a central issue bucket with no human hands involved and propose fixes before a person reviews them.",
+        "tags": [
+          "security",
+          "strategy",
+          "automation"
+        ],
+        "verifyNotes": "Changed 'Defenders' to 'Most defenders', as the source says. Made the claim about designing out categories match the source's comparison with one-offs. Reworded whyItMatters to give Larson's specific approach instead of a general 'rather than manual handling' claim.",
+        "kind": "quick",
+        "title": "Approaching security as risks accelerate.",
+        "source": "Will Larson",
+        "url": "https://lethain.com/security-strategy/",
+        "track": "career",
+        "publishedAt": "2026-12-06T13:00:00.000Z",
+        "minutes": 11,
+        "whySelected": "Engineering leadership view on adapting security posture as threats accelerate."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "6426c15ceb",
+        "tldr": "A study of 1,135 labelled tool calls tested Gemini, Jev and Clef as yes/no decision models guarding an agent loop. Gemini was best overall, Jev was fastest and cheapest but missed 43.1% of hard-tier attacks at the default threshold, and Clef roughly matched Gemini on the hard tier at about 2.5x Gemini's cost.",
+        "keyIdea": "A guard's score quality and its decision threshold are separate problems. Jev had an area under the curve above 0.99, yet its scores for attacks and legitimate calls overlapped so heavily that it missed 43.1% of hard-tier attacks at the default threshold, gave only 33.6% identical answers on repeat calls, and was the only model to allow a hijack with 95% or higher confidence.",
+        "whyItMatters": "If your agent guard never sees tool results, the failure mode changes: Gemini blocked 6.1% of legitimate calls, while Jev and Clef missed 7.5% and 10.0% of attacks, so benchmark the guard both with and without tool results before choosing one.",
+        "tags": [
+          "ai-agents",
+          "security",
+          "prompt-injection"
+        ],
+        "verifyNotes": "clean",
+        "kind": "ai",
+        "title": "Decision Models for Security: Gemini Leads, Jev Is Leaky and Clef Costs Double",
+        "source": "Latent Space",
+        "url": "https://latent.space/p/decision-models-security/",
+        "track": "ai",
+        "publishedAt": "2026-12-10T14:00:00.000Z",
+        "minutes": 9,
+        "whySelected": "Empirical comparison of guard models for blocking hijacked agent tool calls, with false-positive and cost trade-offs."
+      },
+      {
+        "id": "86761cf8ba",
+        "tldr": "A Latent Space and Syntax.fm episode, recorded at AI Engineer CODE, in which Lovable cofounder and CTO Fabian Hedin explains how his team picks a winner when many coding agents produce answers that all compile. The episode also covers why Lovable's first multi-agent system made the product worse, forking the computer along with the agent, Drafts, and how one credit per message lost Lovable money.",
+        "keyIdea": "Compiling only filters out failed answers, and a better test, such as whether a customer actually pays, takes longer to run. Some problems can be tested immediately, such as how much memory each preview uses, and an engineer who proposed rewriting Vite in Rust had a working version a week later.",
+        "whyItMatters": "When every candidate passes compilation, you need another signal to choose between them, and the most meaningful signals, such as whether a customer pays, are slower to measure.",
+        "tags": [
+          "ai-agents",
+          "coding-agents",
+          "evaluation"
+        ],
+        "verifyNotes": "Changed 'how to pick a winner' to how Hedin's team picks one and added the AI Engineer CODE setting. Specified that the first multi-agent system made the product worse and that one credit per message lost money. Changed 'much longer' and 'the real test' to match the source's hedged wording. Replaced the unsupported claim that measurable signals 'become important' with the source's preview-memory and Vite-in-Rust example. Rewrote whyItMatters to remove the unsupported claim about what the system optimises for.",
+        "kind": "ai",
+        "title": "Inside Lovable: Engineering the $13B Vibe Coding Machine — A Latent Space × Syntax.fm Special",
+        "source": "Latent Space",
+        "url": "https://latent.space/p/lovable/",
+        "track": "ai",
+        "publishedAt": "2026-12-10T21:51:50.000Z",
+        "minutes": 2,
+        "whySelected": "Engineering inside a large vibe-coding platform, including how to verify and select among many agent outputs."
+      },
+      {
+        "id": "943cb21e64",
+        "tldr": "Google released two speech-to-text models. Gemini Transcribe Live 1 is for real-time streaming in 88 languages, including 8kHz phone audio, and Gemini Transcribe 1 is for batch audio up to 8 hours in 93 languages, with word-level timestamps and up to 8 speakers on recordings under 15 minutes.",
+        "keyIdea": "Both models accept up to 1,000 custom vocabulary terms per request to bias recognition toward domain terms such as drug names or ticker symbols, and they automatically return language tags, so downstream systems can route calls without manual language selection.",
+        "whyItMatters": "Contact centres test speech-to-text hard with compressed 8kHz phone audio, background chatter, short replies and spoken account codes, and this release targets those cases. On Artificial Analysis, Gemini Transcribe Live 1 reaches 2.6% streaming WER (#3 overall), and Gemini Transcribe 1 reaches 2.2% non-streaming WER, down from 2.6%.",
+        "tags": [
+          "speech-to-text",
+          "ai",
+          "voice-agents"
+        ],
+        "verifyNotes": "whyItMatters had attached Gemini Transcribe 1's batch WER (2.2%) to the phone-audio use case, which is Live 1's job. Now each WER figure is assigned to the correct model. Also replaced the unsupported claim that pipelines 'often fail' with the source's framing.",
+        "kind": "ai",
+        "title": "Gemini Transcribe 1",
+        "source": "Hacker News",
+        "url": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-transcribe-1/",
+        "track": "general",
+        "publishedAt": "2026-12-10T17:17:34.000Z",
+        "minutes": 7,
+        "whySelected": "New speech recognition model release with significant community discussion of accuracy and real-world use."
+      },
+      {
+        "id": "d144f5d457",
+        "tldr": "NVIDIA lists the training data it has released for seven Nemotron 3 and 3.5 models: 72 public Hugging Face datasets across pretraining, SFT and RL. Mozilla's September 2026 review of 16 notable open model releases found Nemotron was the only family making any training data available.",
+        "keyIdea": "NVIDIA says its ability to generate synthetic data at scale is one of the reasons it can share so much training data. The data is generated with open models such as DeepSeek, Qwen and gpt-oss, then passed through structural checks, automated verification (compilers, numerical checks, language identification) and targeted filters before training.",
+        "whyItMatters": "Open pretraining corpora, SFT sets and RL prompts and environments, along with documentation of how they were created, give engineers practical examples of building and verifying training data, not just model weights.",
+        "tags": [
+          "llm-training",
+          "open-source",
+          "synthetic-data"
+        ],
+        "verifyNotes": "Added that the count covers seven models. Softened 'is what lets NVIDIA release' to the source's 'one of the reasons'. Removed the claim that NVIDIA avoids exposing sensitive records, since the source makes that point about organisations in general. Changed 'RL environments' to 'RL prompts and environments' and 'working' to 'practical'.",
+        "kind": "ai",
+        "title": "The Open Data Behind Nemotron Models",
+        "source": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/nvidia/open-data-behind-nemotron-models",
+        "track": "ai",
+        "publishedAt": "2026-12-10T19:15:09.000Z",
+        "minutes": 9,
+        "whySelected": "Details the open training data behind the Nemotron models, useful for understanding data curation."
+      },
+      {
+        "id": "cf110853a2",
+        "tldr": "Ai2 and Google Cloud pretrained the next Olmo, a mixture-of-experts model with 72.6B total and 4.1B active parameters, on 14T tokens in 17.8 days using a single slice of 3,072 Cloud TPU v4 chips. In preliminary evaluations it matched or beat Olmo 3 32B with roughly 70% less training compute, and release is targeted for early 2027.",
+        "keyIdea": "Choosing each document's expert pool from all of its tokens let later text influence expert selection for earlier tokens. That information is not available at generation time, so the mismatch hurt early-token performance, especially in collections of short documents. Six days into pretraining, the team switched to selecting each token's expert pool from only the text seen so far.",
+        "whyItMatters": "It shows that a fully open training recipe can move from PyTorch to JAX/MaxText on TPUs with matching loss curves and evaluation results. This run spent 96.3% of its 422 wall-clock hours on training steps and only 2.0% recovering from unplanned restarts.",
+        "tags": [
+          "llm-training",
+          "mixture-of-experts",
+          "tpu"
+        ],
+        "verifyNotes": "Clarified that routing selected an expert pool per document, and added the source's note about short documents. Added the matching evaluation results. Changed the general claim 'a large run can spend' to this run's specific figures, including the 422 hours.",
+        "kind": "ai",
+        "title": "Training the next Olmo with Google Cloud TPUs",
+        "source": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/allenai/google-cloud-neurips",
+        "track": "ai",
+        "publishedAt": "2026-12-10T15:05:52.000Z",
+        "minutes": 7,
+        "whySelected": "Practical account of training an open LLM on TPUs, covering infrastructure trade-offs."
+      }
+    ],
+    "concept": {
+      "track": "System Design",
+      "title": "How a Request Travels: DNS, TCP, TLS, Load Balancer, App Server, Database",
+      "minutes": 12,
+      "intro": "When a user reports that the site is slow, the delay can come from any of six or more hops. A senior engineer can split a request's latency into its parts: DNS lookup, TCP handshake, TLS handshake, load balancer, application, and database. For each part they know the normal cost, the common failures, and the fix. This lesson follows one HTTPS request from a browser in London to an API in AWS us-east-1 (about 75 ms round-trip time, or RTT) and back. It shows where the milliseconds go and what breaks at each stage. Most production incidents involving 502 errors, timeouts or exhausted connections trace back to one of these boundaries.",
+      "sections": [
+        {
+          "heading": "1. DNS: turning a name into an IP address",
+          "body": "The browser first needs an IP address for api.example.com. It checks its own cache, then the operating system's cache. On a miss, the OS's stub resolver asks a recursive resolver, such as the ISP's resolver, 1.1.1.1 or 8.8.8.8. On a cold cache, the recursive resolver walks the hierarchy. It asks a root server, which refers it to the .com TLD servers. Those refer it to example.com's authoritative nameservers, which return the A or AAAA record with a TTL (time to live, in seconds). A fully cold lookup can take 50-200 ms. A cached lookup costs about 0 ms in the browser or 1-20 ms at the resolver. In practice, popular names are almost always cached at the resolver.\n\nThe TTL controls the trade-off. A low TTL, such as 30-60 s, lets you fail over or migrate quickly, but it causes more lookups and makes your DNS provider a hotter dependency. A high TTL, such as 3600 s or more, is cheap and resilient but slow to change. Some caches do not respect TTLs. Older JVMs cached lookups indefinitely when a security manager was installed. Some ISP resolvers enforce a minimum TTL. Long-lived connection pools never re-resolve, because they keep using connections that are already open.\n\nDNS is also a routing tool. GeoDNS or latency-based routing (for example, Route 53) returns different IPs depending on where the resolver is located. Anycast advertises one IP from many locations and lets BGP, the internet's routing protocol, pick the nearest one. Cloudflare and the root servers work this way. The 13 root server identities are served by more than 1,500 anycast instances. Negative answers (NXDOMAIN, meaning the name does not exist) are cached too. If you query a record before you create it, clients may keep seeing it as missing for the SOA's negative-caching TTL."
+        },
+        {
+          "heading": "2. TCP: one round trip before any data",
+          "body": "With the IP address known, the client opens a TCP connection using a three-way handshake: SYN, then SYN-ACK, then ACK. This costs 1 RTT before the first request byte can be sent, so 75 ms in our example. TCP provides ordered, reliable delivery. Its cost is that one lost packet stalls everything behind it on that connection. This is called head-of-line blocking.\n\nA new connection also starts slowly. Under slow start, the sender may only send an initial congestion window of 10 segments, about 14 KB (RFC 6928), before waiting for acknowledgements. The window then roughly doubles each RTT. A 100 KB response on a fresh connection therefore needs several round trips even on a fast link. This is why reusing connections through HTTP keep-alive and connection pooling matters so much. A warm connection skips both the handshake and slow start.\n\nThere is also a cost on the server side. The side that closes a connection holds it in TIME_WAIT for 2×MSL, which is 60 s on Linux. A service that opens and closes thousands of short outbound connections per second, for example one new connection per request to a downstream service, can run out of ephemeral ports. The default Linux range gives about 28,000 ports per destination IP and port. The fix is pooling, not kernel tuning."
+        },
+        {
+          "heading": "3. TLS: authenticate and agree on keys",
+          "body": "For HTTPS, TLS runs on top of TCP. In TLS 1.3, the client sends a ClientHello containing its key share. The server replies with its key share, its certificate chain and a signature, and encrypted application data can flow after 1 RTT. TLS 1.2 needed 2 RTTs. On a cold TLS 1.3 connection, the client has spent 1 RTT on TCP plus 1 RTT on TLS before the request leaves, so about 150 ms in our example. The first response byte arrives at about 225 ms plus server time.\n\nThe client checks that the certificate chains to a trusted root, has not expired and matches the hostname through the SAN (Subject Alternative Name) field. Revocation checking is usually handled by OCSP stapling, where the server attaches a recent signed revocation status. Without stapling, the client might have to contact the certificate authority, which adds latency. Session resumption with PSK tickets skips the certificate exchange. TLS 1.3 also offers 0-RTT early data, but an attacker can replay that data. Only allow it for idempotent requests, such as GET requests without side effects.\n\nHTTP/3 runs over QUIC, which uses UDP. QUIC combines the transport and TLS 1.3 handshakes into 1 RTT total, or 0 RTT on resumption. It also removes TCP's head-of-line blocking between streams. The most effective latency fix, though, is geographic. Terminate TCP and TLS at a CDN or edge location about 10 ms from the user, and let the edge keep warm, pooled connections to your origin. The cold-connection cost drops from about 225 ms to about 30 ms plus one origin round trip over a connection that is already open."
+        },
+        {
+          "heading": "4. Load balancer: L4 vs L7, health and timeouts",
+          "body": "The IP the client reached usually belongs to a load balancer. An L4 balancer, such as AWS NLB, forwards TCP or UDP flows by IP and port. It is fast and protocol-agnostic, but it cannot see HTTP. An L7 balancer, such as ALB, Envoy or nginx, terminates TLS, parses HTTP, and can route by path or header, retry requests, add headers like X-Forwarded-For, and multiplex HTTP/2 connections. The cost of L7 is CPU for TLS, some added latency (typically under 1 ms to a few ms), and another component that can misbehave. With an L7 balancer there are always two TCP connections: client to LB, and LB to backend.\n\nThe balancing algorithm matters under uneven load. Round robin ignores how busy each backend is. Least-connections or power-of-two-choices adapts better when request costs vary. Power-of-two-choices picks two backends at random and sends the request to the less loaded one. Health checks remove failed instances. A check that only confirms the process is alive misses a hung database pool. A check that tests every dependency can take the whole fleet out when one dependency has a brief problem. A common compromise is a shallow liveness check for routing and deeper checks for alerting. Use connection draining (deregistration delay) during deploys so that in-flight requests can finish.\n\nThe classic failure is a keep-alive timeout mismatch. ALB's default idle timeout is 60 s. Node.js's default server keepAliveTimeout is 5 s. The backend closes an idle connection at 5 s, and the LB reuses it in the moment before it sees the close, which produces intermittent 502 errors. The rule is that the backend's keep-alive timeout must be longer than the LB's idle timeout, for example 65 s against 60 s."
+        },
+        {
+          "heading": "5. App server and database: where most of your milliseconds live",
+          "body": "The backend receives the request in its concurrency model. That might be a thread from a pool (Java, Go goroutines, Ruby/Python workers) or an event loop (Node.js). Concurrency is bounded. If 200 threads are each blocked for 500 ms on a slow downstream call, throughput is capped at 400 requests per second regardless of CPU. Queues then build up and latency climbs sharply. Little's Law describes this: concurrency = throughput × latency. Use it to size thread pools and connection pools.\n\nOpening a database connection is expensive. Postgres needs TCP, often TLS, authentication, and a forked backend process using several MB of memory. Applications therefore use a client-side pool, and often a pooler such as PgBouncer in transaction mode. Watch the arithmetic. 50 app instances with a pool of 20 each make 1,000 connections, well above a typical Postgres max_connections of 100-500. Postgres throughput usually peaks at a few connections per CPU core and gets worse beyond that. When the pool is exhausted, requests wait for a connection, and that wait often looks like slow queries.\n\nInside the database, the query is parsed and planned, then executed. Pages served from the buffer cache in RAM are fast. Pages read from disk cost about 0.1-1 ms each on SSD and far more on network storage. An indexed point lookup typically takes 0.1-2 ms. A sequential scan of a large table can take seconds. Total server time for a healthy API call is often 5-50 ms, which is small next to the 225 ms of network setup on a cold cross-Atlantic connection. That is why you should measure every stage before deciding where to optimise."
+        },
+        {
+          "heading": "6. Timeouts, retries and what I would do differently",
+          "body": "Each hop needs its own timeout, and the timeouts should get shorter as you go deeper. A client might allow 10 s, the LB 9 s, the app's downstream call 3 s and the database statement 2 s. If an inner timeout is longer than an outer one, the outer layer gives up and may retry while the inner work keeps running. That wastes capacity exactly when the system is overloaded. Retries multiply load: three layers that each retry 3 times can turn 1 request into 27. Retry at one layer only, use exponential backoff with jitter, and keep a retry budget, for example retries capped at 10% of requests.\n\nTo debug, break latency into its phases. curl -w with time_namelookup, time_connect, time_appconnect and time_starttransfer, or the browser's Server-Timing and Resource Timing APIs, show DNS, TCP, TLS and time to first byte (TTFB) separately. Distributed tracing covers the time from the LB through the app to the database.\n\nWith hindsight, a typical team would make these changes. Terminate TLS at the edge from the start. Set backend keep-alive timeouts above the LB idle timeout on day one. Size connection pools from max_connections divided by the number of instances, not from defaults. Lower DNS TTLs 24-48 hours before any migration, so that the old long TTL has expired everywhere by the time the record changes."
+        }
+      ],
+      "diagram": "Browser (London)\n  | 1. DNS: cache -> recursive resolver -> root -> .com -> authoritative   (0-200 ms)\n  | 2. TCP: SYN / SYN-ACK / ACK                                            (1 RTT ~75 ms)\n  | 3. TLS 1.3: ClientHello+key / ServerHello+cert+Finished                (1 RTT ~75 ms)\n  | 4. HTTP request ------------------------------------------------------> (0.5 RTT)\n  v\n[Load Balancer L7]  terminates TLS, health checks, routes by path\n  |  pooled keep-alive conns (backend timeout > LB idle timeout)\n  v\n[App Server]  thread pool / event loop, per-call timeouts\n  |  connection pool (instances x pool_size < max_connections)\n  v\n[Database]  parse -> plan -> buffer cache or disk -> rows\n  |\n  +--> response back the same path                                     (0.5 RTT + server time)\n\nCold cross-Atlantic TTFB ~= 3 RTT + server time ~= 225 ms + 20 ms",
+      "commonMistakes": [
+        "Changing a DNS record that has a 24-hour TTL during a migration without lowering the TTL at least one old-TTL period in advance, and forgetting that some clients (old JVMs, long-lived connection pools) do not re-resolve at all.",
+        "Setting the backend's HTTP keep-alive timeout shorter than the load balancer's idle timeout (for example, Node.js's 5 s default behind ALB's 60 s), which causes intermittent 502 errors that are hard to reproduce.",
+        "Sizing database connection pools per instance without multiplying by the instance count, which exceeds max_connections during scale-out or deploys, or opening a new database connection for every request.",
+        "Layering timeouts and retries so that inner timeouts are longer than outer ones and every layer retries, which turns a slow dependency into a retry storm that keeps it down."
+      ],
+      "interviewQuestions": [
+        "A user in Sydney sees 900 ms TTFB from your us-east-1 API, but server-side metrics show 30 ms. Where does the time go and how would you fix it? Hint: count the round trips for DNS, TCP, TLS and the request at about 200 ms RTT, then terminate connections at an edge or CDN and keep warm pooled connections to the origin.",
+        "Your service behind an ALB returns about 0.1% 502 errors with no matching errors in the app logs. What is the likely cause? Hint: a keep-alive race where the backend closes idle connections before the LB's idle timeout, so the backend timeout must be longer than the LB's.",
+        "You are migrating your API to a new IP address with zero downtime. How do you handle DNS? Hint: lower the TTL days ahead, run old and new in parallel, switch the record, keep the old endpoint serving until traffic drains, and watch for clients that ignore TTLs."
+      ],
+      "questions": [
+        "How many round trips does a cold HTTPS request using TLS 1.3 over TCP need before the first response byte arrives, and how does HTTP/3 (QUIC) change that?",
+        "What is the difference between an L4 and an L7 load balancer, and name two things only an L7 balancer can do.",
+        "Why is opening a new database connection per request expensive in Postgres, and what two mechanisms reduce that cost?"
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "bring up",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˌbrɪŋ ˈʌp/",
+        "syllables": "bring up",
+        "meaning": "To mention a topic or issue so that people can discuss it.",
+        "examples": [
+          "I'd like to bring up the testing delays before we finish the meeting.",
+          "She brought up a good point about the cost of the trip."
+        ],
+        "synonyms": [
+          "raise",
+          "mention",
+          "put forward"
+        ],
+        "commonMistake": "Confusing it with 'come up'. You bring up a topic, and a topic comes up. Say 'I brought it up', not 'I came it up'.",
+        "etymology": "From 'bring' plus 'up', meaning to carry something into view.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "run out of",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˌrʌn ˈaʊt əv/",
+        "syllables": "run out of",
+        "meaning": "To use all of something so that none is left.",
+        "examples": [
+          "We ran out of time, so let's cover the last two items on Thursday.",
+          "I ran out of coffee this morning and had to buy some on the way."
+        ],
+        "synonyms": [
+          "use up",
+          "exhaust",
+          "be short of"
+        ],
+        "commonMistake": "Leaving out 'of' before the thing that is used up. Say 'we ran out of memory', not 'we ran out memory'.",
+        "etymology": "From 'run out', meaning to flow out until empty.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "put off",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˌpʊt ˈɔːf/",
+        "syllables": "put off",
+        "meaning": "To delay doing something until a later time.",
+        "examples": [
+          "We keep putting off the database upgrade, and it's getting riskier.",
+          "I've been putting off calling the dentist for weeks."
+        ],
+        "synonyms": [
+          "postpone",
+          "delay",
+          "defer"
+        ],
+        "commonMistake": "Using 'put off to' with a verb. Say 'put off doing it', not 'put off to do it'.",
+        "etymology": "From Middle English 'putten of', meaning to set aside.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "on short notice",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ɑːn ˌʃɔːrt ˈnoʊtɪs/",
+        "syllables": "on short no-tice",
+        "meaning": "With very little warning or time to prepare.",
+        "examples": [
+          "Thanks for joining the incident call on such short notice.",
+          "I can't travel on short notice because I need to arrange childcare."
+        ],
+        "synonyms": [
+          "at the last minute",
+          "without warning",
+          "suddenly"
+        ],
+        "commonMistake": "Saying 'in short notice'. Use 'on short notice' (US) or 'at short notice' (UK).",
+        "etymology": "'Notice' comes from Latin 'notitia', meaning being known.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "elaborate on",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ɪˈlæbəreɪt ɑːn/",
+        "syllables": "e-lab-o-rate on",
+        "meaning": "To explain something in more detail.",
+        "examples": [
+          "Could you elaborate on why the cache didn't help in this case?",
+          "He mentioned a new job but didn't elaborate."
+        ],
+        "synonyms": [
+          "expand on",
+          "go into detail",
+          "explain further"
+        ],
+        "commonMistake": "Mixing up the verb and the adjective. The verb ends in /eɪt/ ('e-LAB-o-rate'), while the adjective 'elaborate' (complex) ends in /ət/.",
+        "etymology": "From Latin 'elaborare', meaning to work out carefully.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "mindful",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈmaɪndfəl/",
+        "syllables": "mind-ful",
+        "meaning": "Aware of something and careful to consider it.",
+        "examples": [
+          "Let's be mindful of the time, since we have three more topics.",
+          "She's always mindful of other people's feelings."
+        ],
+        "synonyms": [
+          "aware",
+          "conscious",
+          "attentive"
+        ],
+        "commonMistake": "Using 'mindful about'. The natural preposition is 'of': 'mindful of the budget'.",
+        "etymology": "From Old English 'gemynd', meaning memory or thought.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "subtle",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈsʌtəl/",
+        "syllables": "sub-tle",
+        "meaning": "Small or not obvious, so it is hard to notice or describe.",
+        "examples": [
+          "There's a subtle difference between these two APIs in how they handle nulls.",
+          "The new paint color is subtle but makes the room feel warmer."
+        ],
+        "synonyms": [
+          "slight",
+          "understated",
+          "fine"
+        ],
+        "commonMistake": "Pronouncing the 'b'. It is silent: 'SUT-tle'.",
+        "etymology": "From Latin 'subtilis', meaning finely woven or delicate.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "compound",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/kəmˈpaʊnd/",
+        "syllables": "com-pound",
+        "meaning": "To make a problem worse by adding to it, or to grow faster over time as things build on each other.",
+        "examples": [
+          "Small delays compound quickly when every team depends on the previous one.",
+          "Saving early helps because interest compounds over the years."
+        ],
+        "synonyms": [
+          "worsen",
+          "intensify",
+          "accumulate"
+        ],
+        "commonMistake": "Stressing the wrong syllable. The verb is usually 'com-POUND', and the noun is 'COM-pound'.",
+        "etymology": "From Latin 'componere', meaning to put together.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "action item",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈækʃən ˌaɪtəm/",
+        "syllables": "ac-tion i-tem",
+        "meaning": "A specific task that someone agrees to do after a meeting.",
+        "examples": [
+          "My action item is to share the load-test results by Friday.",
+          "Let's list the action items and assign an owner to each one."
+        ],
+        "synonyms": [
+          "task",
+          "to-do",
+          "follow-up"
+        ],
+        "commonMistake": "Using it for vague ideas. An action item should have a clear owner and a clear next step.",
+        "etymology": "A 20th-century business term combining 'action' and 'item'.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "retrospective",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˌretrəˈspektɪv/",
+        "syllables": "ret-ro-spec-tive",
+        "meaning": "A meeting where a team looks back at recent work to discuss what went well and what to improve.",
+        "examples": [
+          "In the retrospective, we agreed to write tests before merging hotfixes.",
+          "The museum is holding a retrospective of the artist's early work."
+        ],
+        "synonyms": [
+          "retro",
+          "review",
+          "post-mortem"
+        ],
+        "commonMistake": "Confusing it with 'post-mortem', which usually examines a single failure. A retrospective reviews a whole period of work.",
+        "etymology": "From Latin 'retro' (back) and 'specere' (to look).",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "oversee",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˌoʊvərˈsiː/",
+        "syllables": "o-ver-see",
+        "meaning": "To be responsible for supervising work or people to make sure it is done correctly.",
+        "examples": [
+          "I oversaw the migration of 40 services to the new cluster.",
+          "Her uncle oversees the renovation of the family house."
+        ],
+        "synonyms": [
+          "supervise",
+          "manage",
+          "direct"
+        ],
+        "commonMistake": "Confusing it with 'overlook', which means to miss something. 'Oversee' means to supervise it.",
+        "etymology": "From Old English 'ofersēon', meaning to look over.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "champion",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈtʃæmpiən/",
+        "syllables": "cham-pi-on",
+        "meaning": "To actively support and promote an idea or change and persuade others to adopt it.",
+        "examples": [
+          "I championed adopting code owners, and review times dropped by a third.",
+          "She has championed better bike lanes in our city for years."
+        ],
+        "synonyms": [
+          "advocate",
+          "promote",
+          "back"
+        ],
+        "commonMistake": "Adding 'for'. Say 'I championed the proposal', not 'I championed for the proposal'.",
+        "etymology": "From Late Latin 'campio', meaning a fighter in the field.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "be on the hook for",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/bi ɑːn ðə ˈhʊk fɔːr/",
+        "syllables": "be on the hook for",
+        "meaning": "To be responsible for something, especially if it fails or costs money.",
+        "examples": [
+          "As tech lead, I was on the hook for the release date and its quality.",
+          "If you cancel late, you're on the hook for the full hotel price."
+        ],
+        "synonyms": [
+          "be responsible for",
+          "be liable for",
+          "answer for"
+        ],
+        "commonMistake": "Confusing it with 'off the hook', which means you are no longer responsible.",
+        "etymology": "From the image of a fish caught on a hook and unable to escape.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "bottom line",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˌbɑːtəm ˈlaɪn/",
+        "syllables": "bot-tom line",
+        "meaning": "The most important fact or final result, or a company's profit.",
+        "examples": [
+          "The bottom line is that the redesign cut page load time in half.",
+          "The new pricing hurt the company's bottom line this quarter."
+        ],
+        "synonyms": [
+          "main point",
+          "crux",
+          "net result"
+        ],
+        "commonMistake": "Using it for minor details. 'The bottom line' should introduce the single key conclusion.",
+        "etymology": "From the last line of a financial statement, which shows profit or loss.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "decommission",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˌdiːkəˈmɪʃən/",
+        "syllables": "de-com-mis-sion",
+        "meaning": "To officially take a system, server or machine out of service.",
+        "examples": [
+          "We'll decommission the old payment service once all traffic moves over.",
+          "The power plant was decommissioned after forty years."
+        ],
+        "synonyms": [
+          "retire",
+          "shut down",
+          "take offline"
+        ],
+        "commonMistake": "Using it for a temporary stop. Decommissioning is permanent, so for a short pause use 'take offline' or 'pause'.",
+        "etymology": "From 'de-' (reverse) plus 'commission', meaning to put into service.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "observability",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/əbˌzɜːrvəˈbɪləti/",
+        "syllables": "ob-ser-va-bil-i-ty",
+        "meaning": "How well you can understand what a system is doing internally from its logs, metrics and traces.",
+        "examples": [
+          "Better observability helped us find the memory leak in an hour instead of a week.",
+          "Without observability, debugging production feels like guessing."
+        ],
+        "synonyms": [
+          "visibility into",
+          "monitoring",
+          "insight"
+        ],
+        "commonMistake": "Treating it as identical to 'monitoring'. Monitoring watches known signals, while observability lets you investigate unknown problems.",
+        "etymology": "From control theory, based on Latin 'observare', meaning to watch.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "migrate",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈmaɪɡreɪt/",
+        "syllables": "mi-grate",
+        "meaning": "To move data, users or a system from one platform or version to another.",
+        "examples": [
+          "We migrated our users to the new auth system with zero downtime.",
+          "Many birds migrate south for the winter."
+        ],
+        "synonyms": [
+          "move",
+          "transfer",
+          "port"
+        ],
+        "commonMistake": "Leaving out 'to' or 'from'. Say 'migrate from MySQL to Postgres', not 'migrate MySQL Postgres'.",
+        "etymology": "From Latin 'migrare', meaning to move from one place to another.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "safeguard",
+        "level": "intermediate",
+        "pos": "noun/verb",
+        "ipa": "/ˈseɪfɡɑːrd/",
+        "syllables": "safe-guard",
+        "meaning": "Something that protects against harm or failure, or to protect something in this way.",
+        "examples": [
+          "We added a safeguard that blocks deletes affecting more than 1,000 rows.",
+          "Strong passwords help safeguard your personal accounts."
+        ],
+        "synonyms": [
+          "protection",
+          "protect",
+          "guard"
+        ],
+        "commonMistake": "Adding 'from' directly after the verb. Say 'safeguard data against loss', not 'safeguard from data loss'.",
+        "etymology": "From Old French 'sauvegarde', meaning safe protection.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      }
+    ],
+    "grammar": {
+      "topic": "Phrasal verbs engineers use every day",
+      "minutes": 6,
+      "explanation": "A phrasal verb is a verb plus a particle (up, down, out, off, back, through, over) that together carry a meaning different from the verb alone, e.g. 'roll back' means revert, not just 'roll'. Key rules: (1) Separable phrasal verbs take the object in the middle or at the end: 'roll back the release' or 'roll the release back'. (2) When the object is a pronoun (it, them, this), it MUST go in the middle: 'roll it back', never 'roll back it'. (3) Inseparable phrasal verbs keep verb and particle together: 'look into the issue', 'run into a bug', 'go through the logs'. (4) Some phrasal verbs take no object at all: 'The server went down.' (5) The noun or adjective form is often written as one word, while the verb is two words: 'set up the server' (verb) vs. 'the setup is complex' (noun); 'log in' (verb) vs. 'the login page' (noun). Examples: 'Can you look into why the build is failing?' 'We had to roll back the deployment after the error spike.' 'Let me set up a quick call to go over the design.' 'I ran into a timeout issue when I scaled up the service.' 'We need to figure out the root cause before we shut down the old cluster.'",
+      "commonErrors": [
+        {
+          "wrong": "The deploy broke production, so we rolled back it.",
+          "right": "The deploy broke production, so we rolled it back.",
+          "why": "With a separable phrasal verb, a pronoun object must go between the verb and the particle."
+        },
+        {
+          "wrong": "I will setup the CI pipeline tomorrow.",
+          "right": "I will set up the CI pipeline tomorrow.",
+          "why": "'Set up' is the verb (two words). 'Setup' is the noun: 'The setup took an hour.'"
+        },
+        {
+          "wrong": "Can you look the bug into?",
+          "right": "Can you look into the bug?",
+          "why": "'Look into' is inseparable, so the object comes after the particle."
+        },
+        {
+          "wrong": "Please login to the dashboard.",
+          "right": "Please log in to the dashboard.",
+          "why": "The verb is 'log in' (two words). 'Login' is a noun or adjective: 'the login page'."
+        },
+        {
+          "wrong": "We need to find out the solution for this outage.",
+          "right": "We need to figure out a solution for this outage.",
+          "why": "'Find out' means to discover information ('find out who changed it'). 'Figure out' means to solve or understand something by thinking."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "The new release caused errors, so we decided to roll ___ to the previous version.",
+          "answer": "back",
+          "explanation": "'Roll back' means to revert to an earlier version of software."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "I'm not sure why the tests are flaky, but I'll look ___ it this afternoon.",
+          "answer": "into",
+          "explanation": "'Look into' means to investigate. It is inseparable, so 'it' comes after 'into'."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "Let's go ___ the pull request together before we merge it.",
+          "answer": "over",
+          "explanation": "'Go over' means to review or examine something carefully."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "The old API is deprecated, so we will shut down it next month.",
+          "answer": "The old API is deprecated, so we will shut it down next month.",
+          "explanation": "A pronoun object goes between the verb and the particle of a separable phrasal verb."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "During the migration we ran a strange memory leak into.",
+          "answer": "During the migration we ran into a strange memory leak.",
+          "explanation": "'Run into' (to encounter a problem) is inseparable, so the object follows the particle."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "Can you backup the database before the upgrade?",
+          "answer": "Can you back up the database before the upgrade?",
+          "explanation": "The verb is 'back up' (two words). 'Backup' is the noun: 'Take a backup before the upgrade.'"
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "Give a 1-2 minute status update in a stand-up: what you worked on yesterday, what you are working on today, and one blocker. Use at least four phrasal verbs.",
+        "tips": [
+          "Follow a clear order of yesterday, today, then blockers, so listeners can keep up.",
+          "Put pronouns in the middle of separable phrasal verbs, e.g. 'I'll follow it up' or 'I'll wrap it up'."
+        ],
+        "usefulPhrases": [
+          "Yesterday I wrapped up the refactor of...",
+          "Today I'm going to look into...",
+          "I ran into an issue with..., so I'll follow up with..."
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "In an incident review, explain what went wrong during a recent outage (real or imagined), how the team responded, and what you will do to prevent it. Speak for about 2 minutes.",
+        "tips": [
+          "Use the past tense of phrasal verbs consistently: 'went down', 'rolled back', 'figured out'.",
+          "Finish with one or two concrete actions so the review ends on next steps, not on blame."
+        ],
+        "usefulPhrases": [
+          "Around 3 p.m. the payment service went down because...",
+          "We rolled back the release and figured out that...",
+          "Going forward, we'll set up alerts to..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "An interviewer asks: 'Tell me about a time you ran into a difficult bug.' Answer in 1-2 minutes using the STAR structure (Situation, Task, Action, Result).",
+        "tips": [
+          "Spend most of your time on the Action part and describe your own steps with 'I', not 'we'.",
+          "Use investigation phrasal verbs to sound natural: 'narrow down', 'track down', 'rule out'."
+        ],
+        "usefulPhrases": [
+          "I ran into a bug where...",
+          "I narrowed it down by...",
+          "Once I tracked down the root cause, I..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Explain to a non-technical interviewer what a load balancer is and why it matters, as if they have never heard the term. Speak for 1-2 minutes and use one everyday analogy.",
+        "tips": [
+          "Start with a simple analogy, such as checkout lines in a supermarket, before giving any technical detail.",
+          "Avoid jargon. If you must use a technical term, explain it in the same sentence."
+        ],
+        "usefulPhrases": [
+          "Think of it like...",
+          "Basically, it spreads out the traffic so that no single server...",
+          "If one server goes down, the load balancer simply..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Tell a friend or colleague about a side project or new tool you are trying out: why you picked it up, what you have set up so far, and what you plan to do next. Speak for 1-2 minutes.",
+        "tips": [
+          "Use 'pick up' for learning something new and 'try out' for testing it. These are very natural in casual speech.",
+          "Keep the tone relaxed: short sentences, contractions ('I've', 'it's'), and one personal opinion."
+        ],
+        "usefulPhrases": [
+          "I recently picked up...",
+          "So far I've set up...",
+          "Next, I want to try out..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Over coffee, a colleague asks how your week is going. Describe a busy or stressful week and how you are managing it, in 1-2 minutes.",
+        "tips": [
+          "Use everyday phrasal verbs such as 'catch up on', 'keep up with', 'fall behind', and 'sort out'.",
+          "Add a light or positive ending so the conversation flows naturally and doesn't sound like a complaint."
+        ],
+        "usefulPhrases": [
+          "I'm trying to catch up on...",
+          "It's been hard to keep up with...",
+          "Hopefully I'll sort it out by Friday."
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a short Slack message (3-5 sentences) to your team saying that you rolled back a deployment, why you did it, and what you will do next. Use at least three phrasal verbs.",
+        "tip": "Lead with the most important fact (what happened), then give the reason and the next step. Check that pronoun objects sit in the middle: 'rolled it back', not 'rolled back it'."
+      },
+      {
+        "prompt": "Write a 4-6 sentence email following up with a teammate after a meeting, summarising what you went over and asking them to look into one open question.",
+        "tip": "Use 'follow up' as a verb ('I'm following up on...') and 'follow-up' as a noun or adjective ('a quick follow-up'). Keep each sentence to one idea for clarity."
+      }
+    ]
+  }
+}
