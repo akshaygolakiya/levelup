@@ -1,0 +1,1117 @@
+{
+  "schema": 1,
+  "date": "2026-12-14",
+  "generatedAt": "2026-12-14T05:27:15.327Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "e524b05c97",
+        "tldr": "Cloudflare is open-sourcing Infire, its Rust inference engine, under Apache 2.0 as a research reference implementation. In Cloudflare's internal benchmarks on Kimi K2.7 Code at higher concurrency, Infire achieved up to ~44% faster prefill and ~14% faster decode than SGLang 0.5.18, but Cloudflare does not currently plan to use it for new model deployments because keeping it current with new models takes time away from experimenting with new ideas.",
+        "beforeYouRead": [
+          {
+            "term": "Prefill vs decode",
+            "explain": "Prefill processes the whole prompt at once to build the model's internal state and is usually compute-bound. Decode then generates output tokens one at a time and is usually limited by memory bandwidth."
+          },
+          {
+            "term": "KV cache",
+            "explain": "During generation the model stores per-token key and value vectors from its attention layers, so it does not recompute them for every new token. This cache can be very large and is the thing moved between prefill and decode servers here."
+          },
+          {
+            "term": "Mixture of experts (MoE)",
+            "explain": "A model built from many sub-networks (experts) in which a router activates only some experts for each token. Total parameter count is therefore much larger than the compute used per token."
+          },
+          {
+            "term": "Tensor parallelism (TP) and pipeline parallelism (PP)",
+            "explain": "TP splits each layer's maths across GPUs, which run in lockstep. PP gives different groups of layers to different GPUs, like stages on an assembly line. TP4/PP2 means 4-way tensor and 2-way pipeline parallelism across 8 GPUs."
+          },
+          {
+            "term": "RDMA",
+            "explain": "Remote direct memory access lets one machine read or write another machine's memory over the network without going through the remote CPU. Here it moves KV cache directly between GPU memories without staging it in CPU memory."
+          }
+        ],
+        "keyIdeas": [
+          "Infire is written in Rust to give Cloudflare control over batching, memory use and CUDA kernels. The goal was higher throughput per GPU, so the same workload could run on fewer GPUs without sacrificing latency.",
+          "On Kimi K2.7 Code, in internal benchmarks on machines with 8x H200 GPUs each and focusing on higher concurrency levels, Infire achieved up to ~44% faster prefill and ~14% faster decode than SGLang 0.5.18. Faster prefill also lowered time to first token.",
+          "Kimi K2.5 differs from Llama 4 Scout in two ways. Kimi routes each token to several experts and combines them, where Llama 4 uses one routed expert. Kimi also uses Multi-head Latent Attention, which caches a compact latent KV vector plus a positional key per token instead of full keys and values per KV head.",
+          "After Workers AI moved production traffic to disaggregated prefill/decode, p90 time per token fell by roughly 3x. Infire's version has three parts: a router, a prefill server on TP4/PP2 and a decode server on TP8/PP1, each server on its own machine with 8x H200 GPUs.",
+          "Before transferring a KV cache, Infire compares prompt token counts and a digest of the ordered token IDs (SHA-256 in the example), then checks that the destination layout is compatible. If no destination arrives, the completed cache is kept for up to 300 seconds before being released, and the disaggregation has no application-layer authentication.",
+          "A BF16 KV cache for Kimi K2.7 Code totals about 4.50 GB for 8k prompt tokens and 144 GB for 256k tokens across 8 H200 GPUs. With eight 400 Gb/s InfiniBand links fully used, theoretical transfer times are 11.2 ms and 360 ms. Infire's disaggregation supports only FP8, which halves both sizes and ideal times. The transfer uses Mooncake's Transfer Engine (C++) through Rust bindings.",
+          "Kimi K3.1 Pro weights were released during writing. Compared with Kimi K2.5 it grows from 1T to 2.8T parameters, changes the attention architecture and uses different data types for weights and activations. Cloudflare gives this as an example of the upkeep cost that leads it to explore new ideas on existing open-source engines instead."
+        ],
+        "seniorLens": "The headline numbers come from Cloudflare's own benchmark, against one SGLang version (0.5.18), focusing on higher concurrency. Treat them as a best case, not a general verdict. The real lesson is build versus adopt. A custom engine can win on a specific model and hardware pair, but architecture changes (MLA, multi-expert routing, new data types, a 2.8x parameter jump) keep adding engineering, review, testing and deployment work. Projects like SGLang and vLLM have large contributor communities that share that load. Several details in the disaggregation design deserve attention. The decode server tokenises the prompt independently, so the token-count and digest check guards against attaching a mismatched cache. Completed prefill caches can be held for up to 300 seconds if no destination arrives, which could tie up KV-cache memory when decode servers fail. The lack of application-layer authentication makes keeping the servers on a private network a hard requirement. The quoted transfer times are theoretical figures assuming all links are fully used; the article notes that actual times depend on other factors. The article also concedes a point that benchmark-driven work often ignores: in agent workloads that chain many model and tool calls, richer APIs and more capable agents may matter more than squeezing more tokens from a GPU.",
+        "whyItMatters": "It is a rare, concrete account of a large operator building a high-performing inference engine and then deciding not to use it for new model deployments. That makes it a useful case study in where performance work pays off and where maintenance cost outweighs it.",
+        "forYou": "Use it to learn the inference pipeline end to end: weights, batching, KV cache, prefill vs decode, and parallelism layouts. The Python polling API (each poll() runs one Rust executor step) is a clean pattern for streaming tokens to a chat UI. In your own systems, apply the same build-vs-adopt reasoning before writing a custom component that a large open-source community already maintains.",
+        "questions": [
+          "Why does disaggregating prefill and decode help, and what latency improvement did Workers AI see after adopting it?",
+          "What checks does Infire perform before transferring a KV cache from the prefill server to the decode server, and what happens if no destination arrives?"
+        ],
+        "tags": [
+          "llm-inference",
+          "rust",
+          "gpu",
+          "distributed-systems"
+        ],
+        "verifyNotes": "tldr: replaced vague 'beat' with the actual figures and conditions; changed 'will not use it' to 'does not currently plan to'; replaced 'costs too much engineering time' with the source's reason. Key ideas: added 'internal benchmarks' and 'machines with 8x H200 GPUs each'; marked SHA-256 as shown in the example; noted the 300 s retention applies when no destination arrives; added 'across 8 H200 GPUs'; added 'weights and activations'; removed the unsupported claim that Cloudflare will favour SGLang/vLLM. seniorLens: softened 'resets the work', which the K2.7 'mostly loading weights' detail contradicts; softened 'starve memory'; corrected 'theoretical maxima' to theoretical figures that assume fully used links. whyItMatters: Infire was used earlier (Llama 3.1 8B), so this now says 'for new model deployments'. RDMA: added the no CPU staging detail.",
+        "kind": "deep",
+        "title": "Open-sourcing Infire: Lessons from building an inference engine in Rust",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/open-sourcing-infire/",
+        "track": "systems",
+        "publishedAt": "2026-12-11T14:00:00.000Z",
+        "minutes": 12,
+        "whySelected": "Concrete write-up of a Rust inference engine with disaggregated prefill over RDMA and benchmarks against SGLang, covering GPU efficiency trade-offs."
+      },
+      {
+        "id": "474adca662",
+        "tldr": "GitHub reports five November incidents: a rate-limit retry storm during an Actions database migration, repository storage servers overloaded by a background job running too often, an Azure Cosmos DB regional outage, a model-provider setting that crash-looped Copilot servers, and a database proxy that stayed overloaded after a write pause. It also reports Azure migration progress: 46 of 51 production MySQL primaries now run in Azure, and roughly 90% of core application requests are served from Central US.",
+        "beforeYouRead": [
+          {
+            "term": "Rate limiting and backoff",
+            "explain": "A rate limiter rejects requests beyond a configured threshold. Backoff means clients wait progressively longer before retrying, so retries do not add load to a system that is already overloaded."
+          },
+          {
+            "term": "Load shedding",
+            "explain": "Deliberately rejecting lower-priority requests when capacity is short, so the most important traffic keeps working."
+          },
+          {
+            "term": "Connection pool and database proxy",
+            "explain": "A proxy keeps a fixed set of open database connections and lends them to requests. If all connections are busy, new requests must either wait or fail."
+          },
+          {
+            "term": "Failover",
+            "explain": "Switching a database's primary role to a replica or another region. As this report shows, it can also reset stuck state such as exhausted connections."
+          },
+          {
+            "term": "Concurrency group (GitHub Actions)",
+            "explain": "A setting that allows only one run or job in a named group at a time. Runs that never release the group block later ones."
+          }
+        ],
+        "keyIdeas": [
+          "Migration progress: 46 of 51 production MySQL primaries now run in Azure, up from 32 at the start of November. On Saturday, December 5, six tightly coupled core databases (including those behind repositories, issues, pull requests and sign-in) moved together to Central US during a low-traffic weekend window.",
+          "Central US served a peak of 78.6% of core application requests before the December 5 move and roughly 90% after it. Each of its nine Kubernetes clusters grew from 880 to 1,030 nodes, and load-balancer capacity nearly doubled. Since December 1, East US 3 has served about 1% of github.com traffic (reads only), with a target of roughly 30% of read traffic by year end.",
+          "Priority-based load shedding is now deployed at every compute site and was tested in production on staff repositories. A disaster-recovery exercise during one database move recovered in 4 minutes 40 seconds with no data loss, against a one-hour target.",
+          "Nov 9 (Actions, up to 65% of workflow runs affected): rate-limit counters had a different scope in the new region, so limits were set too low. Services retried rate-limit responses without treating them as failures and without backing off, which amplified the overload. Part of the traffic was shifted back to the original region to recover.",
+          "Nov 11: a gateway configuration change in Azure Cosmos DB exposed a latent race condition under a specific high-load traffic pattern and crashed gateways in one region. About 3.4 million Actions runs were left pending and uncancellable, which in some cases blocked pull request merges. Runs that fail to start now show a failed status instead of staying pending.",
+          "Nov 25 (Copilot): an account-wide setting change at the model provider unintentionally enabled a new feature on custom models that were not prepared for it. Servers crashed on startup in every region at once, and on average 34.2% (peak 51.6%) of inline code completion and Next Edit Suggestions requests failed. GitHub will change how provider account changes roll out, so that each is applied in stages and verified at each stage.",
+          "Nov 25 (database proxy): starting a new change log file paused writes far longer than usual, and the proxy exhausted its connection pool. It then held new requests instead of failing fast, saturating its CPU and staying overloaded after writes resumed. Errors averaged 3.92% on GitHub.com and 2.09% on the API, peaking at 17.3% and 4.4%. A database failover reset the proxy's connections and ended the incident."
+        ],
+        "seniorLens": "Two of the five incidents follow one pattern: overload became self-sustaining. In the Actions incident, retries without backoff fed more load into a region that was already over its limits. In the proxy incident, holding requests instead of failing fast made the proxy's own CPU the bottleneck, so it could not drain even after writes resumed. Neither recovered on its own. Operators had to remove load (shift part of the traffic back) or reset state (fail the database over). Check your own retry policies and queue timeouts for this pattern. Two lessons apply to migrations. First, a semantic change in how rate-limit counters are scoped is easy to miss, which is why GitHub added pre-migration capacity and rate-limit checks. Second, GitHub moved tightly coupled databases together, along with their related background work. The report does not state why, but the likely benefit is avoiding cross-region dependencies mid-move. The Copilot incident shows that a single account-wide setting acting on every region at once removes the blast-radius protection that staged rollouts provide. Treat third-party configuration as part of your deploy pipeline. The Cosmos DB incident left 3.4 million runs stuck in an uncancellable pending state, which turned a transient outage into manual cleanup work. Two smaller points: the header durations disagree with the impact-summary durations in every incident (for example 47 vs about 52 minutes), and the 'November' report also covers December milestones. Read the timing figures with that in mind.",
+        "whyItMatters": "These are detailed post-incident analyses from a platform most engineers depend on daily, and they show textbook overload, retry and dependency failure modes happening at scale. They also show how a large cloud migration introduces new limits that only surface under real traffic.",
+        "forYou": "Audit your own services against these failure modes. Do your clients back off on 429-style responses? Do pools and proxies fail fast with short wait timeouts? Can background jobs be switched off quickly and capped in concurrency? Can a failed create operation leave records stuck in a pending state forever? When you depend on a third-party provider, ask how its configuration changes roll out, and stage them yourself where you can.",
+        "questions": [
+          "In the November 9 Actions incident, why did retries make the outage worse, and what change to rate limits caused the initial rejections?",
+          "Why did the database proxy remain overloaded after database writes resumed on November 25, and what action finally cleared it?"
+        ],
+        "tags": [
+          "reliability",
+          "incident-analysis",
+          "cloud-migration",
+          "distributed-systems"
+        ],
+        "verifyNotes": "tldr: replaced vague 'overloaded storage tier' with the cause (repository storage servers overloaded by a background job running too often); clarified that the 46 of 51 primaries are in Azure. Key ideas: node growth is per cluster (each of nine clusters went from 880 to 1,030); the 78.6% and 90% figures are pre- and post-move readings; added the East US 3 start date and the staff-repo load-shedding test; the Nov 9 fix shifted only part of the traffic back; added the high-load trigger for Nov 11 and 'in some cases' for blocked merges; the Copilot staged rollout is a planned change, not one already in place, and the affected requests are inline completions. seniorLens: removed 'trigger is gone' and 'waiting for the root cause' framing, which does not fit Nov 9; marked the reason for moving the databases together as inference, since the source gives none; reworded 'flag' to 'setting'.",
+        "kind": "deep",
+        "title": "GitHub availability report: November 2026",
+        "source": "GitHub Engineering",
+        "url": "https://blog.github.com/news-insights/company-news/github-availability-report-november-2026/",
+        "track": "systems",
+        "publishedAt": "2026-12-10T01:36:41.000Z",
+        "minutes": 13,
+        "whySelected": "Five real production incidents at GitHub scale, useful for learning failure modes and how they were mitigated."
+      },
+      {
+        "id": "6a264c6379",
+        "tldr": "PlanetScale now lets you upgrade a dedicated Postgres read replica to a new major version, which detaches it from the primary. The recommended path is to replicate logically from the primary into the upgraded database, then cut over once the new database has a backup and replicas.",
+        "beforeYouRead": [
+          {
+            "term": "Major version upgrade",
+            "explain": "Moving Postgres from one major release to the next, for example to Postgres 19. It is a bigger operation than a minor patch release."
+          },
+          {
+            "term": "pg_upgrade",
+            "explain": "Postgres's built-in CLI tool for upgrading a database cluster in place to a new major version."
+          },
+          {
+            "term": "Read replica",
+            "explain": "A copy of the primary database that follows the primary's changes and serves reads. Replicas also provide high availability (HA), because one can take over if the primary fails."
+          },
+          {
+            "term": "Logical replication",
+            "explain": "A built-in Postgres feature that streams data changes from one database to another. Because it works at the data level rather than the physical-file level, it can copy changes between databases on different major versions."
+          },
+          {
+            "term": "Cutover",
+            "explain": "The moment you switch application traffic from the old database to the new one."
+          }
+        ],
+        "keyIdeas": [
+          "Postgres supports in-place major upgrades with the pg_upgrade CLI, but PlanetScale says this leaves several gaps when upgrading a production database.",
+          "Gap 1: after an in-place major upgrade, all replicas need rebuilding, so you have no HA until that is done.",
+          "Gap 2: after an in-place major upgrade, you cannot restore the database from a backup until the first new backup finishes.",
+          "PlanetScale's recommendation is to upgrade a dedicated read replica rather than the primary. Upgrading detaches the replica from the primary, and the process is very similar to detaching a replica.",
+          "Logical replication then streams changes from the primary to the upgraded database. You cut over once the upgraded database has a backup and replicas.",
+          "Once the upgrade starts, you can view the new branch to monitor its status.",
+          "Major version upgrades to Postgres 19 will be available only once Postgres 19.1 reaches GA. PlanetScale is waiting for 19.1 before recommending Postgres 19 for production and links to a separate post explaining why."
+        ],
+        "seniorLens": "The core trade-off: an in-place pg_upgrade leaves a window with no HA and no restorable backup on the production database. The replica-plus-logical-replication path avoids that window, because the original primary keeps serving traffic while the upgraded database is brought up to date and gets its own backup and replicas before cutover. The announcement leaves a lot unsaid. It does not explain how cutover is performed, how writes are handled during the switch, how long the upgraded database takes to catch up, how to verify that the two databases match, or what rollback looks like after cutover. It also does not cover what logical replication fails to carry over. Read the linked docs before planning a production upgrade. The post does not give its reasons for waiting for 19.1; those are in a separate linked article.",
+        "whyItMatters": "Major version upgrades are among the riskiest routine database operations. An approach that avoids losing HA and restorable backups during the upgrade lowers the risk of an extended or unrecoverable outage.",
+        "forYou": "Use this as a template for risky infrastructure changes: build the new system next to the old one, sync data into it, confirm it has backups and redundancy, and only then switch traffic. Also learn what pg_upgrade and logical replication each do. The choice between in-place and side-by-side upgrades comes up whenever you run Postgres.",
+        "questions": [
+          "What two gaps does PlanetScale say an in-place pg_upgrade leaves for a production database?",
+          "In PlanetScale's recommended flow, what conditions should the upgraded database meet before you cut over?"
+        ],
+        "tags": [
+          "postgres",
+          "database-upgrades",
+          "logical-replication",
+          "high-availability"
+        ],
+        "verifyNotes": "Removed unsupported glossary claims (on-disk format change; 'without a full dump and restore'). Changed 'old primary' to 'primary' in tldr to match source. Changed 'normal replica detach' wording to the source's 'very similar to detaching a replica' and noted the upgrade targets a replica rather than the primary. seniorLens: removed unsupported claims that in-place is 'simpler' and that this is 'exactly when you most need both'. Replaced the guessed rationale for waiting on 19.1 with the fact that the reasons are in a linked post. Softened 'reduces the chance' in whyItMatters.",
+        "kind": "deep",
+        "title": "Introducing Major Version Upgrades for Postgres",
+        "source": "PlanetScale",
+        "url": "https://planetscale.com/blog/introducing-postgres-major-version-upgrades",
+        "track": "databases",
+        "publishedAt": "2026-12-10T00:01:00.000Z",
+        "minutes": 2,
+        "whySelected": "Explains how to do Postgres major-version upgrades using dedicated read replicas, a hard operational problem with real downtime and risk trade-offs."
+      },
+      {
+        "id": "d2a0503766",
+        "tldr": "The Istanbul Bridge Pattern uses the AWS Istanbul Local Zone as a PII firewall: personal data is detected, tokenized and stored inside Türkiye, and only sanitized payloads go to Amazon Bedrock in Frankfurt. Responses are mapped back to real values inside the Local Zone, which reduces (but does not legally guarantee away) data-residency risk for regulated Turkish industries using frontier models.",
+        "beforeYouRead": [
+          {
+            "term": "PII",
+            "explain": "Personally identifiable information: data that can identify a person, such as names, phone numbers, national ID numbers, faces or signatures."
+          },
+          {
+            "term": "Data residency",
+            "explain": "A legal or regulatory requirement that certain data be stored or processed inside a particular country."
+          },
+          {
+            "term": "AWS Local Zone",
+            "explain": "An AWS infrastructure site in a specific city, attached to a parent Region, with a narrower set of features than the Region. Here the Istanbul Local Zone (eu-central-1-ist-1a) has the Europe (Frankfurt) Region (eu-central-1) as its parent."
+          },
+          {
+            "term": "Tokenization / pseudonymization",
+            "explain": "Tokenization replaces sensitive values with substitute tokens. If a stored mapping can turn tokens back into the original values, the data is pseudonymized, not anonymized."
+          },
+          {
+            "term": "HMAC-SHA256",
+            "explain": "A keyed hash: a fixed-length fingerprint computed from the input plus a secret key. Without the key you cannot produce or check the output, and the same input and key always give the same result."
+          },
+          {
+            "term": "Fail closed",
+            "explain": "A design where, if a check cannot be completed, the system blocks the action instead of letting it through."
+          }
+        ],
+        "keyIdeas": [
+          "Legal context: under KVKK (Law No. 6698, amended by Law 7499, June 2024), organizations in Türkiye can transfer personal data abroad through lawful mechanisms such as SCCs or adequacy decisions. However, the banking regulator BDDK/BRSA can prohibit transferring customer confidential information and banking secrets abroad, and a 2020 Presidential Circular requires health, genetic and biometric data to be stored domestically.",
+          "The pattern runs a six-stage lifecycle (request, detect, tokenize, infer, re-hydrate, respond) across the Istanbul Local Zone and the Frankfurt Region. The Local Zone runs five CPU-only EC2 hosts: NAT instance, orchestrator, PII detection, vision and Vault. Estimated infrastructure cost is about $1,460/month for always-on instances, excluding Bedrock inference and data transfer.",
+          "PII detection has three tiers. Tier 1 uses GLiNER (37 labels), checksum-validated Turkish identifier patterns and administrator-defined patterns, at about 0.1 s per short message. Tier 2 runs PaddleOCR on scanned pages and image uploads, then applies the Tier 1 detectors, at about 3 s per page. Tier 3 first finds pictures without a model, then has Gemma 4 E2B label each one, at about 4 s per PDF page with embedded images and about 6 s per scanned page (median, one document at a time, prototype measurements).",
+          "Detected PII is replaced with deterministic HMAC-SHA256 tokens. The HMAC key and the bidirectional mapping are held in HashiCorp Vault inside the Local Zone. The article stresses that this is pseudonymization, not anonymization.",
+          "Local Zone limits shape the design. Interface VPC endpoints cannot be created in a Local Zone subnet, so the Bedrock interface endpoint sits in the Frankfurt Region and is reached over the AWS backbone. There is no NAT Gateway, so a single C7i.large NAT instance is used, which the article calls a single point of failure. Local Zone ALBs do not support the authenticate-cognito action, so the application runs the OIDC sign-in flow itself.",
+          "Client TLS terminates at the ALB in the Local Zone, the only entry point. CloudFront is deliberately not used, because an edge location can be outside Türkiye and TLS would terminate there. ALB access logs are off, because an ALB can deliver logs only to an S3 bucket in the Region.",
+          "Gemma decides only whether a picture contains PII, never where to redact. The pipeline fails closed: a picture whose answer cannot be read is blacked out, a page that needs an unreachable vision host is not published, and a page that cannot be read at all fails the whole job. For low-confidence GLiNER spans, checksum-valid values, pattern or admin-rule matches and high-risk types are never sent to the model and always stay redacted."
+        ],
+        "seniorLens": "The strongest design choices are deterministic ones. Redaction boxes come from text positions (the PDF text layer or OCR word boxes), not model-estimated coordinates. Check-digit validation keeps reference numbers from being treated as identifiers. The model only classifies whether something is PII, and the pipeline fails closed. Together these limit the damage a wrong model output can do. The trade-offs are real. Deterministic tokens keep references consistent across a conversation and across documents, but identical tokens also reveal that two records share an underlying value, even without the key (an inference, not stated in the article). There are several single points of failure: the NAT instance (which the article flags), a single Vault host holding the token mapping, and documents in an S3 directory bucket using the One Zone-IA storage class in one Local Zone. The provided text does not discuss backup or disaster recovery for these. Losing Vault's mapping would make it impossible to re-hydrate tokenized data. The cost estimate covers always-on instances, and throughput scales by adding or resizing instances. The latency figures are prototype measurements at one document at a time, and the article says they will vary with concurrency. Turning off ALB logs trades observability for residency. The article explicitly says this is a technical risk-reduction measure, not a legal determination, so compliance still depends on legal counsel's reading of the rules.",
+        "whyItMatters": "It shows a concrete way to use frontier models hosted in another country while keeping regulated personal data in Türkiye. It relies on deterministic controls around a small local model rather than trusting a model to protect residency.",
+        "forYou": "The reusable lessons apply beyond Türkiye. Separate sensitive-data handling from LLM calls with a tokenize-and-rehydrate layer. Keep secrets and mappings inside the trust boundary. Let models classify but not decide where to redact. Fail closed when a check cannot finish. Before choosing managed services, check what a constrained environment actually supports, such as NAT Gateway, interface endpoints and ALB auth actions. You can build a small version of the pattern (detect, HMAC-tokenize, call the LLM, re-hydrate) in any app that sends user data to a third-party model.",
+        "questions": [
+          "Why does the architecture avoid putting Amazon CloudFront in front of the ALB, and why are ALB access logs off?",
+          "What happens in the pipeline when the vision host cannot be reached, or when the model's answer about a picture cannot be read?"
+        ],
+        "tags": [
+          "aws",
+          "data-residency",
+          "pii",
+          "generative-ai"
+        ],
+        "verifyNotes": "Cut tldr from 3 sentences to 2. Clarified the Local Zone glossary entry and the legal mechanisms (SCCs, adequacy decisions, banking secrets). The six-stage flow spans the Local Zone and the Frankfurt Region, not only the five Local Zone hosts. Added to detection tiers: administrator patterns, image uploads, Tier 1 reuse in Tier 2, model-free picture finding, 'PDF page with embedded images', and the prototype caveat. Corrected the Bedrock endpoint location wording. Changed 'off by default' to 'off' and added the TLS-at-edge reason for avoiding CloudFront. Scoped 'never sent to the model' to the low-confidence-span check and added pattern/admin-rule matches. seniorLens: redaction boxes come from text layer or OCR, not OCR only. Marked the token-linkability point as an inference. Noted S3 One Zone-IA. Limited the DR claim to the provided text, since the source is truncated. Changed 'restore' to 're-hydrate'. Concurrency now reflects the article's caveat.",
+        "kind": "deep",
+        "title": "The Istanbul Bridge Pattern: AWS Local Zones as a PII firewall for generative AI",
+        "source": "AWS Architecture Blog",
+        "url": "https://aws.amazon.com/blogs/architecture/the-istanbul-bridge-pattern-aws-local-zones-as-a-pii-firewall-for-generative-ai/",
+        "track": "cloud",
+        "publishedAt": "2026-12-07T15:55:42.000Z",
+        "minutes": 31,
+        "whySelected": "Architecture pattern that uses an AWS Local Zone as a PII boundary for data-residency rules while still calling frontier models in another Region."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "fb82ed9276",
+        "tldr": "MediaTek's proprietary mt_wifi AP driver, which runs authentication, the 4-way handshake, SAE and WPS inside the kernel instead of hostapd, has over-the-air flaws that let a device without the Wi-Fi password join WPA2 and WPA3 networks, passively recover WPA3 session keys, and reboot the router before authentication. Tested on a GL.iNet GL-MT6000 (firmware 4.11.4, mt_wifi 7.6.7.1), issues 1, 2, 4, 7 and 8 are unfixed in every firmware image examined, and the author says the practical fix for many affected routers is moving to OpenWrt and the open source mt76 driver.",
+        "keyIdea": "Weak randomness and leftover state break otherwise sound protocols: a 32-bit LFSR seeded once from jiffies lets an attacker search all 2^32 states in about 10 seconds and recover the PMK of a captured WPA3 login without the password, and a refused association leaves its AKM on the station entry, so a second association carrying a WPS vendor element starts a 4-way handshake with a PMK of 32 zero bytes.",
+        "whyItMatters": "The driver ships in stock firmware from GL.iNet, ASUS, Xiaomi, TP-Link, Cudy and others, and none of the examined images fixes issues 1, 2, 4, 7 or 8. Separately, the fix for CVE-2025-20674 (issue 3) exists in MediaTek's 7.6.7.3 source but is absent from all examined 7.6.x firmware.",
+        "tags": [
+          "security",
+          "wifi",
+          "firmware"
+        ],
+        "verifyNotes": "Corrected whyItMatters: CVE-2025-20674 is issue 3, not one of issues 1, 2, 4, 7, 8. Named the unfixed issues in tldr instead of 'several'. Softened the OpenWrt advice to 'many affected routers' per source. Clarified that the zero-PMK handshake needs a second association with a WPS vendor element after the refused one.",
+        "kind": "quick",
+        "title": "MediaTek AP driver: WPA2/WPA3 auth bypass, SAE key recovery, pre-auth DoS, more",
+        "source": "Hacker News",
+        "url": "https://www.openwall.com/lists/oss-security/2026/12/12/5",
+        "track": "general",
+        "publishedAt": "2026-12-12T17:42:47.000Z",
+        "minutes": 5,
+        "whySelected": "Multiple Wi-Fi driver flaws, including WPA2/WPA3 auth bypass and SAE key recovery, show how firmware bugs undermine protocol security."
+      },
+      {
+        "id": "b7ddbe51d8",
+        "tldr": "Since Go 1.24, sync.Map is built on a 16-way concurrent hash-trie (HashTrieMap) that scales across cores under concurrent writes, a large improvement over the old read-only-snapshot-plus-dirty-map design. On Go 1.27.5 benchmarks, xsync.Map is still faster: 1.57x geomean on 1,000 string keys, 1.89x on 1,000 int keys, 1.76x across maps of 16 to 100,000 string entries, with roughly 3x to 4x lower steady-state allocation at 75% reads.",
+        "keyIdea": "Memory layout drives concurrent map performance: xsync.Map indexes into flat 64-byte buckets that each fit in one cache line and stores typed keys and values via generics, while sync.Map chases 3 to 4 heap-allocated trie node pointers for 1,000 keys (about 5 levels for 100,000) and boxes keys and values as any.",
+        "whyItMatters": "An RWMutex-guarded map beats sync.Map on 1 CPU but degrades at 2+ CPUs even on 100% reads because RLock/RUnlock contend on a shared reader counter. At 12 and 24 CPUs, xsync.Map was 5.56x to 22.45x faster than RWMutex+map in the string-key benchmarks.",
+        "tags": [
+          "go",
+          "concurrency",
+          "performance"
+        ],
+        "verifyNotes": "Specified the key and map sizes for each speedup and limited the allocation claim to 75% reads. Corrected pointer-chase depth from '3 to 5' to 3 to 4 for 1,000 keys and about 5 for 100,000. Changed 'collapses' to 'degrades'. Replaced the unsupported claim that the right map depends on core count, key type, map size and write ratio with the source's RWMutex comparison figures.",
+        "kind": "quick",
+        "title": "Is xsync.Map Still Worth It After Go's sync.Map Rewrite?",
+        "source": "Lobsters",
+        "url": "https://puzpuzpuz.dev/is-xsync-map-still-worth-it-after-go-s-sync-map-rewrite",
+        "track": "general",
+        "publishedAt": "2026-12-13T20:19:31.000Z",
+        "minutes": 10,
+        "whySelected": "Practical Go concurrency benchmark asking whether a third-party map still beats the rewritten sync.Map."
+      },
+      {
+        "id": "b934ff30cf",
+        "tldr": "Safe C and Safe C++ accept a checkable subset of ISO C and C++ that rejects new/delete, pointer arithmetic and dangling references, and every error points to a safe replacement. The analysis can run statically alongside an existing toolchain or as the compiler, which adds run-time bounds checks where indexing can't be proven safe statically, costing 0% to 9% run-time overhead for most of the project's ports.",
+        "keyIdea": "Memory safety can be adopted incrementally inside existing C/C++, one file at a time with an __unsafe escape hatch, instead of rewriting in a new language. The project reports 21/21 real CVEs blocked, none missed on 8,330 NIST Juliet cases, and 46/46 rules proved in Lean.",
+        "whyItMatters": "Most fixes are small rewrites into plain ISO C++, such as replacing a raw pointer plus length with std::span, which makes it practical to harden existing codebases without abandoning the language.",
+        "tags": [
+          "c++",
+          "memory-safety",
+          "compilers"
+        ],
+        "verifyNotes": "Fixed the subject of the tldr's second sentence ('The analysis'). Added that bounds checks apply only where indexing can't be proven safe statically. Changed '46/46 rules proved sound' to '46/46 rules proved in Lean' to match the source. Split the keyIdea into two sentences for readability.",
+        "kind": "quick",
+        "title": "Memory safe C and C++, checked at compile time",
+        "source": "Hacker News",
+        "url": "https://safe-c-project.github.io/",
+        "track": "general",
+        "publishedAt": "2026-12-13T05:21:47.000Z",
+        "minutes": 3,
+        "whySelected": "Compile-time memory safety for C and C++ is a key systems-language trade-off that drew heavy discussion."
+      },
+      {
+        "id": "9bc498fc8c",
+        "tldr": "The Web Install API, available by default in Edge and Chrome 158 and later on Windows, macOS, Linux and ChromeOS, lets a web app place its own install button in its UI and lets store sites trigger installation of other web apps. Developers can use the declarative <install> element or the navigator.install() API.",
+        "keyIdea": "There are two integration options with different trust models: the browser-provided <install> element is not subject to user permission, while a custom UI built on navigator.install() requires user permission because the developer designs the experience.",
+        "whyItMatters": "Web apps gain a discoverable install path that developers control, including cross-origin installs from catalogs, while the browser stays in control of the installation flow. In managed Microsoft Edge, existing web app policies such as WebAppInstallByUserEnabled still apply.",
+        "tags": [
+          "pwa",
+          "web-platform",
+          "browsers"
+        ],
+        "verifyNotes": "Specified that WebAppInstallByUserEnabled is a Microsoft Edge organizational policy. Rephrased 'needs no permission prompt' as 'not subject to user permission' to match the source.",
+        "kind": "quick",
+        "title": "Installing PWA just became way easier",
+        "source": "Hacker News",
+        "url": "https://blogs.windows.com/msedgedev/2026/12/10/making-the-web-a-better-place-to-discover-and-install-apps/",
+        "track": "general",
+        "publishedAt": "2026-12-13T00:21:40.000Z",
+        "minutes": 6,
+        "whySelected": "A frontend platform change to PWA installation that affects how web apps compete with native apps."
+      },
+      {
+        "id": "48fc182414",
+        "tldr": "A repeatable baseline for a new Debian server: point A and AAAA DNS records at it, update packages, create a sudo user, install SSH keys and disable password auth at least for root, then set timezone, locale and hostname. Next, add a ufw firewall that denies incoming traffic by default, unattended security upgrades, fail2ban, and nginx with Let's Encrypt via Certbot.",
+        "keyIdea": "Order matters when hardening: confirm key-based SSH login works before disabling password auth, and allow port 22 before enabling the firewall, or you will lock yourself out of the machine.",
+        "whyItMatters": "The author refined this checklist over a decade of servers to get a fresh machine usable quickly, and it works on any hardware, whether a VPS, a Raspberry Pi or a dedicated box.",
+        "tags": [
+          "linux",
+          "devops",
+          "security"
+        ],
+        "verifyNotes": "Added 'at least for root' and clarified that the firewall default-denies incoming traffic. Attached the lockout warning only to the firewall step, as the source does. Replaced the vague 'secure, maintainable starting point' claim with the source's stated purpose and hardware note.",
+        "kind": "quick",
+        "title": "First steps on a new server",
+        "source": "Hacker News",
+        "url": "https://david.alvarezrosa.com/posts/first-steps-on-a-new-server/",
+        "track": "general",
+        "publishedAt": "2026-12-13T14:28:14.000Z",
+        "minutes": 4,
+        "whySelected": "Popular hands-on checklist for hardening and setting up a fresh server, covering basic ops hygiene."
+      },
+      {
+        "id": "291323e13e",
+        "tldr": "The author used electromagnetic fault injection (EM-FI) on a locked EFM32 microcontroller in a Bosch Smart Home device to reopen its SWD debug interface and extract the flash with Segger J-Flash. The setup was a modified second-hand Langer BS 06DB-s EFT pulse generator triggered by a Rigol signal generator, with timing found by power side-channel analysis and probe position and amplitude found by brute force.",
+        "keyIdea": "During boot, the EFM32 reads its flash lock bits and locks the debug interface or leaves it open depending on their state. A precisely timed electromagnetic pulse can change internal CMOS register values without altering flash, leaving the debug port open until the next reset. That window is long enough to read out the whole firmware.",
+        "whyItMatters": "It shows that the EFM32's debug lock can be bypassed by an attacker with physical access using repurposed EMC test equipment rather than custom-built gear. The vulnerability had already been disclosed by LimitedResults in 2021.",
+        "tags": [
+          "hardware-security",
+          "fault-injection",
+          "embedded"
+        ],
+        "verifyNotes": "Changed 'first disclosed' to 'already disclosed' (source does not say first). Narrowed the claim from microcontrollers in general to the EFM32. Added the generator model and the J-Flash extraction. Rephrased the boot lock-bit mechanism to match the source.",
+        "kind": "quick",
+        "title": "Extracting Smart Home Device Firmware with Electromagnetic Fault Injection",
+        "source": "Hacker News",
+        "url": "https://github.com/vegantransistor/BoschSmartHome/blob/main/P2/README.md",
+        "track": "general",
+        "publishedAt": "2026-12-13T04:34:55.000Z",
+        "minutes": 6,
+        "whySelected": "Hardware attack walkthrough using electromagnetic fault injection to pull firmware from smart-home devices."
+      },
+      {
+        "id": "88d2f0568a",
+        "tldr": "The author argues that the Rust Project is too monolithic and centralised, comparable to GCC in 2000, and that it is slower than every other language the author measured at deciding on RFCs; nearly half of the language RFCs opened in 2023 have waited more than 3 years for a decision. Citing 5 vibe-coded Rust compilers the author knows of, the post proposes decentralising Rust through librarification, custom lints and a specification.",
+        "keyIdea": "Rust's slow progress comes from structural centralisation, not lack of effort. Too much goes through the same 5 people in T-lang, too much requires review approval even to experiment, and too much is locked in a perma-unstable rustc_driver. As a result, Rustdoc-JSON and Rust-Analyzer are the only ways to get structured information about a program.",
+        "whyItMatters": "Features such as build-std, a stable ABI, specialization, reflection and async drop are still unresolved, though the author says the project has had 7 years to fix them. Meanwhile, LLMs make it possible to get a nearly working reimplementation of rustc and cargo with little more than a prompt and the test suite, although the current vibe-coded compilers are mostly toys.",
+        "tags": [
+          "rust",
+          "open-source",
+          "governance"
+        ],
+        "verifyNotes": "Changed 'at least 5' to the 5 compilers the author is aware of. Removed 'more open structured access' from the proposals because the source's proposals section is truncated and lists only librarification, custom lints and specification. Reworded the 7-year claim to match the source. Replaced the unsupported claim about routing around the official toolchain with the source's point about LLM reimplementations, noting most are toys.",
+        "kind": "quick",
+        "title": "Rust Needs to Decentralize",
+        "source": "Hacker News",
+        "url": "https://jyn.dev/rust-needs-to-decentralize/",
+        "track": "general",
+        "publishedAt": "2026-12-13T15:46:35.000Z",
+        "minutes": 13,
+        "whySelected": "Debate on Rust project governance and ecosystem centralisation, relevant to anyone betting on the language."
+      },
+      {
+        "id": "d9ee906f9e",
+        "tldr": "Scammers generate cryptocurrency addresses whose first and last few characters match an address a victim has paid before, then send the victim a worthless transfer so the fake address appears in their transaction history, hoping the victim copies it by mistake. A report found at least 89.0 million USDT lost this way in under three years, across 3,894 payments of 10 USDT or more to 3,817 look-alike addresses.",
+        "keyIdea": "The attack works because addresses are long and unreadable, so people copy them from their own history. In almost all cases the fake matched the real address in the first 3–4 characters after T and the last 5–7.",
+        "whyItMatters": "Cryptocurrency transactions cannot be undone, and Tether froze none of the 3,817 look-alike addresses that received the money, so a single copy-paste error is permanent. The largest single loss was 4.5M USDT.",
+        "tags": [
+          "cryptocurrency",
+          "scams",
+          "security"
+        ],
+        "verifyNotes": "Corrected 'in most cases' to 'in almost all cases'. Added the 10 USDT payment threshold.",
+        "kind": "quick",
+        "title": "Stealing Cryptocurrency Using Look-Alike Addresses",
+        "source": "Schneier on Security",
+        "url": "https://www.schneier.com/blog/archives/2026/12/stealing-cryptocurrency-using-look-alike-addresses.html",
+        "track": "security",
+        "publishedAt": "2026-12-11T12:04:04.000Z",
+        "minutes": 2,
+        "whySelected": "Schneier on address-poisoning scams and why irreversible transactions make UX-level attacks so effective."
+      },
+      {
+        "id": "9fc7dd53ba",
+        "tldr": "Gravity Linux has released an Alpha for all M4-class Macs and the MacBook Neo, with Vulkan 1.4 and D3D12 GPU support, external monitors over USB-C, an overhauled audio stack and a rewritten installer, and devices the core team has not tested are gated behind a Developer Mode flag. M5 reverse engineering is complete; support for M5 Pro and Max machines is blocked on lack of hardware, while an Alpha for the 13in M5 MacBook Air is expected once macOS 27.3 ships.",
+        "keyIdea": "Windows x86 games run by stacking translation layers: Wine for the OS, DXVK and vkd3d-proton for graphics, FEX for x86-64 to ARM64, and P3S for 4 KB to 16 KB pages. Each layer adds overhead, but fast Apple Silicon and a heavily optimised, rewritten GPU driver make the stack usable. For example, Elden Ring runs at about 40–45fps at 1080p on an M4 Mac mini.",
+        "whyItMatters": "Hardware support depends on owning the devices. The team will not ship a release with no hardware testing, which leaves M5 Pro and Max unsupported. It estimates that as little as $10,000 would let it provide a strong experience across the M4, M5 and M6 lines.",
+        "tags": [
+          "linux",
+          "apple-silicon",
+          "gpu-drivers"
+        ],
+        "verifyNotes": "Corrected the claim that the M5 release is blocked: only M5 Pro and Max are blocked, and the M5 Air Alpha is imminent. Corrected 'will not ship for untested devices', since untested M4 devices ship behind Developer Mode. Attributed usable performance to fast Apple Silicon plus the optimised driver, as the source does.",
+        "kind": "quick",
+        "title": "Linux for M4 Macs with Vulkan 1.4; M5 Launch Imminent; Gravity Linux Release",
+        "source": "Hacker News",
+        "url": "https://gravitylinux.org/blog/m4-release/",
+        "track": "general",
+        "publishedAt": "2026-12-13T19:39:58.000Z",
+        "minutes": 7,
+        "whySelected": "Progress on Linux for Apple M4 Macs with Vulkan 1.4, a look at reverse-engineering GPU drivers."
+      },
+      {
+        "id": "c65b5b9b33",
+        "tldr": "Cryptomus, a cybercrime-friendly crypto exchange and payment processor that the UK sanctioned on October 8 and that Canada fined a record CAD $176 million, is undertaking its fifth reincarnation, now transitioning to the brand Enigmoss. Its new SDKs on GitHub, Packagist, npm and PyPI query a fallback domain, tavrion[.]org, to fetch a signed replacement payment API domain and swap the checkout brand if a domain is seized or blocked.",
+        "keyIdea": "The operation has adopted botnet-like resilience: several dozen domains registered in rapid bursts, mostly pointing to one IP address, plus client SDKs with a signed fallback lookup. Merchant servers therefore switch to new infrastructure automatically, which blunts the effect of seizing individual domains.",
+        "whyItMatters": "Building automatic failover into the software merchants use undermines enforcement aimed at individual domains and brand names. Certificate transparency logs, historical DNS records and the published SDKs still reveal how the brands are connected.",
+        "tags": [
+          "cybercrime",
+          "cryptocurrency",
+          "sanctions"
+        ],
+        "verifyNotes": "Changed 'rebranding for the fifth time' to 'fifth reincarnation, transitioning to Enigmoss'. Softened the unsupported claims that domain seizure is 'largely ineffective' and that enforcement 'fails'. Changed 'package registries' to 'published SDKs'. Changed 'whenever' to 'if' and added 'payment' to the API domain.",
+        "kind": "quick",
+        "title": "Sanctioned Exchange Cryptomus Rebrands, Embraces Botnet Model",
+        "source": "Krebs on Security",
+        "url": "https://krebsonsecurity.com/2026/12/sanctioned-exchange-cryptomus-rebrands-embraces-botnet-model/",
+        "track": "security",
+        "publishedAt": "2026-12-11T13:07:34.000Z",
+        "minutes": 9,
+        "whySelected": "Krebs investigation into a sanctioned crypto exchange shifting to a botnet model, useful threat-landscape context."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "a0beaac744",
+        "tldr": "OpenAI's GPT-6.3 Astra tops 7 of the 9 benchmarks in its launch table, covering professional work, coding, science, legal, finance and data analysis, and costs less per task than both Claude models on every row; on Terminal-Bench 4.1 it scores 67.3% at $4.40 versus Claude Fable 5.2's 65.8% at $49.98. It also processes sound directly as tokens instead of relying on transcription tools, and it can encode video frames together, which uses fewer tokens than processing each frame individually.",
+        "keyIdea": "Compare models on score and cost per task together, not score alone. Astra wins many rows cheaply but is not best everywhere. Claude Fable 5.2 edges it on the AA Intelligence Index (64.8 vs 64.0, at $26.54 vs $6.13) and FrontierCode-AA 2.0 (48.8% vs 48.4%, at $43.37 vs $7.78). Gemini 4 Neon is cheaper than Astra on several rows, such as Vals Index ($7.36 vs $15.94) and Code Migration ($18.09 vs $46.77).",
+        "whyItMatters": "If you build on LLM APIs, native audio tokens, cheaper video encoding and lower per-task cost change which multimodal and agentic-coding workloads are practical. The table is published by OpenAI, and one row is an internal benchmark, so check results against your own tasks.",
+        "tags": [
+          "llm",
+          "benchmarks",
+          "multimodal"
+        ],
+        "verifyNotes": "Replaced vague 'leads most... often at lower cost' with '7 of 9' and 'cheaper than both Claude models on every row'. Separated audio-as-tokens (replaces transcription tools) from frame encoding (a compression method), which the draft had merged. Added cost figures for Fable's wins and noted Gemini is cheaper on some rows. Changed 'audio/video tokens' to match the source and noted the internal benchmark.",
+        "kind": "ai",
+        "title": "Introducing GPT‑6.3 Astra",
+        "source": "OpenAI News",
+        "url": "https://openai.com/index/introducing-gpt-6-3-astra",
+        "track": "ai",
+        "publishedAt": "2026-12-11T19:00:00.000Z",
+        "minutes": 13,
+        "whySelected": "Primary-source announcement of OpenAI's new flagship model, which sets this week's capability and cost baseline."
+      },
+      {
+        "id": "e9e709dd79",
+        "tldr": "Mozilla built an agentic GPT-6 Cyber pipeline that found 146 Firefox bugs (17 high-severity) in about three weeks; it uses a thin Python wrapper around the Codex SDK and gives each target to an agent in its own VM. A finding must pass a deterministic check, such as a test case that crashes Firefox, and then a second agent's validity and severity review before a browser engineer revises the suggested patch and another engineer reviews it.",
+        "keyIdea": "Two gates keep false positives 'extremely low', according to Mozilla: a deterministic, reproducible crash, then an independent agent that checks whether the first agent altered code to create the crash. The pipeline suggests a patch, but engineers decide on the final fix and review it.",
+        "whyItMatters": "It is a concrete pattern for using AI agents in security work without flooding engineers with noise. Mozilla says its security program as a whole is finding and fixing about 8x as many bugs as in 2025. A variant scan using 198 targets derived from high-severity bugs fixed in 2023 found 14 new bugs, 3 of them high-severity.",
+        "tags": [
+          "security",
+          "ai-agents",
+          "fuzzing"
+        ],
+        "verifyNotes": "Corrected 'engineers write the final patch': the pipeline produces a suggested patch that an engineer evaluates and revises before another engineer reviews it. Attributed the 8x figure to Mozilla's broader security program, not this pipeline alone. Clarified that the 198 targets came from high-severity bugs fixed in 2023.",
+        "kind": "ai",
+        "title": "How Mozilla used GPT-6 Cyber to find 146 Firefox bugs",
+        "source": "OpenAI News",
+        "url": "https://openai.com/business/customer-stories/mozilla-firefox-security",
+        "track": "ai",
+        "publishedAt": "2026-12-11T00:00:00.000Z",
+        "minutes": 5,
+        "whySelected": "Real-world case of LLM-assisted vulnerability discovery in Firefox, with human review of the fixes in the loop."
+      },
+      {
+        "id": "75f4c14e1a",
+        "tldr": "In a NeurIPS 2026 keynote, Eugene Yan argues that a single aggregated eval score hides grader errors, judge drift, infrastructure effects and questions of run-to-run reliability. He estimates that when scores reach 70–80%, a large share of the remaining failures, maybe even most, are grader or other eval errors rather than model errors.",
+        "keyIdea": "Eval scores move for reasons unrelated to the model. On Terminal-Bench 4, the same model went from 63% to 89% when one team rebuilt the tasks with the requirements spelled out. On a web-agent eval, swapping the LLM judge from GPT-4o to o4-mini moved one agent's score from 71.8% to 58.3%, while human graders gave it 61.3%. Strict CPU and memory limits cost 6 points on Terminal-Bench 2 with the same model, harness and tasks.",
+        "whyItMatters": "If you ship LLM features, read failure traces yourself to catch false negatives. Try to reward-hack your own checks, for example with an agent that does nothing or one prompted to cheat. Pin the judge model when reporting scores, and realign it when the old judge is deprecated.",
+        "tags": [
+          "evals",
+          "llm",
+          "testing"
+        ],
+        "verifyNotes": "Added the keynote context. Changed 'poor reliability' to 'run-to-run reliability' because Yan raises it as a question, not a finding. Noted that Terminal-Bench 4 was rebuilt by one team with the same model, and that the judge example is a web-agent eval. Corrected the pin-the-judge rationale to match the source: pin when reporting scores and realign after deprecation. Added the false-negative tip and the 'prompted to cheat' example.",
+        "kind": "ai",
+        "title": "NeurIPS 2026 Keynote - Evals: The Rest of the Iceberg and Horizons to Explore",
+        "source": "Eugene Yan",
+        "url": "https://eugeneyan.com/speaking/neurips-2026",
+        "track": "ai",
+        "publishedAt": "2026-12-12T00:00:00.000Z",
+        "minutes": 19,
+        "whySelected": "Senior-level treatment of what aggregate eval scores hide and where LLM evaluation is heading."
+      },
+      {
+        "id": "736ec04c41",
+        "tldr": "Sebastian Raschka traces how LLM architecture components moved between US and Chinese labs, starting with RoPE. RoPE was proposed in the 2021 RoFormer paper by Jianlin Su and colleagues at Shenzhen's Zhuiyi Technology, and the original LLaMA paper explicitly credits it, though EleutherAI's GPT-NeoX-20B used RoPE first in 2022.",
+        "keyIdea": "RoPE rotates pairs of query and key features by an amount that depends on token position, with each pair rotating at its own rate, so attention scores reflect the relative distance between tokens. Raschka says almost every transformer LLM now uses it, and the only notable exception he knows of is Inkling 2 Small, which uses a learned relative-position bias.",
+        "whyItMatters": "Tracing where core components came from supports Raschka's view that US and Chinese open-weight models build on each other's ideas, and that proprietary models benefit from open-weight work too.",
+        "tags": [
+          "llm",
+          "architecture",
+          "transformers"
+        ],
+        "verifyNotes": "Removed the unsupported claim about judging 'who leads in model architecture' and replaced it with Raschka's actual argument. Added the GPT-NeoX-20B caveat, the RoFormer authors and the per-pair rotation rate. Attributed the Inkling 2 Small exception to Raschka's own knowledge, as he hedges it. The rest of the article is paywalled, so only the RoPE section was verified.",
+        "kind": "ai",
+        "title": "How US and Chinese LLMs Build on Each Other",
+        "source": "Sebastian Raschka",
+        "url": "https://magazine.sebastianraschka.com/p/how-us-and-chinese-llms-build-on",
+        "track": "ai",
+        "publishedAt": "2026-12-12T12:21:28.000Z",
+        "minutes": 4,
+        "whySelected": "Traces where modern LLM architecture components came from and how ideas moved between US and Chinese labs."
+      },
+      {
+        "id": "1d51a88bf8",
+        "tldr": "In Randal Olson's 42-issue Codex benchmark, the Superpowers skills plugin lowered the strongest model's (Sol) solve rate from 65.5% to 54.8% and raised its median cost per issue from $0.75 to $2.19, while Terra slipped from 56.0% to 53.6%. Only the weakest model, Luna, improved (27.4% to 34.5%), and median runtime and cost rose for all three.",
+        "keyIdea": "Frontier models often break process rules written in skill text. The post's author logged 3,787 blocked rule-breaking tool calls, mostly by Opus and Sonnet, in about seven weeks using his own Superpowers-like /pipeline skills. He argues for enforcing rules with deterministic checks instead. His ship gate decides by exit code: green tests, a review file, zero open P0/P1 findings and screenshots that match the agreed mockup. It approved 869 runs with no person signing off.",
+        "whyItMatters": "When building agent workflows, prompt-level instructions can add cost without adding reliability on strong models, so the author recommends hard gates on the result. Olson's data still favours keeping skills on weaker models like Luna, and the benchmark covers single-issue fixes, not full feature delivery.",
+        "tags": [
+          "ai-agents",
+          "coding-agents",
+          "guardrails"
+        ],
+        "verifyNotes": "Named Sol and added Terra's result. Clarified that the 3,787 blocks come from the post author's own /pipeline skills, not Superpowers or Olson. Changed 'Opus and Sonnet' to 'mostly by Opus and Sonnet', since the source says each block was 'a model' without breaking them down by model. Added the screenshot-match condition missing from the gate. Noted that Olson's data favours skills on weaker models.",
+        "kind": "ai",
+        "title": "Opus and Sonnet keep breaking written rules in skills",
+        "source": "Hacker News",
+        "url": "https://ajaychavda.com/blog/turn-off-superpowers-frontier-models",
+        "track": "general",
+        "publishedAt": "2026-12-13T03:53:26.000Z",
+        "minutes": 2,
+        "whySelected": "Practitioner evidence that models break explicit rules written in skills files, which matters for building reliable agents."
+      }
+    ],
+    "concept": {
+      "track": "System Design",
+      "title": "Caching in Depth: Where to Cache, Eviction, Invalidation, and Stampedes",
+      "minutes": 13,
+      "intro": "Caching is often the cheapest way to cut latency and protect a database. A cache in the same datacenter usually answers in 0.2-1 ms, while a database query that touches disk or does joins takes 5-50 ms or more. Caching also causes many production incidents: users see stale data after an update, a cache restart takes down the database, or one hot key overloads a single Redis node. The hit-ratio maths explains why it matters. With a 1 ms cache and a 20 ms database, a 95% hit ratio gives about 0.95*1 + 0.05*21 ≈ 2 ms average latency. Raising the hit ratio from 90% to 99% cuts database read load by 10x. Your database capacity plan therefore depends on the cache staying healthy, and you need to design for the moments when it is not.",
+      "sections": [
+        {
+          "heading": "Where to cache: the layers and what each costs you",
+          "body": "A request can hit a cache at several layers. The browser cache uses HTTP Cache-Control and ETag headers and costs nothing per hit. A CDN edge cache sits 10-50 ms closer to the user and suits static assets and public, non-personalised responses. Inside your system there is the in-process cache (a hash map or Caffeine/Guava in the app's memory, about 100 ns per lookup) and the distributed cache (Redis or Memcached, about 0.2-1 ms per round trip because it crosses the network). The database also caches internally: the Postgres shared_buffers and the OS page cache.\n\nEach layer trades speed for coherence. An in-process cache is the fastest, but every app instance holds its own copy. With 50 pods you have 50 caches that can disagree, and invalidating all of them needs pub/sub or very short TTLs. A distributed cache gives every instance one shared view, at the price of a network hop and a new dependency that can fail. The CDN is the hardest to purge quickly. Purges take seconds to minutes to propagate, so it suits content-hashed assets (app.3f9a1c.js) that never change in place.\n\nA practical default is a distributed cache for shared data, plus a small in-process L1 with a 1-10 second TTL for a few extremely hot, tolerant-of-staleness keys such as feature flags or config. Never cache per-user responses on a shared CDN unless the cache key includes the user, or you send Cache-Control: private. Leaking one user's page to another through a cache is a classic and serious bug."
+        },
+        {
+          "heading": "Read and write patterns",
+          "body": "Cache-aside (lazy loading) is the most common pattern. The app reads the cache. On a miss, it reads the database and writes the result into the cache with a TTL. The cache holds only data that has been requested, and if the cache dies the app still works, only more slowly. Read-through is the same idea, except the cache library does the loading for you.\n\nWrite-through updates the cache and the database together on every write. Reads stay warm, but writes get slower, and the cache fills with data nobody may read. Write-behind (write-back) writes to the cache and flushes to the database asynchronously. Writes are very fast, but a cache crash loses acknowledged data. Use write-behind only for data you can afford to lose or rebuild, such as counters or view counts. Never use it for orders or payments.\n\nFor most CRUD systems, use cache-aside and delete the key on write. Do not update the key on write. If two writers both update the database and then SET the cache, their cache writes can land in the opposite order to their database writes. The cache then holds the older value indefinitely. Deleting the key avoids this, because the next reader repopulates the cache from the source of truth."
+        },
+        {
+          "heading": "Eviction: what gets thrown out when memory is full",
+          "body": "A cache is bounded, so it needs a policy for what to remove when memory is full. LRU (least recently used) evicts whatever was touched longest ago. It is simple and works well when recently used data is likely to be used again. Its weakness is scans: one batch job that reads a million cold keys once can flush your entire hot working set. LFU (least frequently used) keeps popular keys and resists scans. Pure LFU, however, holds on to keys that were popular yesterday but are no longer needed. Modern libraries such as Caffeine use W-TinyLFU, which combines a small LRU window with a frequency sketch, and it beats both on most real workloads.\n\nRedis does not implement exact LRU. It samples a few keys (maxmemory-samples, default 5) and evicts the best candidate among them. This is cheap and close enough in practice. The setting that matters is maxmemory-policy. The default is noeviction, which makes writes fail once memory is full. That is right when Redis is a primary datastore and wrong for a pure cache. For a pure cache, use allkeys-lru or allkeys-lfu. Use volatile-* policies only if the same instance also holds non-expiring data you must not lose, and running both workloads on one instance is itself a smell.\n\nTTL is separate from eviction. Eviction handles memory pressure, and TTL bounds staleness. Set a TTL on almost every key, even with delete-on-write invalidation. The TTL is your safety net for invalidation bugs you have not found yet."
+        },
+        {
+          "heading": "Invalidation: keeping the cache honest",
+          "body": "Invalidation has three main strategies. TTL-only accepts staleness up to N seconds and needs no coordination. It works well for product listings or leaderboards, and it is not acceptable for account balances or permissions. Explicit invalidation deletes keys when data changes. It gives fresher data, but every code path that writes the data must remember to do it, and the data often lives under many keys: a user object, a user's list page, a search result. Versioned keys embed a version (user:42:v17) or a content hash, so a write simply makes the old key unreachable and eviction removes it later.\n\nCache-aside with delete-on-write still has a race. Reader A misses and reads the old row from the database. Writer B updates the row and deletes the key. Then A writes the old value it read into the cache. The cache now serves stale data until the TTL expires. Facebook's memcache paper addresses this with leases. On a miss, the cache gives the reader a token, a delete invalidates that token, and the late SET is rejected. Cheaper mitigations include a short TTL, a delayed second delete a few hundred milliseconds after the write, or storing a version with the value and refusing to overwrite a newer version.\n\nAt scale, the most robust approach is to stop relying on application code to invalidate. Use change data capture (CDC) instead: tail the database's replication log, for example with Debezium reading the Postgres WAL or the MySQL binlog, and emit invalidations from it. Every write is then covered, including manual SQL fixes and other services writing to the same tables. Also remember that read replicas lag. If you invalidate the cache and the next miss reads from a replica that is 500 ms behind, you repopulate the cache with stale data."
+        },
+        {
+          "heading": "Stampedes, cold starts, and hot keys",
+          "body": "A cache stampede (thundering herd) happens when a popular key expires and thousands of concurrent requests all miss at once and all query the database. Suppose a key serves 5,000 requests per second and takes 200 ms to recompute. A single expiry then sends about 1,000 identical queries to the database. The fixes stack. Request coalescing (single-flight) lets only one caller per key recompute while the others wait for its result. Do this in-process, or across processes with a short lock such as SET key:lock NX PX 5000. Stale-while-revalidate serves the expired value while one worker refreshes it in the background. Probabilistic early expiration (XFetch) makes each reader recompute early with a probability that rises as expiry approaches: recompute if now - delta * beta * ln(random()) >= expiry. A single reader then refreshes the key before it actually expires.\n\nSynchronised expiry is the same problem at a larger scale. If you warm 1 million keys at deploy time, all with TTL=3600, they all expire in the same second an hour later. Add jitter, for example TTL = 3600 ± 10%. A cold cache is the worst case. After a Redis restart or a failover to an empty replica, the hit ratio drops to 0, and a database sized for 5% of traffic suddenly receives 100%. Protect it with connection-pool limits, load shedding or rate limiting on misses, cache warming before shifting traffic, and Redis persistence or replication so a restart does not mean an empty cache.\n\nHot keys are a related failure. One key, such as a celebrity profile or a global config, can receive 100k+ requests per second. A Redis shard handles roughly 100k-200k simple operations per second on a single core, so all that load lands on one node no matter how many shards you have. Mitigations are an in-process L1 cache for that key, replicating the key under N suffixes (key#0..key#9) and reading a random one, or serving it from read replicas. Also cache negative results, such as 'user not found', with a short TTL. Otherwise an attacker requesting random non-existent IDs bypasses the cache entirely (cache penetration)."
+        },
+        {
+          "heading": "What a 10-year engineer would do differently",
+          "body": "Measure before caching. Find the actual slow or expensive queries first. A missing index often removes the need for a cache entirely, and an index brings no staleness bugs.\n\nAlso make the following decisions explicit:\n- **Staleness budget:** write down the acceptable staleness for each data type, such as '30 s for catalog, 0 for balance'.\n- **Ownership:** each cache needs one owner and one documented key schema with prefixes and versions, so a schema change can bump the version instead of requiring a flush.\n- **Monitoring:** track hit ratio, eviction rate, memory, p99 latency, and per-key hotness, and alert on a falling hit ratio.\n- **Load testing:** load-test the database with the cache disabled, so you know the blast radius of a cache outage.\n- **Timeouts:** treat the cache as optional on the request path. Wrap calls in a tight timeout of about 10-50 ms, and on timeout fall through to the database, behind a limiter, rather than letting a slow Redis hang every request.\n\nFinally, keep values small. Values under about 100 KB avoid network spikes and Redis blocking. Large values belong in object storage, with the cache holding a pointer."
+        }
+      ],
+      "diagram": "  Client\n    |  (HTTP Cache-Control / ETag)\n    v\n  [CDN edge]  ~10-50ms closer, hard to purge fast\n    |\n    v\n  [App instance] -- L1 in-process cache (~100ns, per-pod, short TTL)\n    |\n    |  miss\n    v\n  [Redis / Memcached]  (~0.2-1ms, shared)\n    |\n    |  miss -> single-flight lock -> recompute\n    v\n  [Database]  (5-50ms+)  --WAL/binlog--> [CDC] --> invalidate keys",
+      "commonMistakes": [
+        "Updating (SET) the cache on write instead of deleting it. Concurrent writers can apply their cache writes out of order and leave a permanently stale value.",
+        "Leaving Redis on maxmemory-policy noeviction for a pure cache, so writes start failing once memory fills, or using plain LRU where scans and batch jobs flush the hot set.",
+        "Giving many keys the same TTL with no jitter and no stampede protection, so expiries synchronise and the database is hit by a herd of identical queries, or a cold restart takes it down.",
+        "Sizing the database only for cache-miss traffic and having no plan, such as limiters, warming, or timeouts, for when the cache is empty, slow, or unreachable."
+      ],
+      "interviewQuestions": [
+        "Design caching for a product page that receives 50k requests per second, where prices must reflect updates within 5 seconds. Hint: cache-aside with delete-on-write plus a TTL of about 5 s, single-flight or stale-while-revalidate for hot items, CDN only for the non-personalised parts.",
+        "Your Redis cluster restarted and the database CPU went to 100%. What happened, and how do you prevent it next time? Hint: the cold cache sent 100% of reads to a database sized for misses; add replication or persistence, warming, rate limiting on misses, and jittered TTLs.",
+        "A user updates their profile but still sees the old name for minutes. Walk through possible causes. Hint: the read-miss vs. delete race, a missed invalidation path, a stale in-process L1 on other pods, replica lag on repopulation, or a CDN or browser cache."
+      ],
+      "questions": [
+        "Why is deleting a cache key on write generally safer than setting the new value, and what race can still leave stale data even with delete?",
+        "What is the difference between eviction and TTL expiry, and which Redis maxmemory-policy would you choose for a pure cache?",
+        "Name three techniques for preventing a cache stampede, and explain how probabilistic early expiration works."
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "kick off",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˌkɪk ˈɒf/",
+        "syllables": "kick-off",
+        "meaning": "To start something, such as a meeting, project or event. As one word ('kickoff'), it is a noun meaning the start or first meeting.",
+        "examples": [
+          "Let's kick off the meeting with a quick status update from each team.",
+          "We had the project kickoff on Monday, so the plan is still fresh."
+        ],
+        "synonyms": [
+          "start",
+          "launch",
+          "begin"
+        ],
+        "commonMistake": "Use 'kick off' (two words) for the verb and 'kickoff' (one word) for the noun. 'We will kickoff the project' is incorrect.",
+        "etymology": "From football, where play begins with a kick.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "back-and-forth",
+        "level": "basic",
+        "pos": "noun",
+        "ipa": "/ˌbæk ən ˈfɔːrθ/",
+        "syllables": "back-and-forth",
+        "meaning": "A long exchange of messages, comments or arguments between people, often one that slows things down.",
+        "examples": [
+          "After a lot of back-and-forth on the pull request, we finally agreed on the API shape.",
+          "Let's just call. It'll save us a week of back-and-forth over email."
+        ],
+        "synonyms": [
+          "exchange",
+          "to-and-fro",
+          "discussion"
+        ],
+        "commonMistake": "Don't confuse it with 'forth and back', which is not used in English. The fixed order is always 'back and forth'.",
+        "etymology": "Describes physical movement in two directions, later extended to conversations.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "short-staffed",
+        "level": "basic",
+        "pos": "adj",
+        "ipa": "/ˌʃɔːrt ˈstæft/",
+        "syllables": "short-staffed",
+        "meaning": "Having fewer people working than are needed.",
+        "examples": [
+          "We're short-staffed this sprint because two engineers are on leave.",
+          "The restaurant was short-staffed, so our food took forever."
+        ],
+        "synonyms": [
+          "understaffed",
+          "short-handed"
+        ],
+        "commonMistake": "Don't say 'short of staff' in the same way as 'short-staffed' before a noun. 'A short-staffed team' is correct, but 'a short of staff team' is not.",
+        "etymology": "'Short' (lacking) + 'staffed' (provided with workers).",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "settle on",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˈsɛtl ɒn/",
+        "syllables": "set-tle on",
+        "meaning": "To finally choose or decide on something after considering options.",
+        "examples": [
+          "After comparing three databases, we settled on PostgreSQL.",
+          "We couldn't settle on a restaurant, so we ordered pizza."
+        ],
+        "synonyms": [
+          "decide on",
+          "choose",
+          "go with"
+        ],
+        "commonMistake": "Don't confuse it with 'settle for', which means accepting something less than you wanted. 'Settle on' is a neutral choice.",
+        "etymology": "From Old English 'setlan', meaning to place or come to rest.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "wiggle room",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈwɪɡl ruːm/",
+        "syllables": "wig-gle room",
+        "meaning": "A small amount of flexibility to change a plan, deadline or decision.",
+        "examples": [
+          "Is there any wiggle room on the release date if QA finds major bugs?",
+          "The budget is fixed, so there's not much wiggle room."
+        ],
+        "synonyms": [
+          "leeway",
+          "flexibility",
+          "slack"
+        ],
+        "commonMistake": "Don't confuse it with 'headroom', which means spare capacity. 'Wiggle room' is about flexibility to negotiate or adjust.",
+        "etymology": "American informal phrase from the 20th century: space to wiggle (move slightly).",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "sift through",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ˈsɪft θruː/",
+        "syllables": "sift through",
+        "meaning": "To examine a large amount of information carefully to find what is useful or important.",
+        "examples": [
+          "I spent the morning sifting through logs to find when the errors started.",
+          "She sifted through dozens of applications before shortlisting five."
+        ],
+        "synonyms": [
+          "comb through",
+          "go through",
+          "examine"
+        ],
+        "commonMistake": "Don't drop 'through' when there is an object. 'I sifted the logs' sounds like physical sifting. Say 'I sifted through the logs.'",
+        "etymology": "From Old English 'siftan', meaning to pass through a sieve.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "tease out",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ˌtiːz ˈaʊt/",
+        "syllables": "tease out",
+        "meaning": "To carefully separate or extract information, meaning or a cause from something complicated.",
+        "examples": [
+          "We need to tease out which change actually caused the performance drop.",
+          "A good interviewer can tease out what a candidate really did on a project."
+        ],
+        "synonyms": [
+          "draw out",
+          "extract",
+          "untangle"
+        ],
+        "commonMistake": "This is not the same as 'tease' meaning to make fun of someone. In 'tease out' there is no joking.",
+        "etymology": "From Old English 'tǣsan', meaning to pull apart fibers of wool.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "piecemeal",
+        "level": "intermediate",
+        "pos": "adj/adv",
+        "ipa": "/ˈpiːsmiːl/",
+        "syllables": "piece-meal",
+        "meaning": "Done in small, separate parts over time, often without an overall plan.",
+        "examples": [
+          "The codebase grew piecemeal, which is why the modules are so inconsistent.",
+          "A piecemeal approach to security fixes left several gaps."
+        ],
+        "synonyms": [
+          "bit by bit",
+          "fragmented",
+          "gradual"
+        ],
+        "commonMistake": "It often carries a slightly negative tone, suggesting a lack of planning. Use 'incremental' if you mean deliberate, planned steps.",
+        "etymology": "From 'piece' + Old English 'mǣlum' ('by measured amounts').",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "vet",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/vɛt/",
+        "syllables": "vet",
+        "meaning": "To check something or someone carefully to make sure it is suitable, safe or correct.",
+        "examples": [
+          "Every new open-source dependency must be vetted by the security team.",
+          "We vetted the vendor's claims before signing the contract."
+        ],
+        "synonyms": [
+          "screen",
+          "review",
+          "evaluate"
+        ],
+        "commonMistake": "The past tense doubles the 't': 'vetted', not 'veted'.",
+        "etymology": "From 'veterinarian': horses were checked by a vet before a race.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "table",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈteɪbl/",
+        "syllables": "ta-ble",
+        "meaning": "In American English, to postpone discussing a topic until later. In British English, to formally present a topic for discussion now.",
+        "examples": [
+          "Let's table the naming debate and focus on the deadline for now.",
+          "We tabled the migration discussion until next week's planning meeting."
+        ],
+        "synonyms": [
+          "postpone",
+          "shelve",
+          "defer"
+        ],
+        "commonMistake": "The meaning is opposite in US and UK English. In international teams, add context, such as 'table it for later', to avoid confusion.",
+        "etymology": "From parliamentary procedure: placing a motion on or off the table.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "defer",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/dɪˈfɜːr/",
+        "syllables": "de-fer",
+        "meaning": "1) To delay something until later. 2) 'Defer to' means to accept someone else's judgment because of their expertise or authority.",
+        "examples": [
+          "We decided to defer the UI redesign to Q3.",
+          "On database tuning, I'll defer to Priya. She knows it better than anyone."
+        ],
+        "synonyms": [
+          "postpone",
+          "delay",
+          "yield to"
+        ],
+        "commonMistake": "Don't confuse it with 'differ' (to be different). The stress is on the second syllable: de-FER.",
+        "etymology": "From Latin 'differre', meaning to carry apart or delay.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "move the needle",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ˌmuːv ðə ˈniːdl/",
+        "syllables": "move the nee-dle",
+        "meaning": "To make a noticeable, measurable difference to a result.",
+        "examples": [
+          "The caching layer really moved the needle: page load time dropped by 40%.",
+          "Small UI tweaks won't move the needle on retention."
+        ],
+        "synonyms": [
+          "make a difference",
+          "have an impact",
+          "make a dent"
+        ],
+        "commonMistake": "It is used for significant, visible change. Don't use it for tiny effects, and don't say 'move the needles'.",
+        "etymology": "Refers to the needle on a gauge or meter that moves when something changes.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "own up to",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ˌoʊn ˈʌp tuː/",
+        "syllables": "own up to",
+        "meaning": "To admit honestly that you made a mistake or did something wrong.",
+        "examples": [
+          "I owned up to the misconfiguration in the postmortem and proposed a fix.",
+          "He owned up to missing the deadline instead of blaming the team."
+        ],
+        "synonyms": [
+          "admit",
+          "acknowledge",
+          "come clean about"
+        ],
+        "commonMistake": "It is about admitting fault, not about ownership of a project. Don't say 'I owned up to the payments service' when you mean you were responsible for it.",
+        "etymology": "'Own' in its older sense of 'admit or confess', from the 19th century.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "hit the ground running",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ˌhɪt ðə ˈɡraʊnd ˈrʌnɪŋ/",
+        "syllables": "hit the ground run-ning",
+        "meaning": "To start a new job or project quickly and effectively, without needing much time to adjust.",
+        "examples": [
+          "Because I'd used the same stack before, I was able to hit the ground running and ship a feature in my first week.",
+          "We wrote clear onboarding docs so new hires can hit the ground running."
+        ],
+        "synonyms": [
+          "get off to a fast start",
+          "dive right in"
+        ],
+        "commonMistake": "Don't change the fixed wording. 'Hit the floor running' or 'hit the ground walking' are incorrect.",
+        "etymology": "Possibly from paratroopers or soldiers who had to move immediately upon landing.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "accrue",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/əˈkruː/",
+        "syllables": "ac-crue",
+        "meaning": "To build up or accumulate gradually over time.",
+        "examples": [
+          "Every shortcut we take accrues more technical debt.",
+          "Unused vacation days accrue until the end of the year."
+        ],
+        "synonyms": [
+          "accumulate",
+          "build up",
+          "pile up"
+        ],
+        "commonMistake": "It is usually used with things that collect gradually, such as debt, interest, costs or benefits. It is not a general synonym for 'increase'.",
+        "etymology": "From Latin 'accrescere' (to grow), via Old French 'acreüe'.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "cascade",
+        "level": "intermediate",
+        "pos": "verb/noun",
+        "ipa": "/kæˈskeɪd/",
+        "syllables": "cas-cade",
+        "meaning": "(For a failure, effect or piece of information) to pass from one thing to the next in a chain.",
+        "examples": [
+          "A timeout in the auth service cascaded and took down three other services.",
+          "Leadership decisions cascade down to each team through their managers."
+        ],
+        "synonyms": [
+          "spread",
+          "chain reaction",
+          "flow down"
+        ],
+        "commonMistake": "The stress is on the second syllable: cas-CADE. In tech, 'cascading failure' is the standard term. Don't say 'cascaded failure'.",
+        "etymology": "From Italian 'cascata', meaning waterfall, from 'cascare' (to fall).",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "offload",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˌɒfˈloʊd/",
+        "syllables": "off-load",
+        "meaning": "To move work, load or responsibility from one place or person to another.",
+        "examples": [
+          "We offloaded image processing to a background worker to keep the API fast.",
+          "I offloaded some of my review work to a teammate while I was traveling."
+        ],
+        "synonyms": [
+          "delegate",
+          "shift",
+          "transfer"
+        ],
+        "commonMistake": "When it is about people, it can sound like getting rid of unwanted work. Use 'delegate' if you want a more positive tone.",
+        "etymology": "From 'off' + 'load': unloading cargo from a ship or vehicle.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "opaque",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/oʊˈpeɪk/",
+        "syllables": "o-paque",
+        "meaning": "Difficult to understand or see into. Not transparent about how something works or why a decision was made.",
+        "examples": [
+          "The pricing model is so opaque that we can't predict our monthly cloud bill.",
+          "The error messages are opaque, so debugging takes much longer than it should."
+        ],
+        "synonyms": [
+          "unclear",
+          "obscure",
+          "impenetrable"
+        ],
+        "commonMistake": "It is pronounced 'oh-PAKE', not 'oh-pa-kew'. Its opposite in this sense is 'transparent'.",
+        "etymology": "From Latin 'opacus', meaning shaded or dark.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      }
+    ],
+    "grammar": {
+      "topic": "Reported speech: relaying what someone said",
+      "minutes": 6,
+      "explanation": "Reported (indirect) speech lets you pass on what someone said without quoting their exact words. You will use it constantly in meetings ('The client said they needed it by Friday'). Key rules: (1) Backshift the tense when the reporting verb is in the past: present simple → past simple, present continuous → past continuous, present perfect / past simple → past perfect, will → would, can → could, may → might. (2) Backshifting is optional if the statement is still true now: 'She said the API is stable' is fine if it is still stable. (3) Change pronouns and time/place words to fit the new viewpoint: 'I' → he/she, 'today' → that day, 'tomorrow' → the next day, 'here' → there. (4) Say vs. tell: 'say (that) …' takes no person object, while 'tell someone (that) …' needs one. (5) Reported questions use statement word order and no do/does/did: use if/whether for yes/no questions and the question word for wh-questions. (6) Reported requests and commands use 'ask/tell someone to + verb' or 'not to + verb'. Examples: 'I'm fixing the bug.' → He said he was fixing the bug. | 'We will deploy tomorrow.' → She said they would deploy the next day. | 'Can you review my PR?' → He asked me if I could review his PR. | 'Where did you store the logs?' → My manager asked me where I had stored the logs. | 'Don't merge to main.' → The lead told us not to merge to main.",
+      "commonErrors": [
+        {
+          "wrong": "He said me that the build failed.",
+          "right": "He told me that the build failed. / He said that the build failed.",
+          "why": "'Say' does not take a person object directly. Use 'tell + person' or 'say (to me) that'."
+        },
+        {
+          "wrong": "She asked me where did I put the config file.",
+          "right": "She asked me where I had put the config file.",
+          "why": "Reported questions use statement word order with no auxiliary 'did', and the tense is usually backshifted."
+        },
+        {
+          "wrong": "The PM asked me do I have time for a call.",
+          "right": "The PM asked me if I had time for a call.",
+          "why": "Yes/no questions are reported with 'if' or 'whether' plus statement word order."
+        },
+        {
+          "wrong": "He told that he will finish the migration today.",
+          "right": "He said that he would finish the migration that day.",
+          "why": "'Tell' needs a person object. After a past reporting verb, 'will' becomes 'would', and 'today' usually becomes 'that day'."
+        },
+        {
+          "wrong": "My lead told me don't push on Fridays.",
+          "right": "My lead told me not to push on Fridays.",
+          "why": "Negative commands are reported with 'tell someone not to + base verb'."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "'I am reviewing the design doc.' → Priya said she ___ the design doc.",
+          "answer": "was reviewing",
+          "explanation": "Present continuous backshifts to past continuous after the past reporting verb 'said'."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "'Will the release be ready?' → The client asked ___ the release ___ ready.",
+          "answer": "if/whether; would be",
+          "explanation": "A yes/no question uses 'if' or 'whether', and 'will' becomes 'would' with statement word order."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "'Please restart the server.' → Ops asked me ___ the server.",
+          "answer": "to restart",
+          "explanation": "Reported requests use 'ask someone to + base verb'."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "He said us that the tests have passed yesterday.",
+          "answer": "He told us that the tests had passed the day before.",
+          "explanation": "Use 'tell + person', not 'say + person'. Past simple backshifts to past perfect, and 'yesterday' becomes 'the day before'."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "The interviewer asked me why did I leave my last job.",
+          "answer": "The interviewer asked me why I had left my last job.",
+          "explanation": "Remove 'did', use statement word order, and backshift past simple to past perfect."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "She told to not deploy until QA signs off.",
+          "answer": "She told us not to deploy until QA signed off.",
+          "explanation": "'Tell' needs an object, the correct order is 'not to + verb', and 'signs' can backshift to 'signed'."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "Your team missed yesterday's call with a client. In 1-2 minutes, summarize what the client said about their priorities, deadlines and concerns. Use reported speech for everything.",
+        "tips": [
+          "Vary your reporting verbs (mentioned, explained, pointed out, asked) instead of repeating 'said'.",
+          "Backshift consistently, but keep the present tense for facts that are still true, for example 'they said the deadline is March 1'."
+        ],
+        "usefulPhrases": [
+          "The client mentioned that they were concerned about…",
+          "They asked whether we could…",
+          "They pointed out that the current version didn't…"
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "In a stand-up, relay a blocker from a teammate who is absent. Explain what they told you, what they asked the team to do, and what they said they would do next.",
+        "tips": [
+          "Report requests with 'asked us to + verb' to keep it short and clear.",
+          "End with a clear action item so the team knows what to do next."
+        ],
+        "usefulPhrases": [
+          "Ravi asked me to pass on that…",
+          "He said he was waiting for…",
+          "He asked us not to merge anything until…"
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Answer the question 'Tell me about a time you received critical feedback.' Report what your manager or reviewer said and explain how you responded.",
+        "tips": [
+          "Use reported speech for the feedback, then switch to the past simple for your own actions.",
+          "Stay neutral and professional when reporting someone else's words. Do not exaggerate or blame."
+        ],
+        "usefulPhrases": [
+          "My manager told me that my code reviews were…",
+          "She suggested that I should…",
+          "I asked her what she would do differently."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "An interviewer asks how you gather requirements. Describe a real project and report what stakeholders told you they needed, including any conflicting requests.",
+        "tips": [
+          "Use 'whether' to report the clarifying questions you asked.",
+          "Contrast viewpoints clearly with 'while' or 'whereas'."
+        ],
+        "usefulPhrases": [
+          "The product team said they needed…, whereas engineering felt…",
+          "I asked them whether the requirement was…",
+          "They explained that the main goal was to…"
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Explain a tech topic simply: a non-technical friend asks what 'the cloud' is. Then tell them what your colleague once told you about it, using reported speech.",
+        "tips": [
+          "Use one everyday analogy, such as renting storage space instead of buying a house.",
+          "Keep your sentences short and avoid jargon. If you must use a technical term, define it right away."
+        ],
+        "usefulPhrases": [
+          "Basically, it means that…",
+          "A colleague once told me that the cloud was just…",
+          "Think of it like…"
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Tell a friend about a phone call you had with a landlord, a doctor or a delivery service. Report what they said, what they asked, and what they told you to do.",
+        "tips": [
+          "Include at least one reported question and one reported instruction.",
+          "Convert time words correctly, for example 'tomorrow' becomes 'the next day' and 'today' becomes 'that day'."
+        ],
+        "usefulPhrases": [
+          "He told me to call back…",
+          "She asked if I had already…",
+          "They said the package would arrive the next day."
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a short Slack message (4-6 sentences) to your team summarizing what the product manager said in a meeting they missed. Include one request and one question the PM raised.",
+        "tip": "Start with a one-line summary, then report the details. Use 'asked us to' for the request and 'asked whether' for the question."
+      },
+      {
+        "prompt": "Write a short email (5-7 sentences) to a client confirming what was agreed on a call. Report what they said about the scope and timeline, and what you said your team would deliver.",
+        "tip": "Use 'As discussed, you mentioned that…' and 'We confirmed that we would…' to sound polite and precise, and backshift your tenses consistently."
+      }
+    ]
+  }
+}

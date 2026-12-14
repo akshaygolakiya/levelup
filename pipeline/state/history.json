@@ -280,7 +280,26 @@
     "86761cf8ba",
     "943cb21e64",
     "d144f5d457",
-    "cf110853a2"
+    "cf110853a2",
+    "e524b05c97",
+    "474adca662",
+    "6a264c6379",
+    "d2a0503766",
+    "fb82ed9276",
+    "b7ddbe51d8",
+    "b934ff30cf",
+    "9bc498fc8c",
+    "48fc182414",
+    "291323e13e",
+    "88d2f0568a",
+    "d9ee906f9e",
+    "9fc7dd53ba",
+    "c65b5b9b33",
+    "a0beaac744",
+    "e9e709dd79",
+    "75f4c14e1a",
+    "736ec04c41",
+    "1d51a88bf8"
   ],
   "words": [
     "nuance",
@@ -552,7 +571,25 @@
     "decommission",
     "observability",
     "migrate",
-    "safeguard"
+    "safeguard",
+    "kick off",
+    "back-and-forth",
+    "short-staffed",
+    "settle on",
+    "wiggle room",
+    "sift through",
+    "tease out",
+    "piecemeal",
+    "vet",
+    "table",
+    "defer",
+    "move the needle",
+    "own up to",
+    "hit the ground running",
+    "accrue",
+    "cascade",
+    "offload",
+    "opaque"
   ],
   "seenTitles": [
     {
@@ -1959,6 +1996,101 @@
       "id": "cf110853a2",
       "title": "Training the next Olmo with Google Cloud TPUs",
       "date": "2026-12-11"
+    },
+    {
+      "id": "e524b05c97",
+      "title": "Open-sourcing Infire: Lessons from building an inference engine in Rust",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "474adca662",
+      "title": "GitHub availability report: November 2026",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "6a264c6379",
+      "title": "Introducing Major Version Upgrades for Postgres",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "d2a0503766",
+      "title": "The Istanbul Bridge Pattern: AWS Local Zones as a PII firewall for generative AI",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "fb82ed9276",
+      "title": "MediaTek AP driver: WPA2/WPA3 auth bypass, SAE key recovery, pre-auth DoS, more",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "b7ddbe51d8",
+      "title": "Is xsync.Map Still Worth It After Go's sync.Map Rewrite?",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "b934ff30cf",
+      "title": "Memory safe C and C++, checked at compile time",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "9bc498fc8c",
+      "title": "Installing PWA just became way easier",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "48fc182414",
+      "title": "First steps on a new server",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "291323e13e",
+      "title": "Extracting Smart Home Device Firmware with Electromagnetic Fault Injection",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "88d2f0568a",
+      "title": "Rust Needs to Decentralize",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "d9ee906f9e",
+      "title": "Stealing Cryptocurrency Using Look-Alike Addresses",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "9fc7dd53ba",
+      "title": "Linux for M4 Macs with Vulkan 1.4; M5 Launch Imminent; Gravity Linux Release",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "c65b5b9b33",
+      "title": "Sanctioned Exchange Cryptomus Rebrands, Embraces Botnet Model",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "a0beaac744",
+      "title": "Introducing GPT‑6.3 Astra",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "e9e709dd79",
+      "title": "How Mozilla used GPT-6 Cyber to find 146 Firefox bugs",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "75f4c14e1a",
+      "title": "NeurIPS 2026 Keynote - Evals: The Rest of the Iceberg and Horizons to Explore",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "736ec04c41",
+      "title": "How US and Chinese LLMs Build on Each Other",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "1d51a88bf8",
+      "title": "Opus and Sonnet keep breaking written rules in skills",
+      "date": "2026-12-14"
     }
   ]
 }
