@@ -1,0 +1,1107 @@
+{
+  "schema": 1,
+  "date": "2026-12-15",
+  "generatedAt": "2026-12-15T00:33:32.762Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "947d6f92b6",
+        "tldr": "Netflix's inference first ran inside its Java serving processes, through Java libraries or JNI bindings to native runtimes. It then moved out to a separate gRPC service (MSS), and Netflix is now building a unified inference service on Triton and the Open Inference Protocol (KServe V2), with one control plane that deploys and routes the model workflow and inference together.",
+        "beforeYouRead": [
+          {
+            "term": "JNI (Java Native Interface)",
+            "explain": "A mechanism that lets Java code call native libraries in the same process. Netflix used it to run LibTorch and TensorFlow, which have no Java implementation, from the JVM."
+          },
+          {
+            "term": "Model serving vs inference",
+            "explain": "At Netflix, model serving is the whole workflow: fetching data, computing features, running the model and post-processing the output. Inference is only the step that executes the trained model on prepared inputs, plus model loading, readiness and resource management."
+          },
+          {
+            "term": "Open Inference Protocol (KServe V2)",
+            "explain": "An industry-standard inference API used by many open-source engines. Netflix's frontend implements its core calls: liveness, readiness, model readiness and inference. Adopting it removes the need for Netflix's custom client library and, for most engines, removes payload re-serialization."
+          },
+          {
+            "term": "NVIDIA Triton and vLLM",
+            "explain": "Triton is an inference server that Netflix runs on CPU or GPU and that batches across requests. vLLM is an inference engine Netflix uses for large language models."
+          },
+          {
+            "term": "gRPC",
+            "explain": "A remote procedure call framework. MSS used it with a custom protobuf API, and the unified service uses KServe V2 over gRPC."
+          }
+        ],
+        "keyIdeas": [
+          "Netflix's centralised ML serving platform supports hundreds of model types and versions and handles about 1 million requests per second as of 2026.",
+          "A 'model' is a self-contained, versioned workflow (data fetch, feature/tensor encoding, inference, post-processing) built with an internal workflow definition library and DSL, so the same logic runs in offline training and online serving.",
+          "Inference has three contracts: feature vector → score (logistic regression, gradient-boosted trees), tensor → tensor (deep learning), and the OpenAI API (LLMs). Because the contracts are the seam, the execution backend can change without changing the workflow.",
+          "In-JVM inference via JNI hit four ceilings. First, only JVM-reachable runtimes were usable: there was no Triton or vLLM, and binding upgrades were costly. Second, shared thread pools allowed no per-model tuning. Third, off-heap native memory could grow until the OS killed the process while the heap looked healthy. Fourth, there was a single scaling knob.",
+          "The Model Scoring Service (MSS) moved inference to dedicated clusters over gRPC. Each container paired a Java frontend with a pluggable engine (Triton on CPU/GPU, a Python backend, or vLLM). This brought GPU inference to recommendation workflows and later served Netflix's first in-house LLMs.",
+          "MSS introduced new problems. Its separate control plane required strict deploy ordering, and its fixed cluster address made rollbacks very difficult. Its custom proto API forced per-request re-serialization into the engine's format. Netflix also had two inference paths (JNI and remote) to maintain.",
+          "The unified design adds one control plane for workflow and inference deployment and routing, KServe V2 over gRPC (plus an OpenAI-compatible container for LLMs), and deprecates JNI. One training run publishes two artifacts, a workflow artifact and an engine-ready inference artifact, under one model identity and version."
+        ],
+        "seniorLens": "The core design win is that the inference contract was defined early. Each change (local Java/JNI execution to MSS to the unified service) swapped the implementation behind a stable interface, and the article says the move to MSS was mostly transparent to researchers. The costs are explicit. Going remote adds serialization and a network call, which the article says outweigh JNI's heap-to-native transfer overhead. Splitting into two deployables also turns a single atomic artifact into a coordination problem. Netflix's first answer, ordered deploys with a fixed cluster address, made rollbacks very difficult, because routing was set during publishing rather than owned by a control plane. The native-memory issue also matters: off-heap weights behind small heap objects make JVM heap metrics misleading, so process memory, not heap, is the real limit. Splitting artifacts re-creates the version-skew risk that single-artifact deployment eliminated. Netflix counters it with a shared identity and version, but the excerpt does not show how mismatches are detected at runtime. The excerpt also mentions a benchmark without including its numbers, so the performance gains are not quantified here. Finally, maintaining two inference paths was a real cost, which is why Netflix is deprecating JNI for every model regardless of type, size, framework or hardware.",
+        "whyItMatters": "In-process inference can hit resource-contention and scaling walls as models grow more compute-heavy. Netflix's path shows the value of a stable inference contract from the start, and why it later adopted a standard protocol and a unified control plane after running a custom remote service.",
+        "forYou": "Define a narrow interface around any heavy or volatile dependency (model calls, LLM APIs) so you can later swap in-process for remote execution. Prefer standard protocols such as KServe V2 or OpenAI-compatible APIs over custom ones. When you split a deployable into two services, design rollback and routing in a control plane from day one, not as an afterthought.",
+        "questions": [
+          "What four limitations did Netflix hit with JVM inference via JNI?",
+          "What three changes does the unified inference service make compared with the Model Scoring Service (MSS)?"
+        ],
+        "tags": [
+          "ml-serving",
+          "inference",
+          "llm",
+          "system-design"
+        ],
+        "verifyNotes": "tldr: JNI was in-process, not a move out of the process, so the sequence is corrected. KServe V2: removing re-serialization is qualified to 'most engines', and the protocol calls are attributed to Netflix's frontend. Triton/vLLM and gRPC definitions are tied to the source. Ceiling 1 now includes the binding-upgrade cost. The MSS idea now notes GPU inference for recommendation workflows. seniorLens: 'hard-coded'/'broke rollback' changed to 'fixed address'/'made rollbacks very difficult'; the researcher-transparency claim is scoped to MSS; the unsupported 'common failure mode' generalisation is removed; 'rather than keep it for small models' is replaced with the source's 'regardless of model type, size, framework or hardware'. whyItMatters: corrected the claim that Netflix standardised protocol and control plane before going remote (it did so after MSS) and removed the unsupported 'most teams' claim.",
+        "kind": "deep",
+        "title": "Inference in Netflix’s Model Serving: From Classical ML to LLMs",
+        "source": "Netflix Tech Blog",
+        "url": "https://netflixtechblog.com/inference-in-netflixs-model-serving-from-classical-ml-to-llms-28ba6b9b08f1?source=rss----2615bd06b42e---4",
+        "track": "systems",
+        "publishedAt": "2026-12-11T17:01:03.000Z",
+        "minutes": 17,
+        "whySelected": "Netflix traces how its model serving moved from in-process execution to a unified Triton and Open Inference Protocol service, with the ML-infrastructure trade-offs along the way."
+      },
+      {
+        "id": "309f5c099e",
+        "tldr": "Meta reused its batch-ingestion migration method (lifecycle phases, objective criteria, side-by-side testing, automation, batch planning) to move hundreds of live ads-ranking stream pipelines on XStream from remote ZippyDB state to local RocksDB with cloud backups. Streaming forced new designs: an event-time cutover, and tolerance-based correctness checks that require a minimum amount of data.",
+        "beforeYouRead": [
+          {
+            "term": "Stateful stream processing",
+            "explain": "A pipeline that continuously processes events and must remember what it has seen, such as counts over the past week. That memory is its state."
+          },
+          {
+            "term": "RocksDB",
+            "explain": "An open-source storage engine that keeps data on the local disk of the machine running the pipeline, so lookups need no network request."
+          },
+          {
+            "term": "Shadow / reverse shadow",
+            "explain": "In shadow, a copy runs on the new system with the same inputs while the original still serves traffic, so outputs can be compared. In reverse shadow, the roles swap: the new system serves and the original keeps running for comparison and fast rollback."
+          },
+          {
+            "term": "Event time vs wall-clock time",
+            "explain": "Event time is when the underlying event happened. Wall-clock time is when a system processes it. A lagging pipeline processes old events late, but their event time does not change."
+          },
+          {
+            "term": "Last-write-wins",
+            "explain": "A store policy that keeps whichever write arrives last, regardless of which value is newer by event time."
+          }
+        ],
+        "keyIdeas": [
+          "Ads-ranking signals are computed by streaming pipelines on XStream, many of them stateful. Their state lived in ZippyDB, which meant a network request per lookup or update and per-shard capacity reserved for peak load whether used or not.",
+          "The new design keeps state on local disk in RocksDB with periodic backups to cloud storage, restoring from the latest backup on machine failure. This exploits the high key locality of stream processing and reduces the storage needed.",
+          "Five differences from batch shaped the migration. Streaming has no finish line to compare at, and live pipelines run seconds apart. New pipelines must warm up (a week-long count needs a week of data). Job status does not prove correct output. Pipeline kinds differ in where they send results, how they record time, and where output shows up downstream.",
+          "Every pipeline passes through shadow, reverse shadow and cleanup, advancing only after several clean days. The original keeps running until cleanup, so rollback needs no rebuilding. Cleanup, the only irreversible step, happens only after the new pipeline has served real traffic cleanly for a week.",
+          "Cutover is defined in event time. The original drops results for windows ending after the cutover, and the new pipeline drops results for windows ending before it. A result labeled exactly at the cutover is written by both as a safety margin. Stale last-write-wins overwrites are corrected by the user's next update, which recomputes the full window.",
+          "Correctness uses a 2% threshold per hourly check, with a minimum number of comparisons. Values are compared only where both pipelines wrote the same user at nearly the same instant. Over 30 days, 98.5% of hourly checks on healthy pipelines stayed under 2% and 99.7% of users had matching values, while the unhealthy pipeline passed no checks.",
+          "'Not enough data' is its own verdict, because comparing two empty datasets passes trivially. Checks trade freshness against completeness: the fast log keeps full detail for only about 90 minutes, and the complete copy arrives two days late."
+        ],
+        "seniorLens": "The cutover design is the standout. Partitioning ownership by event time, not wall clock, makes the handover independent of lag, and it deliberately accepts stale-but-not-wrong values at the boundary because each update recomputes the full window. That self-healing argument depends on a user getting another update. For sparse users, a stale value could persist longer, and the article does not quantify how long. The 2% threshold was derived from measured healthy behaviour, which is the right approach, but it is a statistical gate. A bug affecting under 2% of users intermittently could slip through, which is why the separate coverage and write-volume checks matter. The 'no verdict' lesson applies far beyond streaming: any validator that returns pass on empty input can wave a broken system through. The costs are real. Running copies need their own compute and storage, the original mirrors state changes into a backup store during warm-up, and the original keeps running for at least a week after cutover. Warm-up windows of up to a month stretch this further. Meta bounded that cost by grouping pipelines by type and history length and by sizing later capacity from measured usage. The excerpt glosses over the operational trade-offs of local state itself, such as restore time and what happens to updates made since the last backup.",
+        "whyItMatters": "Migrating live, stateful systems without downtime is a recurring senior-level problem. This shows how to turn 'does the new system produce the same data?' into measurable, automatable gates when exact equality is impossible.",
+        "forYou": "When you migrate anything that runs continuously (queues, cron jobs, caches, sync services), run old and new side by side, keep the old one warm for cheap rollback, and define handover boundaries on data timestamps rather than deploy time. Make 'insufficient data' a failing state in your checks, and set tolerances from measurements of healthy behaviour rather than guesses.",
+        "questions": [
+          "How does Meta's event-time cutover ensure every result has an owner even when one pipeline lags behind?",
+          "Why did Meta choose a 2% threshold for hourly correctness checks, and what data supported it?"
+        ],
+        "tags": [
+          "stream-processing",
+          "migrations",
+          "data-infrastructure",
+          "rocksdb"
+        ],
+        "verifyNotes": "tldr: 'stateful' replaced with 'live' (the source says many, not all, are stateful). RocksDB definition trimmed to source-supported facts. Key ideas: added 'many of them stateful', the storage reduction, and the minimum-comparisons requirement; corrected the faulty causal link about cleanup (the week is of the new pipeline serving cleanly); clarified the boundary result as the one labeled exactly at cutover. seniorLens: 'double compute and storage' replaced with source wording; cost bounding now includes grouping by type and measured capacity sizing. Question 1: 'exactly one owner' changed to 'an owner', since the boundary result has two writers.",
+        "kind": "deep",
+        "title": "From Batch to Streaming: Reusing a Migration Methodology at Meta Scale",
+        "source": "Meta Engineering",
+        "url": "https://engineering.fb.com/2026/12/14/data-infrastructure/from-batch-to-streaming-reusing-a-migration-methodology-at-meta-scale/",
+        "track": "systems",
+        "publishedAt": "2026-12-14T16:59:59.000Z",
+        "minutes": 18,
+        "whySelected": "Meta describes how it migrated ads ranking pipelines from batch to streaming at scale, which is useful data-engineering reading on correctness during migrations."
+      },
+      {
+        "id": "38a27cda5d",
+        "tldr": "An engineer profiled GTA Online's ~6-minute online load on their PC and found two single-threaded CPU bottlenecks: a naive sscanf-based parse of a 10 MB JSON catalog, and a linear-scan de-duplication of ~63k items. Patching both through DLL hooks cut load time to 1m 50s (69.4%), and Rockstar later shipped an official fix and paid a $10k bounty.",
+        "beforeYouRead": [
+          {
+            "term": "Stack sampling profiler",
+            "explain": "A profiler that pauses a running process at set intervals and records its call stack and instruction pointer. Aggregating many samples shows where CPU time goes without needing source code or instrumentation."
+          },
+          {
+            "term": "sscanf / strlen",
+            "explain": "sscanf is a C function that parses formatted values out of a string. strlen counts characters until it reaches a NULL terminator, so its cost is proportional to the length of the string."
+          },
+          {
+            "term": "Hash map",
+            "explain": "A data structure that finds an entry by key in roughly constant time on average. A plain array or list has to be scanned element by element, which costs time proportional to its length."
+          },
+          {
+            "term": "DLL injection and function hooking",
+            "explain": "Loading your own library into another process and redirecting calls from one of its functions to your own code. This lets you change a program's behaviour without its source."
+          }
+        ],
+        "keyIdeas": [
+          "Baseline on an AMD FX-8350, a budget Kingston SSD, 16 GB DDR3 and a GTX 1070: story mode loaded in ~1m 10s and online mode in ~6m. Community workarounds combined were said to save only 10–30 seconds.",
+          "After about a minute loading shared resources, Task Manager showed one CPU core maxed for about four minutes. Disk and GPU usage were zero, network usage dropped to near zero after a few seconds, and memory was flat. That pattern pointed to a code bug rather than I/O.",
+          "Luke Stackwalker, a stack-sampling profiler not updated in over 10 years, revealed two hot spots. The binary was obfuscated, so the author dumped de-obfuscated memory with Process Dump and disassembled it, then used x64dbg to dump samples of the data being processed.",
+          "Bottleneck 1: a 10 MB JSON 'net shop catalog' with ~63k entries was parsed with what the author believes is sscanf. The hot spot was strlen, which most sscanf implementations call on the input.",
+          "Bottleneck 2: before inserting each item, the code compared its hash against every existing entry in an array (or inlined list). That is (n²+n)/2 ≈ 1,984,531,500 checks for 63k items, even though the list started empty, all items were unique, and a direct-insert function already existed.",
+          "The proof of concept hooked strlen to cache the start and end of any string over 20,000 characters and return the cached length for pointers inside it. It also replaced the dedupe insert with a direct insert that removes the hook and unloads the DLL after a known last key hash (0x7FFFD6BE).",
+          "Results: dedupe patch alone gave 4m 30s, JSON patch alone 2m 50s, both together 1m 50s. Rockstar confirmed a fix, paid a $10k bounty through its HackerOne program as an exception (usually only for security issues), and released the update on 2021-03-16."
+        ],
+        "seniorLens": "The two bugs share a pattern. Each step is cheap on its own, but it is repeated against a very large or growing input. A strlen over a 10 MB buffer under each sscanf call, and a linear membership check on every insert (quadratic overall), both look harmless in isolation. Tests with small fixtures are unlikely to expose this.\n\nThe diagnosis is a good model to copy. First rule out I/O (disk, network, GPU and memory were all flat or near zero), then sample stacks, then confirm with the debugger which data is being processed.\n\nThe PoC is deliberately hacky and fragile. The strlen cache uses static state and assumes any strlen call inside that buffer's range belongs to the JSON parse, unhooking itself near the end. The dedupe hook depends on a hard-coded final key hash. It proves the cause but is not a production fix.\n\nThe article admits other systems may have other bottlenecks, and that high-end PCs already loaded online mode in about 2 minutes. The author attributes most of the gap to the old AMD CPU's weak single-thread performance, so the 69.4% figure is specific to this machine.\n\nThe proper fixes the author suggests are to use a hashmap, or skip dedupe on startup, and to swap in a faster JSON library. The author estimates these would take a single developer no more than a day.",
+        "whyItMatters": "A widely annoying 6-minute wait came from two textbook algorithmic mistakes that went unnoticed for years. Measuring actual resource usage found them where speculation about network architecture did not.",
+        "forYou": "Watch for hidden linear work inside loops: string length or parsing calls on large buffers, Array.includes or find before every push, and an ORM query per row. Use Sets or Maps for membership checks. Profile with real production-sized data, not fixtures. When something is slow, check CPU, disk, network and memory first to classify the bottleneck before guessing.",
+        "questions": [
+          "What were the two bottlenecks, and what load time did each patch achieve on its own and together?",
+          "Why was the de-duplication check unnecessary, and how many comparisons did it perform for ~63k items?"
+        ],
+        "tags": [
+          "performance",
+          "profiling",
+          "algorithms",
+          "reverse-engineering"
+        ],
+        "verifyNotes": "Made author references gender-neutral. Corrected the tool roles: the dump was disassembled, and x64dbg was used to dump data samples. Hedged sscanf as the author's belief and noted that 'most' implementations call strlen. Made the network-usage detail precise (near zero after a few seconds). Noted the array may be an inlined list. Added that the dedupe hook also unloads the DLL. Clarified that the bounty was an exception because it is usually only for security issues. Removed the unsupported claim that the catalog was small at launch and grew over 7 years. Dropped the unsupported 'quadratic' label for the strlen bug and softened 'never'. Replaced 'small changes' with the author's 'no more than a day' estimate.",
+        "kind": "deep",
+        "title": "I cut GTA Online loading times by 70% (2021)",
+        "source": "Hacker News",
+        "url": "https://nee.lv/2021/02/28/How-I-cut-GTA-Online-loading-times-by-70/",
+        "track": "general",
+        "publishedAt": "2026-12-14T18:00:33.000Z",
+        "minutes": 11,
+        "whySelected": "A classic profiling write-up that traces a 70% load-time cut to quadratic JSON parsing and duplicate checks."
+      },
+      {
+        "id": "580d3bbc12",
+        "tldr": "The article builds up from the Caesar cipher and XOR to AES, then explains how X25519 uses elliptic-curve math to agree on a shared secret over a public channel, and how Ed25519 uses the same curve for signatures. It ends by noting recent, purposefully vague disclosures from the NSA and AI companies that some widely used cryptography may be weaker than thought: at least one expert suspects 256-bit elliptic curves are most affected, while AES seems unaffected.",
+        "beforeYouRead": [
+          {
+            "term": "XOR",
+            "explain": "A bitwise operation that outputs 1 when two bits differ and 0 when they match. XORing a message with a key twice returns the original message, which is the basis of the stream-style encryption the article builds on."
+          },
+          {
+            "term": "Modular arithmetic",
+            "explain": "Doing arithmetic and keeping only the remainder after dividing by a fixed number, such as a large prime. This keeps values as integers in a bounded range."
+          },
+          {
+            "term": "Man-in-the-middle (MITM)",
+            "explain": "An attacker who sits between two parties and impersonates each one to the other. This lets them read or alter all traffic while both sides believe they are talking directly."
+          },
+          {
+            "term": "Hash function",
+            "explain": "A function that maps any input to a fixed-size value. Ed25519 uses one to bind a signature to a specific message and key."
+          }
+        ],
+        "keyIdeas": [
+          "Cryptography aims for confidentiality, integrity and authenticity. Kerckhoffs's principle says a system must stay secure even when everything except the private key is public.",
+          "The Caesar cipher has only 26 possible shifts and preserves letter frequency patterns, so it breaks easily. A good cipher's output should look like random noise.",
+          "Repeating a short XOR key leaks patterns. For example, a 128-bit key repeated over a 128-pixel-wide image lines up with the rows. A keystream instead generates a pseudo-random bit sequence from the key, and the article says this is the foundation of modern ciphers like AES, which can use 128, 192 or 256-bit keys.",
+          "Symmetric encryption leaves a key distribution problem: you need a shared key before you can communicate securely. Public-key exchange solves it.",
+          "X25519 uses the prime 2²⁵⁵−19, the curve y² = x³ + 486662x² + x, and base point x = 9. Each party picks a 256-bit secret, computes A = aG and B = bG, and both arrive at the same Q = aB = bA.",
+          "Double-and-add (for example 13P = 8P + 4P + P) means computing aG takes at most a few hundred additions, or microseconds. Reversing it with the best publicly known algorithm, as of early 2026, takes ~2¹²⁶ steps.",
+          "Key exchange alone allows MITM attacks. Ed25519 adds authenticity: the signer sends R = rG and S = r + h·a with h = H(R ‖ A ‖ M), and the verifier checks SG = R + hA. This is the key type stored in ~/.ssh/id_ed25519."
+        ],
+        "seniorLens": "The key structural point is that asymmetric crypto is used only to set up and authenticate the session. Bulk traffic then runs on AES because it is more efficient. A break in elliptic-curve math therefore threatens key exchange and identity, not the symmetric cipher itself, which matches the article's note that AES seems unaffected.\n\nThe article glosses over several things:\n- It says the shared secret is used to generate matching AES keys but does not say how.\n- It does not say how Robert knows that public key A really belongs to Alicia. Signatures only move the trust problem to distributing public keys.\n- It requires a 'fresh' r for each signature but does not explain why.\n\nThe threat section is explicitly speculative. The source statements are described as purposefully vague, and the view that 256-bit curves like P-256 are most impacted comes from 'at least one expert'. X25519 and Ed25519 being affected is an inference from similar math and key sizes, not a confirmed result. Treat it as a signal to plan crypto agility, not a confirmed break.",
+        "whyItMatters": "X25519, Ed25519 and AES underpin HTTPS, messaging apps and SSH. Knowing which layer does what tells you what is actually at risk if elliptic-curve assumptions weaken.",
+        "forYou": "You touch these primitives constantly: HTTPS connections, Ed25519 SSH keys, and encrypted messaging. Learn to separate key exchange, signatures and symmetric encryption when reading security advisories. Prefer vetted libraries over hand-rolled crypto. Track the developing disclosures so you know when key types or HTTPS settings in your stack may need to change.",
+        "questions": [
+          "In X25519, what values are public, what stays private, and how do both parties arrive at the same shared secret?",
+          "What problem does Ed25519 solve that X25519 does not, and what equation does the verifier check?"
+        ],
+        "tags": [
+          "cryptography",
+          "security",
+          "elliptic-curves",
+          "tls"
+        ],
+        "verifyNotes": "Corrected the tldr: the disclosures concern 'some widely-used forms of cryptography', not specifically elliptic curves, and the elliptic-curve link comes from one expert's view. Softened the XOR term from 'many stream-style ciphers' to the article's own framing. Reworded the AES keystream claim to match the source. Added the 'few hundred additions' detail to the double-and-add point. Changed 'a single expert' to 'at least one expert'. Clarified that the article mentions generating AES keys from the shared secret but not how. Replaced TLS references in forYou with HTTPS, which is what the source names.",
+        "kind": "deep",
+        "title": "Elliptic curve cryptography",
+        "source": "PlanetScale",
+        "url": "https://planetscale.com/blog/elliptic-curve-cryptography",
+        "track": "databases",
+        "publishedAt": "2026-12-11T00:00:00.000Z",
+        "minutes": 13,
+        "whySelected": "Explains how elliptic-curve cryptography works from first principles, which is the foundation of TLS that most engineers use without understanding."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "f8fa86859d",
+        "tldr": "Programmable Flow Protection (PFP) is now generally available for Magic Transit customers. Customers write a C function that receives each ingress UDP packet to their protected prefixes and returns pass or drop; Cloudflare compiles it to eBPF and runs it in user space on the edge server that receives the packet, after its existing DDoS mitigations.",
+        "keyIdea": "Generic DDoS protection cannot easily tell valid custom-protocol UDP traffic from random-payload floods, so the protocol's owner encodes what a valid packet looks like. On upload, a PREVAIL-based verifier must prove for every possible input that memory accesses stay in bounds, loops terminate and every path returns a verdict, and customers can run the same open-source verifier locally beforehand. If a program cannot run, PFP fails open and the packet passes.",
+        "whyItMatters": "A per-port rate limit cannot tell players from bots and will likely hit legitimate traffic, whereas protocol-aware filtering at the edge means the application only sees clean traffic.",
+        "tags": [
+          "ddos",
+          "ebpf",
+          "networking"
+        ],
+        "verifyNotes": "Clarified that the C function receives packets to protected prefixes and runs on the receiving server; changed 'before upload' to 'on upload' and noted the verifier can also be run locally; softened 'cannot tell' to 'cannot easily tell'.",
+        "kind": "quick",
+        "title": "Programmable Flow Protection is now generally available",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/programmable-flow-protection-ga/",
+        "track": "systems",
+        "publishedAt": "2026-12-14T14:00:00.000Z",
+        "minutes": 15,
+        "whySelected": "Cloudflare lets customers filter custom UDP traffic with verified C programs at the edge, a concrete example of safe programmable packet filtering."
+      },
+      {
+        "id": "270b7d44dd",
+        "tldr": "HashiCorp identified unauthorized access within HCP Terraform; the incident, which also affects HCP Waypoint, has been ongoing for 5 days, and HashiCorp expects HCP Terraform to return to service by 8pm Eastern on Monday December 14, 2026. HCP Vault Dedicated and HCP Infragraph have also been degraded for 3 days, blocking actions such as restoring Vault clusters from backups, creating or expanding clusters, and scheduling additional Infragraph snapshots.",
+        "keyIdea": "After the suspension, HashiCorp is implementing a feature that requires customers to re-enable operations for their own tenant, so they choose when to resume.",
+        "whyItMatters": "A security incident at a managed infrastructure provider can halt Terraform operations for days and block Vault recovery and scaling actions. Existing Vault clusters keep running, and disaster recovery failover remains available.",
+        "tags": [
+          "security",
+          "incident",
+          "terraform"
+        ],
+        "verifyNotes": "Replaced unsupported 'suspended for 5 days' with 'incident ongoing for 5 days'; added that HCP Waypoint is affected; specified that snapshot scheduling applies to Infragraph and backup restores to Vault; noted the re-enable step is a feature being implemented; added that DR failover remains available.",
+        "kind": "quick",
+        "title": "HashiCorp HCP Terraform is still down after the weekend",
+        "source": "Hacker News",
+        "url": "https://status.hashicorp.com",
+        "track": "general",
+        "publishedAt": "2026-12-14T12:58:59.000Z",
+        "minutes": 4,
+        "whySelected": "A multi-day outage of a widely used Terraform SaaS shows the risk of putting a hosted control plane in front of your infrastructure."
+      },
+      {
+        "id": "4ce359c163",
+        "tldr": "Antigravity CLI truncates and rewrites a background task's entire output log about once a second while output arrives, instead of appending to it. The original reporter measured 287 GB written in ~3.5 h for a 25 MB log, and others reproduced the bug on macOS (1.5.23) and on Linux and Windows (1.5.30).",
+        "keyIdea": "Each rewrite costs the current log size, so total disk writes grow with the square of a noisy command's run time. One commenter estimated ~6.5 GB in the first hour and ~400 GB over 8 hours for a dev server printing ~1 KB/s. Appending only the new output would cut log writes to roughly the size of that output, though separate SQLite WAL write amplification is tracked in another issue.",
+        "whyItMatters": "Reporters measured write amplification of ~46× in one test and ~70,000× in another, which is hard on SSDs and mobile flash storage. One reporter found that two other coding-agent CLIs wrote roughly 1× their output for the same command.",
+        "tags": [
+          "performance",
+          "storage",
+          "bug"
+        ],
+        "verifyNotes": "Replaced vague 'up to version 1.5.30' with per-platform versions; limited the append fix to log writes and noted the separate WAL issue; changed 'wears out' to 'is hard on'; corrected 'reporters say other CLIs' to one reporter testing two other CLIs.",
+        "kind": "quick",
+        "title": "Google Antigravity CLI: 287 GB written in ~3.5h for a 25 MB background task log",
+        "source": "Hacker News",
+        "url": "https://github.com/google-antigravity/antigravity-cli/issues/1641",
+        "track": "general",
+        "publishedAt": "2026-12-14T10:40:24.000Z",
+        "minutes": 34,
+        "whySelected": "A runaway CLI wrote 287 GB of logs in 3.5 hours, a practical failure-mode lesson in log rotation, write amplification and SSD wear."
+      },
+      {
+        "id": "ee80c8b267",
+        "tldr": "Total change lists (CLs) to Go have more than doubled over the past three months compared with the same period last year, and casual contributions have tripled while their landing rate has halved to 30%. The Go team argues that human review remains essential for foundational software and that contributors must review and stand behind their own contributions.",
+        "keyIdea": "LLMs have made contributing cheap, so the value of a contribution has shifted from what it changes to why it is worthwhile. Dumping unreviewed machine output on maintainers breaks the mutual respect that open source relies on.",
+        "whyItMatters": "Foundational software such as operating systems, libraries, compilers and databases must meet stricter quality criteria than black-box testing alone can establish. LLMs lack the judgment to uphold Go's core values of simplicity, legibility and long-term maintainability on their own.",
+        "tags": [
+          "open-source",
+          "llm",
+          "code-review"
+        ],
+        "verifyNotes": "Changed 'their own LLM-generated code' to 'their own contributions' to match the source; rewrote whyItMatters, which wrongly attributed simplicity and legibility to foundational software in general rather than to Go's core values, and added operating systems to the list.",
+        "kind": "quick",
+        "title": "Go Contributions in the LLM Era",
+        "source": "Go Blog",
+        "url": "https://go.dev/blog/llm-era",
+        "track": "backend",
+        "publishedAt": "2026-12-14T00:00:00.000Z",
+        "minutes": 13,
+        "whySelected": "The Go project's policy for LLM-generated contributions shows how a major open source project sets quality and accountability rules."
+      },
+      {
+        "id": "7be52f4a5d",
+        "tldr": "Stripe expanded Radar to fight token abuse at AI companies, where fraudsters collect free credits across many accounts or leave usage charges unpaid, then resell access. Radar can now assess a customer's overall risk, not just individual payments, and its Account Evaluations API checks for abuse at sign-up and login.",
+        "keyIdea": "Fraudsters can change email addresses or create new accounts while reusing the same devices or payment methods. Radar links activity through payment methods, devices and email addresses, then assesses customer-level risk using sign-up, login, payment, refund and dispute signals, updating the assessment as new information arrives.",
+        "whyItMatters": "AI companies incur compute costs as soon as customers start using their products, often before collecting payment, so judging risk at the payment step alone is too late.",
+        "tags": [
+          "fraud",
+          "payments",
+          "ai"
+        ],
+        "verifyNotes": "Changed 'scores' and 'risk score' to 'assesses' and 'assessment' to match the source; named the Account Evaluations API for sign-up and login checks.",
+        "kind": "quick",
+        "title": "Expanding Stripe Radar to protect AI companies from token abuse",
+        "source": "Stripe Engineering",
+        "url": "https://stripe.com/blog/expanding-stripe-radar-to-protect-ai-companies-from-token-abuse",
+        "track": "backend",
+        "publishedAt": "2026-12-14T00:00:00.000Z",
+        "minutes": 4,
+        "whySelected": "Stripe shows how fraud tooling adapts to a new abuse pattern: free-tier token theft against AI products."
+      },
+      {
+        "id": "03b063a870",
+        "tldr": "An investigation by Lighthouse Reports, Amnesty International's Security Lab, Mother Jones, Inside Story and Haaretz reports that Kryptos Logic, the US firm credited with finding the kill switch that stopped the 2017 WannaCry ransomware, supplied the code that powered Intellexa's Predator spyware. Its founder, Salim Neino, warned Congress about weaponised vulnerabilities, yet became one of the key people supplying the high-end zero-day market.",
+        "keyIdea": "Elite commercial spyware cannot work without zero-days, which are flaws the developer does not know about and so has had zero days to patch. A big source of these exploits sits inside the US and allied countries, the same countries trying to rein in the spyware industry.",
+        "whyItMatters": "High-end smartphone exploits have been offered for between $2.5 million and $20 million, and they deliver spyware that turns phones into silent surveillance devices. Knowing who writes and sells exploits matters for threat modelling and policy.",
+        "tags": [
+          "security",
+          "zero-days",
+          "spyware"
+        ],
+        "verifyNotes": "Changed 'exploit code' to 'code', matching the source. Reworded 'key supplier' to the source's 'one of the key people feeding' the market. In keyIdea, replaced 'often comes from firms ... trying to rein in spyware' with the supported claim: a big source of supply sits in the US and allied countries, and it is those countries that are trying to rein in the industry. Made the price claim concrete ($2.5M–$20M offers). Noted that exploits deliver the spyware rather than being the spyware. Removed 'patching urgency', which the source does not support.",
+        "kind": "quick",
+        "title": "US cybersecurity firm Kryptos Logic provided code which powered Predator spyware",
+        "source": "Hacker News",
+        "url": "https://www.lighthousereports.com/investigation/hidden-exploits/",
+        "track": "general",
+        "publishedAt": "2026-12-14T17:30:31.000Z",
+        "minutes": 21,
+        "whySelected": "Reports that a security vendor supplied code for Predator spyware, a supply-chain and ethics story in the commercial surveillance industry."
+      },
+      {
+        "id": "a482e3502e",
+        "tldr": "GPUI Kit 1.0.0 is the first stable release of the Rust UI toolkit behind Longbridge Pro: its own public API now follows semantic versioning, and the default backend moves to the official standalone GPUI 0.3.0 from Zed Industries. The release also adds a scripting driver, accessibility support, right-to-left layout fixes and UI strings in 13 languages.",
+        "keyIdea": "The Kit promises no breaking changes to its own API across 1.x. However, it re-exports GPUI, which is still 0.x, so the GPUI-facing part can still change. The Kit pins GPUI exactly and confines GPUI upgrades that change the API to minor releases with documented migrations.",
+        "whyItMatters": "It is a concrete example of offering a stable API on top of an unstable dependency: pin the dependency exactly, use #[non_exhaustive] types, deprecate before removing, and confine upstream breakage to announced minor releases.",
+        "tags": [
+          "rust",
+          "semver",
+          "desktop-ui"
+        ],
+        "verifyNotes": "Merged the 3-sentence tldr into 2 sentences. Changed 'right-to-left fixes' to 'right-to-left layout fixes'. Changed 'deprecate-then-remove' to 'deprecate before removing'. Claims checked against the source.",
+        "kind": "quick",
+        "title": "GPUI Kit 1.0",
+        "source": "Hacker News",
+        "url": "https://github.com/longbridge/gpui-kit/releases/tag/v1.0.0",
+        "track": "general",
+        "publishedAt": "2026-12-14T14:04:36.000Z",
+        "minutes": 46,
+        "whySelected": "A 1.0 component kit for Zed's GPU-accelerated Rust UI framework offers a look at native UI outside the web stack."
+      },
+      {
+        "id": "457ae2a3f0",
+        "tldr": "The DFT treats N finite samples as one period of a periodic signal and computes its Discrete-Time Fourier Series coefficients, scaled by N: X[k] = Σ x[n]e^{-ik(2π/N)n}. This equals exactly N equally spaced samples of the continuous-frequency DTFT, and it can be computed as a matrix product X = F·x.",
+        "keyIdea": "The rows of the Fourier (DFT) matrix are built from powers of the complex roots of unity and form an orthogonal basis for ℂ^N. So the DFT is a change of basis that can represent, and exactly reconstruct, any sequence of N values.",
+        "whyItMatters": "It makes Fourier analysis computable on real, finite digital signals, and the linear-algebra view explains why the transform is exactly invertible.",
+        "tags": [
+          "dsp",
+          "fourier",
+          "linear-algebra"
+        ],
+        "verifyNotes": "clean",
+        "kind": "quick",
+        "title": "Notes on the discrete Fourier transform (DFT)",
+        "source": "Eli Bendersky",
+        "url": "https://eli.thegreenplace.net/2026/notes-on-the-discrete-fourier-transform-dft/",
+        "track": "backend",
+        "publishedAt": "2026-11-21T22:26:00.000Z",
+        "minutes": 10,
+        "whySelected": "A clear mathematical walkthrough of the discrete Fourier transform, a core tool for signal processing, compression and performance work."
+      },
+      {
+        "id": "0c6216cc07",
+        "tldr": "Murat Demirbas's yearly recap of his blog selects 38 of almost 80 posts. They are grouped under writing, TLA+, formal methods, systems, AI and miscellaneous.",
+        "keyIdea": "It is a curated reading list. Topics include TLA+ and formal verification, metastable failures, consensus (Jetpack, LeaseGuard Raft leases), cloud database architectures (Atlas Infinite, Aurora DSQL), and measuring AI agents and AI coding tools.",
+        "whyItMatters": "It gives one entry point into a year of posts on writing, distributed systems, formal methods and AI agents.",
+        "tags": [
+          "distributed-systems",
+          "formal-methods",
+          "reading-list"
+        ],
+        "verifyNotes": "Removed 'from 2026', because some selected posts (TLA+ modeling tips, LeaseGuard) are dated December 2025. Changed 'measuring AI coding agents' to 'measuring AI agents and AI coding tools' to match the post titles. Changed 'paper reviews and essays', which the source does not state, to 'posts', and added writing as a topic.",
+        "kind": "quick",
+        "title": "Best of metadata in 2026",
+        "source": "Murat Demirbas",
+        "url": "https://muratbuffalo.blogspot.com/2026/12/best-of-metadata-in-2026.html",
+        "track": "systems",
+        "publishedAt": "2026-12-09T16:28:18.636Z",
+        "minutes": 6,
+        "whySelected": "A distributed-systems researcher's curated year of 38 posts makes a dense reading map of consensus, databases and correctness."
+      },
+      {
+        "id": "6d9e85c503",
+        "tldr": "Simon Willison landed an \"extract columns\" feature for Datasette that is not yet released in an alpha. It adds a UI for refactoring a denormalized table by extracting one or more columns into a separate table linked by a foreign key.",
+        "keyIdea": "The feature is a UI over the existing sqlite-utils extract mechanism. Building Datasette features as UIs over sqlite-utils mechanisms is becoming a trend, as Datasette adds more data-cleaning features.",
+        "whyItMatters": "It extends Datasette's data-cleaning capabilities, letting users do this kind of table refactor through a UI.",
+        "tags": [
+          "datasette",
+          "sqlite",
+          "data-cleaning"
+        ],
+        "verifyNotes": "Clarified 'unreleased' as 'not yet released in an alpha'. Reworded the trend claim to match the source: Datasette features are becoming UIs over sqlite-utils mechanisms. Removed the unsupported claims that normalization is a 'common data-cleaning step' and that users can avoid 'writing SQL or scripts'.",
+        "kind": "quick",
+        "title": "Refactoring tables in Datasette with \"extract columns\" (Datasette Advent Day 14)",
+        "source": "Simon Willison",
+        "url": "https://simonwillison.net/2026/Dec/14/refactoring-tables/",
+        "track": "ai",
+        "publishedAt": "2026-12-14T23:52:55.000Z",
+        "minutes": 2,
+        "whySelected": "A short, concrete demo of schema normalisation: extracting repeated columns into lookup tables."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "cf9e7f8b7e",
+        "tldr": "DeepSeek's changelog shows the deepseek-flash API alias now serves DeepSeek-V4.1-Flash-1214, trained jointly on Nvidia GPUs and Ascend 950DT, with unchanged calling method and price. The release reports Terminal Bench 4.1 at 61.1, OSWorld V2.1 at 83.3 on an 82-question offline subset, and stronger computer-use (autonomous screen-reading and operation) for long tasks.",
+        "keyIdea": "Total output length stayed about the same as the previous version. End-to-end task time fell sharply because parallel tool calls cut the number of times and the total time the model waits for tool results.",
+        "whyItMatters": "Because deepseek-flash always points to the latest model, and older names such as deepseek-v4-flash are temporarily routed to V4.1 Flash, an integration's model behaviour can change without any code change on your side.",
+        "tags": [
+          "llm",
+          "agents",
+          "api"
+        ],
+        "verifyNotes": "clean",
+        "kind": "ai",
+        "title": "DeepSeek-v4.1-Flash-1214",
+        "source": "Hacker News",
+        "url": "https://api-docs.deepseek.com/zh-cn/updates/",
+        "track": "general",
+        "publishedAt": "2026-12-14T12:40:17.000Z",
+        "minutes": 9,
+        "whySelected": "A major new open-weight DeepSeek release with heavy community discussion is the key model news of the day."
+      },
+      {
+        "id": "91f25bb736",
+        "tldr": "IBM Research's Programmatic Inference (ProgInf) uses a LoRA adapter (a small set of trained add-on weights) on Granite 4.1 to compile each request into a Python program. The program is built with the open-source Mellea library and combines model calls, Python checks and model judgments.",
+        "keyIdea": "Turn a request's stated and implied requirements into explicit checks: deterministic ones in Python (word limits, row counts, headings) and semantic ones as model judgments. Then repair only the call that failed, keeping completed work from other calls.",
+        "whyItMatters": "Checking and retrying moves from the application or agent harness into the inference step, and the endpoint returns the answer together with the generated code and an execution trace showing what was checked, which calls were retried and which checks stayed unsatisfied.",
+        "tags": [
+          "llm",
+          "inference",
+          "verification"
+        ],
+        "verifyNotes": "Corrected that the base model answers the program's model calls rather than executing the program itself (a sandboxed runtime runs it). Added 'over direct answering' and replaced 'edged out' with 'slightly exceeded'. NOTE: tldr still exceeds the 2-sentence limit.",
+        "kind": "ai",
+        "title": "Programmatic Inference: Compiling Requests into Self-Verifying Programs",
+        "source": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/ibm-research/programmatic-inference",
+        "track": "ai",
+        "publishedAt": "2026-12-14T21:49:44.000Z",
+        "minutes": 16,
+        "whySelected": "Proposes compiling LLM requests into self-verifying programs, a practical pattern for making LLM output reliable."
+      },
+      {
+        "id": "51f2b3cffc",
+        "tldr": "To know whether letting agents communicate helps, compare the team against independent attempts that spend the same token budget: first one solo attempt, then majority vote (maj@n), then pass@n, the share of questions where at least one of n attempts is correct. On HiddenBench, results from He et al. show an ordinary message board scored 36.9% and beat the independent vote, while a fact-forwarding protocol scored 95.9%, about 31 points above independent pass@n, while spending the equivalent of 6.2 independent attempts versus 8.6 for the ordinary board.",
+        "keyIdea": "What agents share matters more than whether they talk. Forwarding private evidence beat even the pass@n bar, whereas a shared-context protocol (facts plus comments) allowed herding: in one example, after an agent reported that three agents had picked the wrong answer, even the agent holding all the facts followed, and all four answered incorrectly.",
+        "whyItMatters": "Without matched-budget baselines you cannot tell whether a multi-agent system's gains come from communication or simply from spending more compute.",
+        "tags": [
+          "multi-agent",
+          "evaluation",
+          "llm"
+        ],
+        "verifyNotes": "Attributed the HiddenBench results to He et al. Corrected the herding example: the source describes a shared-context protocol (facts with comments) where one agent reported three agents' wrong pick, not generic 'sharing opinions'.",
+        "kind": "ai",
+        "title": "Swarms, Solos, Messageboards, and Artifactory: When does it help to let a swarm talk?",
+        "source": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/training-swarms-part-2",
+        "track": "ai",
+        "publishedAt": "2026-12-11T00:00:00.000Z",
+        "minutes": 16,
+        "whySelected": "An empirical look at when multi-agent communication actually helps compared with single agents, which is useful for agent architecture decisions."
+      },
+      {
+        "id": "7a5f8e3f33",
+        "tldr": "Google Cloud is rolling out global access to the Gemini agent, a single objective-driven agent for organisations of every size that runs persistently in the cloud, is optimised for Gemini 4 Neon, syncs context, memory and skills across web, mobile, CLI, Workspace and Slack, and connects to systems such as Jira, Salesforce and Microsoft 365 through native integrations and MCP (Model Context Protocol). It also adds specialised agents called minis, in preview now and rolling out over the next 10 days.",
+        "keyIdea": "Team minis are treated as coworkers with their own verified corporate identity, dedicated email and Workspace account, and zero default access to private emails, chats or files, so they see only what is explicitly shared. All minis have a designated human owner, scoped least-privilege access, fully auditable actions and human approval checkpoints before sensitive actions.",
+        "whyItMatters": "It shows a concrete governance model for deploying agents in an enterprise: give each agent its own identity, grant least-privilege access, keep a human owner accountable and audit every action.",
+        "tags": [
+          "agents",
+          "security",
+          "enterprise"
+        ],
+        "verifyNotes": "Merged tldr from 3 sentences to 2; facts unchanged.",
+        "kind": "ai",
+        "title": "Scaling the Gemini agent for every business",
+        "source": "Google Cloud SRE/DevOps",
+        "url": "https://cloud.google.com/blog/products/ai-machine-learning/whats-new-gemini-agent/",
+        "track": "cloud",
+        "publishedAt": "2026-12-09T14:30:00.000Z",
+        "minutes": 23,
+        "whySelected": "Google explains how it runs a single objective-driven agent for enterprise workloads, covering agent infrastructure at scale."
+      },
+      {
+        "id": "5a3da60e49",
+        "tldr": "BosonAI's open Higgs-Multilingual benchmark tests zero-shot voice cloning in 110 languages with reference recordings from 8,000+ speakers, finding that word-error-rate rankings mostly track language coverage, every model does worse on lower-resource languages, and sounding like the speaker does not imply accuracy (VoxCPM2 is among the most similar-sounding yet ranks ninth on accuracy). Separately, Horizon, an Opus 5.5-based agent running in Claude Code for seven weeks with about 500 GPU-hours of compute per week, largely autonomously built 38 narrow models (141M–568M parameters, mostly mmBERT-based) that were downloaded more than 250,000 times and used in 200 GitHub repositories.",
+        "keyIdea": "Horizon averaged only about 15 minutes of work per day, close to none on most days, mostly improving its most-downloaded models. Its cumulative effort (GPU-hours and working time) saturated while cumulative downloads and GitHub adoption grew exponentially.",
+        "whyItMatters": "Benchmarks like Higgs-Multilingual show how easily widely available AI can mimic a voice from few recordings, which can help criminals such as phishers. Horizon suggests a frontier agent may already be able to carry out practical AI research and earn real adoption with limited human intervention.",
+        "tags": [
+          "agents",
+          "voice-cloning",
+          "benchmarks"
+        ],
+        "verifyNotes": "Merged tldr from 3 sentences to 2. Changed 'autonomously' to 'largely autonomously' (source calls it semi-autonomous; agent could file tickets to humans). Added 'close to none on most days' and 'exponentially' to keyIdea. In whyItMatters, removed unsupported 'the two results point the same way' and 'modest compute', and softened 'can already' to 'may already'.",
+        "kind": "ai",
+        "title": "Import AI 484: Semi-autonomous AI research; Google's cell LLM; and a love letter for an AI",
+        "source": "Import AI",
+        "url": "https://importai.substack.com/p/import-ai-484-semi-autonomous-ai",
+        "track": "ai",
+        "publishedAt": "2026-12-07T14:02:45.000Z",
+        "minutes": 11,
+        "whySelected": "A weekly research digest covering semi-autonomous AI research and a cell-biology LLM gives broad coverage of the AI research frontier."
+      }
+    ],
+    "concept": {
+      "track": "Databases",
+      "title": "Indexes: B-trees, How a Query Uses Them, and Why They Slow Writes",
+      "minutes": 12,
+      "intro": "Most production performance incidents in relational databases come down to indexes. A missing index can turn a 2 ms lookup into a 40-second full scan. An index the planner can't use gives no benefit and still costs on every write. Ten redundant indexes can halve insert throughput and double storage and backup size. Senior engineers can predict how a query will execute before running EXPLAIN. They also know that every index is a trade: faster reads for slower writes, extra disk, and more cache pressure. This lesson builds that model from the data structure up, using PostgreSQL and MySQL/InnoDB as concrete references.",
+      "sections": [
+        {
+          "heading": "Why databases use B-trees",
+          "body": "An index is a separate data structure that maps column values to row locations, so the database can find matching rows without reading the whole table. Databases read and write fixed-size pages: 8 KB in PostgreSQL, 16 KB in InnoDB. Cost is measured in pages touched, not comparisons made. A random page read from disk is far more expensive than a CPU comparison. Even on NVMe it is roughly 10-100 microseconds, against nanoseconds for a comparison.\n\nA binary search tree has a fan-out of 2. For 1 billion keys it needs about 30 levels, which could mean 30 page reads. A B-tree packs hundreds of keys into each page, so each node has hundreds of children. With 8-byte bigint keys, an 8 KB internal page holds roughly 300-500 entries. Three levels then cover about 400^3 = 64 million keys, and four levels about 25 billion. The root and upper levels are hot and stay in memory, so a point lookup on a huge table usually costs 1-2 actual disk reads.\n\nWhat databases implement is really a B+tree. Internal nodes hold only separator keys and child pointers. All entries live in the leaves, and each leaf links to its neighbours. That leaf chain is what makes range scans and ORDER BY cheap: find the start once, then walk sideways. Hash indexes give O(1) equality lookups but cannot do ranges, sorting, or prefix matching. That is why B-tree is the default index type almost everywhere."
+        },
+        {
+          "heading": "What a lookup actually does",
+          "body": "For WHERE id = 42, the engine starts at the root and binary-searches the separator keys to pick a child. It repeats this down to a leaf, then reads the matching entry. In PostgreSQL that entry holds a TID (block number plus offset) pointing into the heap. The heap is the unordered table file, and the engine makes one more page read there to get the row. This path is called an Index Scan.\n\nInnoDB is structured differently. The table itself is a B+tree clustered on the primary key, and the full rows live in its leaves. Secondary indexes store the primary key value, not a physical pointer. A lookup by a secondary index therefore does two tree descents: secondary index to PK, then PK tree to row. This has two consequences. A wide primary key (for example a 36-character string UUID) makes every secondary index larger. And a primary key lookup in InnoDB is the cheapest access path there is.\n\nThere are two other access paths worth knowing. An Index-Only Scan answers the query entirely from the index when every needed column is in it, and skips the heap. In PostgreSQL this only works well when the visibility map shows pages as all-visible, which depends on VACUUM keeping up. A Bitmap Heap Scan first collects matching TIDs from one or more indexes. It sorts them by physical location, then reads heap pages in order. Postgres uses this for medium selectivity and for combining conditions with AND/OR across separate indexes."
+        },
+        {
+          "heading": "When the planner ignores your index",
+          "body": "The planner is cost-based. It estimates how many rows match (selectivity) from statistics gathered by ANALYZE, then compares plan costs. Fetching rows through an index means random heap reads. PostgreSQL's default random_page_cost of 4.0 against seq_page_cost of 1.0 models this. Once a query matches more than a few percent of the table, a sequential scan is often cheaper. The exact crossover depends on row width and on correlation, meaning how closely the physical row order matches the index order. An index on a boolean or a status column with three values is rarely useful on its own.\n\nMany queries also make the index structurally unusable. The B-tree is sorted on the raw column value, so these cannot seek: WHERE lower(email) = 'x' on a plain email index (fix: an expression index on lower(email)), WHERE created_at::date = '2026-12-15', and LIKE '%foo'. LIKE 'foo%' can seek, but in PostgreSQL only with the C collation or a text_pattern_ops index. Implicit type casts also defeat it, such as comparing a varchar column to a number in MySQL. So does an OR across different columns, unless the planner can bitmap-OR two indexes.\n\nStale or misleading statistics cause the rest. Examples are a table that grew 100x since the last ANALYZE, or skewed data where one customer owns 40% of rows. Never guess: run EXPLAIN (ANALYZE, BUFFERS) and compare estimated rows with actual rows. An error of 10x or more points to a statistics problem, not an indexing problem."
+        },
+        {
+          "heading": "Composite indexes and column order",
+          "body": "A composite index on (a, b, c) is sorted by a, then by b within each a, then by c. It works like a phone book sorted by last name, then first name. That makes it usable for conditions on a, on a and b, or on a, b and c: the leftmost-prefix rule. It is not usable for a seek on b alone. Some engines can do a skip scan, but don't design around it.\n\nThe rule of thumb is equality columns first, then the range or sort column. For WHERE tenant_id = ? AND status = ? AND created_at > ? ORDER BY created_at, the index (tenant_id, status, created_at) seeks straight to the right slice. It then reads rows already in created_at order, so no sort step is needed. Put created_at first and the range scan touches every tenant's rows in that time window, then filters most of them out.\n\nA covering index includes every column the query needs, which allows an index-only scan. PostgreSQL 11+ supports INCLUDE (col) to add non-key payload columns to the leaves without affecting ordering. Use this sparingly: each included column enlarges every leaf entry. Also note that one index on (a, b) usually makes a separate index on (a) redundant."
+        },
+        {
+          "heading": "Why every index slows writes",
+          "body": "An INSERT into a table with 6 indexes performs 7 structural modifications: the heap or clustered tree, plus 6 B-tree insertions. Each one descends the tree, may need to read a leaf page from disk, modifies it, and writes a WAL (write-ahead log) record. Write throughput commonly drops by tens of percent as indexes accumulate, and WAL volume, replication lag, and backup size grow with it. DELETE and UPDATE pay similar costs. In PostgreSQL, an UPDATE writes a new row version, and if it cannot be a HOT update it must insert new entries into every index. HOT (heap-only tuple) updates skip index maintenance only when no indexed column changed and the new version fits on the same heap page. Indexing a frequently updated column like last_seen_at therefore disables HOT and multiplies write cost.\n\nPage splits are the second cost. When a leaf is full, the engine allocates a new page, moves about half the entries, and inserts a separator into the parent, which can cascade upward. Monotonic keys (bigint sequences, UUIDv7, timestamps) always insert at the rightmost leaf. Engines optimise that case, so pages fill densely and the hot page stays in memory. Random keys like UUIDv4 insert anywhere. Every insert can touch a cold page, causing random I/O and cache misses. Splits leave pages around 50-70% full, so the index ends up larger and less cache-friendly. On large tables this difference is often several-fold in insert rate.\n\nIndexes also consume buffer cache. Every index competes with table data for RAM, and an unused 20 GB index can push hot data out. Uniqueness checks add locking work, and building an index on a live table needs care. In PostgreSQL, plain CREATE INDEX blocks writes for its whole duration. CREATE INDEX CONCURRENTLY avoids that but takes longer, and if it fails it leaves an INVALID index that you must drop."
+        },
+        {
+          "heading": "A practical playbook",
+          "body": "Index for queries, not columns. Start from the slowest and most frequent queries (pg_stat_statements or the MySQL slow log) and design one composite index that serves several of them. Indexing every column a filter might ever touch is the most common way to build a table that is slow to write and still slow to read.\n\nAudit regularly. In PostgreSQL, pg_stat_user_indexes with idx_scan = 0 over a representative period, including month-end jobs, shows dead weight. Also look for indexes that are prefixes of other indexes, and check index bloat after heavy update churn, where REINDEX CONCURRENTLY helps. For bulk loads of millions of rows into an empty or offline table, it is often faster to drop secondary indexes, load, then rebuild. A sorted rebuild produces dense pages and beats millions of random insertions.\n\nWhat I would do differently from day one: choose compact, time-ordered primary keys (bigint or UUIDv7, not random UUIDv4 strings). Use partial indexes such as WHERE deleted_at IS NULL or WHERE status = 'pending' when queries target a small slice. Treat every new index as a production change: check its write cost, its size, and an EXPLAIN plan before and after."
+        }
+      ],
+      "diagram": "                  [ root: 100 | 200 ]\n                  /        |         \\\n       [ 20 | 60 ]   [ 130 | 170 ]   [ 250 | 300 ]   <- internal pages\n        /  |  \\        /  |  \\         /  |  \\\n    [leaf]<->[leaf]<->[leaf]<->[leaf]<->[leaf]<->...  <- sorted leaves, linked\n       |                                                  for range scans\n   key=42 -> TID(block 917, slot 3) -> heap page 917      (PostgreSQL)\n   key=42 -> full row stored in leaf                      (InnoDB PK)\n   sec_key -> PK value -> descend PK tree -> row          (InnoDB secondary)\n\n   Fan-out ~400 per 8 KB page:  3 levels ~ 64M keys,  4 levels ~ 25B keys",
+      "commonMistakes": [
+        "Adding a single-column index for every filtered column instead of one composite index ordered equality-first, then range or sort, to match the real query.",
+        "Wrapping the indexed column in a function or cast (lower(email), created_at::date, a varchar compared to a number) and wondering why EXPLAIN shows a sequential scan.",
+        "Using random UUIDv4 (especially stored as text) as a primary key on a write-heavy table, causing scattered page splits, bloated indexes, and poor cache hit rates, worst of all in InnoDB where every secondary index embeds the PK.",
+        "Never removing indexes: keeping unused or redundant prefix indexes that slow every insert and update, block HOT updates, and evict hot data from memory."
+      ],
+      "interviewQuestions": [
+        "A query filters WHERE user_id = ? AND created_at > now() - interval '7 days' ORDER BY created_at DESC LIMIT 20. What index would you create and why? Hint: (user_id, created_at): equality column first, then the range/sort column, so it seeks and reads pre-sorted with no sort step.",
+        "There is an index on the status column, but EXPLAIN shows a sequential scan. Why might the planner be right? Hint: low selectivity; if a large fraction of rows match, random heap reads through the index cost more than one sequential pass.",
+        "Why can random UUID primary keys hurt insert performance more in MySQL/InnoDB than bigint keys? Hint: the clustered PK tree gets random inserts and page splits, and every secondary index stores the wide PK value."
+      ],
+      "questions": [
+        "Roughly how many levels does a B+tree with about 400 entries per page need to index 1 billion rows, and why does that matter for lookup cost?",
+        "What is the difference between an Index Scan, a Bitmap Heap Scan, and an Index-Only Scan in PostgreSQL?",
+        "Name two reasons an UPDATE can be much more expensive on a heavily indexed PostgreSQL table, including the condition under which a HOT update avoids index maintenance."
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "run (something) by (someone)",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/rʌn baɪ/",
+        "syllables": "run-by",
+        "meaning": "To show or explain something to someone quickly so they can give an opinion or approval.",
+        "examples": [
+          "Before I merge this, let me run the schema change by the data team.",
+          "Can I run an idea by you before tonight's dinner plans get fixed?"
+        ],
+        "synonyms": [
+          "check with",
+          "bounce off",
+          "consult"
+        ],
+        "commonMistake": "Learners say 'run by you this idea'. The object usually goes in the middle: 'run this idea by you'.",
+        "etymology": "From 'run' meaning to pass something quickly in front of someone.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "free up",
+        "level": "basic",
+        "pos": "verb",
+        "ipa": "/friː ʌp/",
+        "syllables": "free-up",
+        "meaning": "To make time, space, money or resources available for something else.",
+        "examples": [
+          "Automating the release notes would free up about two hours a week for the team.",
+          "I cleared out my garage to free up some space for a desk."
+        ],
+        "synonyms": [
+          "release",
+          "make available",
+          "clear"
+        ],
+        "commonMistake": "Using 'free' alone, as in 'free some time'. 'Free up some time' is the natural phrasing.",
+        "etymology": "Old English frēo, meaning 'not bound', plus 'up' for completion.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "rework",
+        "level": "basic",
+        "pos": "verb/noun",
+        "ipa": "/ˌriːˈwɜːrk/",
+        "syllables": "re-work",
+        "meaning": "To change or redo something so it works better. As a noun, the effort spent redoing work.",
+        "examples": [
+          "We had to rework the onboarding flow after user testing, which caused a lot of rework for QA.",
+          "She reworked her CV to focus on leadership experience."
+        ],
+        "synonyms": [
+          "revise",
+          "redo",
+          "rewrite"
+        ],
+        "commonMistake": "Saying 'reworks' as a countable noun, as in 'many reworks'. Use 'a lot of rework'.",
+        "etymology": "re- (again) + Old English weorc (work).",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "on call",
+        "level": "basic",
+        "pos": "phrase/adj",
+        "ipa": "/ˌɑːn ˈkɔːl/",
+        "syllables": "on-call",
+        "meaning": "Available to be contacted and respond to problems outside normal hours.",
+        "examples": [
+          "I'm on call this weekend, so I'll keep my laptop nearby in case alerts fire.",
+          "My sister is a nurse and is often on call at night."
+        ],
+        "synonyms": [
+          "on duty",
+          "available",
+          "on standby"
+        ],
+        "commonMistake": "Write it with a hyphen only before a noun ('the on-call engineer'). Write it without one after a verb ('I'm on call').",
+        "etymology": "From doctors who had to be ready when called; 19th century.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "stem from",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/stem frʌm/",
+        "syllables": "stem-from",
+        "meaning": "To be caused by or originate from something.",
+        "examples": [
+          "Most of the timeouts stem from a single misconfigured connection pool.",
+          "Her confidence stems from years of public speaking."
+        ],
+        "synonyms": [
+          "arise from",
+          "originate in",
+          "result from"
+        ],
+        "commonMistake": "Reversing the direction. The effect stems from the cause, so 'the bug stems from the cache', not 'the cache stems from the bug'.",
+        "etymology": "From the image of a plant growing out of its stem.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "convoluted",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈkɑːnvəluːtɪd/",
+        "syllables": "con-vo-lut-ed",
+        "meaning": "Too complicated and hard to follow.",
+        "examples": [
+          "The deployment process was so convoluted that only two people could run it safely.",
+          "He gave a convoluted excuse for being late."
+        ],
+        "synonyms": [
+          "overcomplicated",
+          "tangled",
+          "labyrinthine"
+        ],
+        "commonMistake": "Using it as a neutral word for 'complex'. It is critical and implies needless complexity.",
+        "etymology": "Latin convolutus, 'rolled together'.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "reconcile",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈrekənsaɪl/",
+        "syllables": "rec-on-cile",
+        "meaning": "To make two different things agree or fit together, such as data, views or goals.",
+        "examples": [
+          "We need to reconcile the billing records with the payment provider's reports before month-end.",
+          "It's hard to reconcile what he says with what he does."
+        ],
+        "synonyms": [
+          "align",
+          "harmonize",
+          "square"
+        ],
+        "commonMistake": "Spelling it 'reconsile', or saying 'reconcile with' when you mean 'reconsider'.",
+        "etymology": "Latin reconciliare, 'to bring together again'.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "contingent on",
+        "level": "intermediate",
+        "pos": "adj phrase",
+        "ipa": "/kənˈtɪndʒənt ɑːn/",
+        "syllables": "con-tin-gent-on",
+        "meaning": "Depending on something happening first.",
+        "examples": [
+          "The launch date is contingent on legal approving the new privacy policy.",
+          "Our trip is contingent on the weather."
+        ],
+        "synonyms": [
+          "dependent on",
+          "conditional on",
+          "subject to"
+        ],
+        "commonMistake": "Confusing it with the noun 'contingency', which means a backup plan.",
+        "etymology": "Latin contingere, 'to touch, to happen'.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "prone to",
+        "level": "intermediate",
+        "pos": "adj phrase",
+        "ipa": "/proʊn tuː/",
+        "syllables": "prone-to",
+        "meaning": "Likely to suffer from or do something, usually something bad.",
+        "examples": [
+          "Manual deployments are prone to human error, so we should automate them.",
+          "I'm prone to headaches when I skip lunch."
+        ],
+        "synonyms": [
+          "susceptible to",
+          "liable to",
+          "inclined to"
+        ],
+        "commonMistake": "Using it for positive traits, as in 'prone to success'. It almost always describes negative tendencies.",
+        "etymology": "Latin pronus, 'leaning forward'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "overengineer",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˌoʊvərˌendʒɪˈnɪr/",
+        "syllables": "o-ver-en-gi-neer",
+        "meaning": "To make something more complex or powerful than it needs to be.",
+        "examples": [
+          "In hindsight we overengineered the first version; a simple cron job would have been enough.",
+          "Don't overengineer your wedding spreadsheet. A list is fine."
+        ],
+        "synonyms": [
+          "overcomplicate",
+          "overbuild",
+          "gold-plate"
+        ],
+        "commonMistake": "Using it as praise for thoroughness. It is a criticism.",
+        "etymology": "over- (too much) + engineer; 20th-century usage.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "underscore",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˌʌndərˈskɔːr/",
+        "syllables": "un-der-score",
+        "meaning": "To emphasize or show clearly how important something is.",
+        "examples": [
+          "Last week's incident underscores the need for better alerting.",
+          "Her story underscores how much small kindnesses matter."
+        ],
+        "synonyms": [
+          "highlight",
+          "emphasize",
+          "stress"
+        ],
+        "commonMistake": "Confusing it with 'underestimate' or with the '_' character. In speech it means 'emphasize'.",
+        "etymology": "Literally, drawing a line under words to emphasize them.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "hinder",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈhɪndər/",
+        "syllables": "hin-der",
+        "meaning": "To make it harder for something to happen or progress.",
+        "examples": [
+          "The lack of test coverage hindered our ability to refactor safely.",
+          "Heavy traffic hindered our journey to the airport."
+        ],
+        "synonyms": [
+          "hamper",
+          "impede",
+          "obstruct"
+        ],
+        "commonMistake": "Pronouncing it with a long 'i', like 'hind' (/haɪnd/). It is /ˈhɪndər/.",
+        "etymology": "Old English hindrian, 'to hold back'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "pertinent",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈpɜːrtɪnənt/",
+        "syllables": "per-ti-nent",
+        "meaning": "Directly relevant to the topic being discussed.",
+        "examples": [
+          "Please only include the pertinent logs in the ticket, not the full dump.",
+          "That's a pertinent question. I hadn't thought of it."
+        ],
+        "synonyms": [
+          "relevant",
+          "applicable",
+          "germane"
+        ],
+        "commonMistake": "Confusing it with 'pertaining' or 'persistent'. Say 'pertinent to', not 'pertinent with'.",
+        "etymology": "Latin pertinere, 'to relate to'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "implicit",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ɪmˈplɪsɪt/",
+        "syllables": "im-plic-it",
+        "meaning": "Suggested or assumed without being stated directly.",
+        "examples": [
+          "There's an implicit assumption in this code that the list is never empty.",
+          "Her silence was an implicit agreement."
+        ],
+        "synonyms": [
+          "implied",
+          "unstated",
+          "tacit"
+        ],
+        "commonMistake": "Mixing it up with 'explicit', which is its opposite and means clearly stated.",
+        "etymology": "Latin implicitus, 'entangled, folded in'.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "at the outset",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/æt ði ˈaʊtset/",
+        "syllables": "at-the-out-set",
+        "meaning": "At the very beginning of something.",
+        "examples": [
+          "At the outset of the project, we agreed to support only two regions.",
+          "I should say at the outset that I'm no expert."
+        ],
+        "synonyms": [
+          "from the start",
+          "initially",
+          "at the beginning"
+        ],
+        "commonMistake": "Saying 'in the outset'. The correct forms are 'at the outset' or 'from the outset'.",
+        "etymology": "From 'setting out' on a journey.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "provision",
+        "level": "intermediate",
+        "pos": "verb/noun",
+        "ipa": "/prəˈvɪʒən/",
+        "syllables": "pro-vi-sion",
+        "meaning": "To set up and supply resources ready for use. As a noun, an arrangement made in advance.",
+        "examples": [
+          "Terraform provisions the staging environment automatically on each pull request.",
+          "The contract includes a provision for early termination."
+        ],
+        "synonyms": [
+          "set up",
+          "allocate",
+          "supply"
+        ],
+        "commonMistake": "Confusing it with 'prevision' (foresight) or with 'provisional' (temporary).",
+        "etymology": "Latin providere, 'to foresee, prepare'.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "spike",
+        "level": "intermediate",
+        "pos": "noun/verb",
+        "ipa": "/spaɪk/",
+        "syllables": "spike",
+        "meaning": "A sudden sharp increase. In agile teams, also a short, time-boxed investigation to reduce uncertainty.",
+        "examples": [
+          "We saw a spike in 500 errors right after the deploy, so I'm doing a two-day spike on the new queue library.",
+          "Prices spiked during the holidays."
+        ],
+        "synonyms": [
+          "surge",
+          "jump",
+          "investigation (agile sense)"
+        ],
+        "commonMistake": "Using it for gradual increases. A spike is sudden and sharp.",
+        "etymology": "Old Norse/Middle Dutch for a long nail, from the sharp, pointed shape on a graph.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "pan out",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/pæn aʊt/",
+        "syllables": "pan-out",
+        "meaning": "To develop or end in a particular way, especially successfully.",
+        "examples": [
+          "The caching approach didn't pan out, so we went back to optimizing the query.",
+          "Let's see how things pan out before booking anything."
+        ],
+        "synonyms": [
+          "turn out",
+          "work out",
+          "succeed"
+        ],
+        "commonMistake": "Using it with an object, as in 'we panned out the plan'. It is intransitive: 'the plan panned out'.",
+        "etymology": "From gold miners washing gravel in a pan to find gold.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      }
+    ],
+    "grammar": {
+      "topic": "Present perfect vs simple past: when to use which in work updates",
+      "minutes": 6,
+      "explanation": "Use the SIMPLE PAST (worked, fixed, deployed) for finished actions at a specific, finished time: yesterday, last sprint, on Monday, two hours ago, in 2024. Use the PRESENT PERFECT (have/has + past participle: have fixed, has deployed) when the time is not stated or is still open (today, this week, this sprint, so far, yet, already, since, for), or when the result matters now. Key rule: a finished time word ('yesterday', 'last week', 'ago', 'when...') goes with the simple past, never with the present perfect. A common pattern in updates: open with the present perfect to give the news, then switch to the simple past for the details. Examples: (1) 'I've fixed the login bug. I pushed the patch yesterday afternoon.' (2) 'We've completed three of the five tickets this sprint.' (3) 'The deployment failed last night, so I rolled it back.' (4) 'Has QA tested the new endpoint yet?' (5) 'I've worked on the payments service since March.'",
+      "commonErrors": [
+        {
+          "wrong": "I have fixed the bug yesterday.",
+          "right": "I fixed the bug yesterday.",
+          "why": "'Yesterday' is a finished time, so use the simple past."
+        },
+        {
+          "wrong": "Did you already review my PR?",
+          "right": "Have you reviewed my PR yet? / Have you already reviewed my PR?",
+          "why": "'Already' and 'yet' usually go with the present perfect when the time is still open (British and international usage). In American English, 'Did you review it yet?' is also common, so both are acceptable."
+        },
+        {
+          "wrong": "I work on this project since two years.",
+          "right": "I have worked on this project for two years.",
+          "why": "Use the present perfect for something that started in the past and continues now. Use 'for' with a length of time and 'since' with a starting point."
+        },
+        {
+          "wrong": "We have deployed the release two hours ago.",
+          "right": "We deployed the release two hours ago.",
+          "why": "'Ago' always points to a finished moment in the past, so use the simple past."
+        },
+        {
+          "wrong": "This sprint I finished two stories so far.",
+          "right": "This sprint I have finished two stories so far.",
+          "why": "'This sprint' is still running, and 'so far' means 'up to now', so use the present perfect."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "I ___ (merge) the feature branch last Friday.",
+          "answer": "merged",
+          "explanation": "'Last Friday' is a specific finished time, so use the simple past."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "We ___ (not / find) the root cause yet.",
+          "answer": "haven't found",
+          "explanation": "'Yet' plus a time that is still open calls for the present perfect."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "She ___ (lead) the platform team since January.",
+          "answer": "has led",
+          "explanation": "The action started in the past and continues now ('since January'), so use the present perfect."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "I have talked to the client this morning at 9.",
+          "answer": "I talked to the client this morning at 9.",
+          "explanation": "'At 9' is an exact finished time, so use the simple past. If it were still morning and you gave no exact time, 'I've talked to the client this morning' would also work."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "Did you ever use Kubernetes in production?",
+          "answer": "Have you ever used Kubernetes in production?",
+          "explanation": "Questions with 'ever' about life or work experience up to now normally use the present perfect."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "The build has broken when I pushed the change.",
+          "answer": "The build broke when I pushed the change.",
+          "explanation": "A 'when' clause about a past moment fixes the time, so use the simple past."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "Give a 1-minute daily stand-up update. Say what you have done since the last stand-up, give details about one task with a specific time, and say what is still open.",
+        "tips": [
+          "Open with the present perfect for the news ('I've finished...'), then switch to the simple past for details ('I tested it yesterday at 4').",
+          "Finish with a clear blocker or next step so the team knows what to do."
+        ],
+        "usefulPhrases": [
+          "Since yesterday's stand-up, I've...",
+          "I ran into an issue when I...",
+          "I haven't started X yet, but I plan to..."
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "Explain a production incident to your manager in about 2 minutes: what happened (with times), what you have done so far, and the current status.",
+        "tips": [
+          "Keep a clear timeline: use the simple past for events with times ('At 2:10 the error rate spiked').",
+          "Use the present perfect for the current state ('We've rolled back and error rates have returned to normal')."
+        ],
+        "usefulPhrases": [
+          "At around [time], we noticed...",
+          "So far, we've identified...",
+          "The root cause was..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Answer the interview question 'Tell me about a challenging project you've worked on.' Speak for 1-2 minutes using the STAR structure (Situation, Task, Action, Result).",
+        "tips": [
+          "Use the present perfect for your overall experience ('I've worked with distributed systems for five years'), then the simple past for the story itself.",
+          "End with a measurable result and what you learned."
+        ],
+        "usefulPhrases": [
+          "One project I'm proud of is...",
+          "My role was to...",
+          "As a result, we reduced... by..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Explain a tech topic simply, as if the interviewer were not technical: 'What is caching, and why does it make applications faster?' Use one everyday analogy. Speak for 1-2 minutes.",
+        "tips": [
+          "Start with a one-sentence definition before you give details or jargon.",
+          "Use one concrete analogy, such as keeping your most-used tools on your desk instead of in the storage room."
+        ],
+        "usefulPhrases": [
+          "In simple terms, ...",
+          "Think of it like...",
+          "The main benefit is that..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "A colleague at lunch asks, 'What have you been up to lately?' Talk for about 1 minute about your recent hobbies or weekend activities.",
+        "tips": [
+          "Use the present perfect for recent general news ('I've started running again') and the simple past for specific events ('Last Saturday I ran 10 km').",
+          "Ask a follow-up question to keep the conversation going."
+        ],
+        "usefulPhrases": [
+          "Lately I've been getting into...",
+          "Last weekend I actually...",
+          "How about you? Have you...?"
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "A non-technical friend asks what you do at work. In 1-2 minutes, explain what an API is in simple words, and mention one thing you have built recently.",
+        "tips": [
+          "Use an everyday analogy, such as a waiter taking your order to the kitchen and bringing back your food.",
+          "Avoid acronyms, or explain each one the first time you use it."
+        ],
+        "usefulPhrases": [
+          "Basically, my job is to...",
+          "An API is like...",
+          "Recently I've built a feature that..."
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a 5-6 sentence Slack update for your team about a feature you have been working on this week. Include what is done, one detail with a specific day, and what is next.",
+        "tip": "Begin with the present perfect for the headline ('I've completed the API integration'), use the simple past for dated details ('On Tuesday I fixed...'), and keep each sentence short and easy to scan."
+      },
+      {
+        "prompt": "Write a short incident summary email (6-8 sentences) for a service outage that happened last night. Cover the timeline, the cause, the current status, and the next steps.",
+        "tip": "Use the simple past for the timeline and cause ('The database ran out of connections at 23:40'), and the present perfect for the current status ('Service has been stable since 00:15')."
+      }
+    ]
+  }
+}

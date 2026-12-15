@@ -299,7 +299,26 @@
     "e9e709dd79",
     "75f4c14e1a",
     "736ec04c41",
-    "1d51a88bf8"
+    "1d51a88bf8",
+    "947d6f92b6",
+    "309f5c099e",
+    "38a27cda5d",
+    "580d3bbc12",
+    "f8fa86859d",
+    "270b7d44dd",
+    "4ce359c163",
+    "ee80c8b267",
+    "7be52f4a5d",
+    "03b063a870",
+    "a482e3502e",
+    "457ae2a3f0",
+    "0c6216cc07",
+    "6d9e85c503",
+    "cf9e7f8b7e",
+    "91f25bb736",
+    "51f2b3cffc",
+    "7a5f8e3f33",
+    "5a3da60e49"
   ],
   "words": [
     "nuance",
@@ -589,7 +608,25 @@
     "accrue",
     "cascade",
     "offload",
-    "opaque"
+    "opaque",
+    "run (something) by (someone)",
+    "free up",
+    "rework",
+    "on call",
+    "stem from",
+    "convoluted",
+    "reconcile",
+    "contingent on",
+    "prone to",
+    "overengineer",
+    "underscore",
+    "hinder",
+    "pertinent",
+    "implicit",
+    "at the outset",
+    "provision",
+    "spike",
+    "pan out"
   ],
   "seenTitles": [
     {
@@ -2091,6 +2128,101 @@
       "id": "1d51a88bf8",
       "title": "Opus and Sonnet keep breaking written rules in skills",
       "date": "2026-12-14"
+    },
+    {
+      "id": "947d6f92b6",
+      "title": "Inference in Netflix’s Model Serving: From Classical ML to LLMs",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "309f5c099e",
+      "title": "From Batch to Streaming: Reusing a Migration Methodology at Meta Scale",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "38a27cda5d",
+      "title": "I cut GTA Online loading times by 70% (2021)",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "580d3bbc12",
+      "title": "Elliptic curve cryptography",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "f8fa86859d",
+      "title": "Programmable Flow Protection is now generally available",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "270b7d44dd",
+      "title": "HashiCorp HCP Terraform is still down after the weekend",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "4ce359c163",
+      "title": "Google Antigravity CLI: 287 GB written in ~3.5h for a 25 MB background task log",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "ee80c8b267",
+      "title": "Go Contributions in the LLM Era",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "7be52f4a5d",
+      "title": "Expanding Stripe Radar to protect AI companies from token abuse",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "03b063a870",
+      "title": "US cybersecurity firm Kryptos Logic provided code which powered Predator spyware",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "a482e3502e",
+      "title": "GPUI Kit 1.0",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "457ae2a3f0",
+      "title": "Notes on the discrete Fourier transform (DFT)",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "0c6216cc07",
+      "title": "Best of metadata in 2026",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "6d9e85c503",
+      "title": "Refactoring tables in Datasette with \"extract columns\" (Datasette Advent Day 14)",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "cf9e7f8b7e",
+      "title": "DeepSeek-v4.1-Flash-1214",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "91f25bb736",
+      "title": "Programmatic Inference: Compiling Requests into Self-Verifying Programs",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "51f2b3cffc",
+      "title": "Swarms, Solos, Messageboards, and Artifactory: When does it help to let a swarm talk?",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "7a5f8e3f33",
+      "title": "Scaling the Gemini agent for every business",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "5a3da60e49",
+      "title": "Import AI 484: Semi-autonomous AI research; Google's cell LLM; and a love letter for an AI",
+      "date": "2026-12-15"
     }
   ]
 }
