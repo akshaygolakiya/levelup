@@ -318,7 +318,26 @@
     "91f25bb736",
     "51f2b3cffc",
     "7a5f8e3f33",
-    "5a3da60e49"
+    "5a3da60e49",
+    "bd229a4ee0",
+    "2dd513d7a3",
+    "1fb868b44a",
+    "946b2566fa",
+    "f5e94a339d",
+    "8929de08e2",
+    "46ebddb109",
+    "f826e5323e",
+    "2ec4fe86c1",
+    "6b0eeff6fe",
+    "9665f5212c",
+    "4474ad40f1",
+    "fb3a44555b",
+    "1bbb71a45b",
+    "27223cb455",
+    "54640eda37",
+    "448d59bce5",
+    "a23d8ac84e",
+    "bb18d9852e"
   ],
   "words": [
     "nuance",
@@ -626,7 +645,25 @@
     "at the outset",
     "provision",
     "spike",
-    "pan out"
+    "pan out",
+    "reschedule",
+    "bump",
+    "jot down",
+    "get up to speed",
+    "arguably",
+    "counterintuitive",
+    "moot",
+    "take (something) offline",
+    "punt (on)",
+    "earmark",
+    "sticking point",
+    "advocate for",
+    "pivotal",
+    "navigate",
+    "propagate",
+    "abstract away",
+    "extensible",
+    "degrade gracefully"
   ],
   "seenTitles": [
     {
@@ -2223,6 +2260,101 @@
       "id": "5a3da60e49",
       "title": "Import AI 484: Semi-autonomous AI research; Google's cell LLM; and a love letter for an AI",
       "date": "2026-12-15"
+    },
+    {
+      "id": "bd229a4ee0",
+      "title": "Isolating, observing and controlling AI agents",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "2dd513d7a3",
+      "title": "How we brought code to the Figma platform",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "1fb868b44a",
+      "title": "How OpenAI Built ChatGPT’s Ad Stack: An Intro to Chat-Based Ad Systems",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "946b2566fa",
+      "title": "Simulating iOS and Android",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "f5e94a339d",
+      "title": "Researcher releases iOS zero-day after no response from Apple",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "8929de08e2",
+      "title": "The Anthropic and OpenAI SDKs blew up my Go binary size by 75 MB",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "46ebddb109",
+      "title": "Kill Your Darlings: Your Network Edge Needs to Go",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "f826e5323e",
+      "title": "New to the web platform in November",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "2ec4fe86c1",
+      "title": "One dev, a new language, three months: the story of Exact",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "6b0eeff6fe",
+      "title": "Sprites 2.0",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "9665f5212c",
+      "title": "OpenPilot 1.0",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "4474ad40f1",
+      "title": "Dynamic Weird Machine Programming",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "fb3a44555b",
+      "title": "ZRuby: A Ruby Implementation in Zig",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "1bbb71a45b",
+      "title": "Spanish court has ordered Proton to comply with LaLiga's request and block sites",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "27223cb455",
+      "title": "[AINews] OpenAI’s Skydive makes for 10x-26x faster Realtime Computer Use",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "54640eda37",
+      "title": "How Harbor Became the Standard for AI Agent Evals — Alex Shaw, Manifest",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "448d59bce5",
+      "title": "Principles of Loop Engineering",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "a23d8ac84e",
+      "title": "Show HN: Grad – open-source post-training stack for developers",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "bb18d9852e",
+      "title": "LLM Memory Calculator",
+      "date": "2026-12-16"
     }
   ]
 }

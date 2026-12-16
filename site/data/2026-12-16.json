@@ -1,0 +1,1120 @@
+{
+  "schema": 1,
+  "date": "2026-12-16",
+  "generatedAt": "2026-12-16T00:33:50.749Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "bd229a4ee0",
+        "tldr": "Netflix secures AI agents by wrapping them in an OS-native sandbox (bubblewrap on Linux, seatbelt on macOS) that holds no valid credentials, with a MITM proxy outside it that controls traffic and attaches a per-agent identity, while agent activity is emitted to a central collector. Owner-authored deny-by-default policies failed in practice, so Netflix moved policy ownership to the platform, which enforces controls quickly and everywhere when real risks emerge, based on observed usage.",
+        "beforeYouRead": [
+          {
+            "term": "bubblewrap / seatbelt",
+            "explain": "These are OS-level process sandboxing tools. bubblewrap uses Linux namespaces to give a process its own network, filesystem and procfs view. seatbelt is macOS's profile-based sandbox that restricts what a process may access."
+          },
+          {
+            "term": "MITM (man-in-the-middle) proxy",
+            "explain": "A proxy that sits between a client and the network and can inspect, modify or block traffic, including TLS traffic if the client trusts the proxy's certificate. Here it is used deliberately as a policy enforcement and identity injection point."
+          },
+          {
+            "term": "L4 / L7",
+            "explain": "These are network layers. L4 is transport (TCP/UDP connections and ports). L7 is application (HTTP methods, paths, GraphQL operations). L7 control allows much finer-grained rules than L4."
+          },
+          {
+            "term": "mTLS",
+            "explain": "Mutual TLS: both client and server present certificates, so each side authenticates the other. It is often used for service-to-service identity inside a company."
+          },
+          {
+            "term": "Deny by default",
+            "explain": "A policy model where everything is blocked unless explicitly allowed. It is secure in principle, but every legitimate action has to be enumerated as an allow rule."
+          }
+        ],
+        "keyIdeas": [
+          "Netflix defines a secure agent by three properties: a unique identity for narrowly scoped authorization, fleetwide observability (what it connected to, what it asked for, whether policy allowed it), and fleetwide enforceable critical policies.",
+          "Instead of forcing all agents onto a new runtime platform, which would leave VMs, Pods and laptops exposed during a long migration, Netflix built an isolation wrapper that runs where agents already are. It was inspired by the Anthropic Claude Sandbox.",
+          "Two processes run outside the sandbox. The first is a MITM proxy that controls L4/L7, TLS and DNS traffic and can enforce network-level access policies. The second is a management server that coordinates the sandbox and proxy and propagates new policies. Agents inside the sandbox hold no valid credentials. Instead, the proxy attaches the agent's unique identity.",
+          "Policies use a custom protobuf schema, expressed as YAML or JSON, and are applied from a central control plane. They can restrict an agent's network activity down to a single HTTP method, path or GraphQL mutation, or terminate the agent.",
+          "Rollout worked by integrating the sandbox into major agentic entry points. For example, the internal Claude Code wrapper script launches the sandbox by default. An opt-out with collected reasons turned friction into a list of sandbox knobs and use-case-specific concessions to build.",
+          "'Learn mode' observed agents for days or weeks and generated deny-by-default policies, with exceptions approved via UI, Slack or CLI. The result was interrupted owners and an ever-growing allowlist, because most people simply clicked approve.",
+          "Command-level 'zones' (e.g. networkless vs full_network, invoked via `sandbox escalate --zone=<zone> <command>`, which works like sudo for sandbox policy) also failed. Owners had no easier time deciding what to allow, and agents used escalation inconsistently. Netflix moved policy ownership to the platform instead."
+        ],
+        "seniorLens": "The most valuable lesson here is organisational. Approval prompts without context train humans to click 'approve', so per-owner deny-by-default degraded into an ever-expanding allowlist that hurt productivity and did not improve security. Centralising policy is a shift from preventive to detective-then-reactive control. The default posture is now closer to 'observe everything, block what proves risky', which depends heavily on detection quality and response speed. The article does not quantify either. The authors are candid that no single mechanism gives perfect isolation. The OS-native default tier deliberately keeps access to the host environment. Netflix calls it one control among several, paired with detection and monitoring, with stronger isolation such as VMs available for higher-risk scenarios. The opt-out path is pragmatic, but it is also a coverage hole, and the article gives no numbers for how many agents opt out or how quickly the gaps close. Keeping credentials out of the sandbox, including by brokering mTLS certificates, is the architecturally strongest choice: a compromised agent cannot exfiltrate credentials it never held. The build-vs-buy section is honest that OSS frameworks such as OpenShell now implement a very similar architecture. Netflix says migrating and porting its Netflix-specific logic remains possible, but the return on investment is not yet clearly justified.",
+        "whyItMatters": "Agents inherit developer trust without developer judgment, and letting teams choose any harness or model makes the attack surface effectively unbounded. A harness-agnostic choke point for identity, observation and enforcement is one workable answer at that scale.",
+        "forYou": "If you run coding agents locally or in CI, apply the core pattern: don't give the agent process real credentials, and route its traffic through something that can log and restrict it. When you design permission prompts in any product, remember that frequent approvals users don't understand produce rubber-stamping, not safety. Also note the rollout tactic: ship a secure default inside the existing entry point, allow opt-out, and record why people opt out.",
+        "questions": [
+          "What two processes run outside Netflix's isolated agent environment, and what does each do?",
+          "Why did the 'learn mode' plus dynamic approval approach fail, and what did Netflix replace it with?"
+        ],
+        "tags": [
+          "ai-agents",
+          "sandboxing",
+          "security",
+          "policy"
+        ],
+        "verifyNotes": "tldr: replaced 'proxy strips credentials' (the agent never holds credentials, and the proxy attaches identity) and stopped attributing central reporting to the proxy (activity goes to a central collector); clarified that enforcement is triggered when real risks emerge. keyIdeas: added that the proxy can enforce network-level policies, that identity replaces credentials, that policies target network activity, and that use-case concessions were also built; 'could not decide' changed to 'had no easier time deciding'. seniorLens: removed the unsupported 'share the host kernel' and 'real boundary is largely sandbox plus proxy' claims and replaced them with the source's layered framing (one control among several, VMs for higher risk); changed mTLS brokering 'at the proxy' to brokering mTLS certificates (location not stated); removed the claim that Netflix acknowledges a maintenance burden and replaced it with the source's ROI statement.",
+        "kind": "deep",
+        "title": "Isolating, observing and controlling AI agents",
+        "source": "Netflix Tech Blog",
+        "url": "https://netflixtechblog.com/isolating-observing-and-controlling-ai-agents-c8f6e4c505e7?source=rss----2615bd06b42e---4",
+        "track": "systems",
+        "publishedAt": "2026-12-15T18:05:53.000Z",
+        "minutes": 10,
+        "whySelected": "Netflix explains how it sandboxes, observes and controls AI agents at scale without slowing developers, a real security and infrastructure trade-off write-up."
+      },
+      {
+        "id": "2dd513d7a3",
+        "tldr": "Figma evolved its code platform from browser-side esbuild builds for Figma Sites into hosted Linux sandboxes, an S3-backed Git server (µgit), and project-defined run scripts, so Figma Make can work on real production codebases. The article covers the design choices behind each step and the migration of existing Makes onto the new infrastructure.",
+        "beforeYouRead": [
+          {
+            "term": "esbuild vs Vite",
+            "explain": "esbuild is a fast JavaScript/TypeScript bundler that can run in the browser. Vite is a dev server and build tool that offers hot module replacement (HMR), which updates modules in a running page without a full reload."
+          },
+          {
+            "term": "CSS-in-JS",
+            "explain": "This is a styling technique where component styles are written alongside component code in JavaScript. Many design system packages using it need post-processors, which Figma could only run in a server-side environment."
+          },
+          {
+            "term": "Git packfiles and refs",
+            "explain": "Git stores objects (commits, trees, blobs) compressed together in packfiles. Refs are named pointers, such as branches, to specific commits. Updating a branch means moving its ref."
+          },
+          {
+            "term": "S3 conditional write",
+            "explain": "A write that S3 accepts only if the object is still at the version the writer last read. It provides optimistic concurrency control without a separate lock service."
+          },
+          {
+            "term": "Scenegraph",
+            "explain": "The data structure that stores the contents of a Figma file. Figma's persistence and multiplayer sync operate on it."
+          }
+        ],
+        "keyIdeas": [
+          "Figma Sites (launched at Config 2025, unavailable from February 1, 2027, with website creation moving to Figma Make) rendered frames to HTML/CSS. It let authors add semantics such as <nav> that the renderer could not infer. Its React code layers were built with esbuild in a browser worker.",
+          "Code layer boundaries leaked in the browser: styles from all code layers loaded together, so a broad selector in one layer could restyle the page. Cross-layer features like a shopping cart did not fit the one-layer model.",
+          "Browser-side builds pulled from an npm proxy serving only browser-runnable packages. That excluded most design system packages using CSS-in-JS, so Figma built Make Sandbox: hosted Linux sandboxes installing from the npm registry and running Vite for HMR. Private design systems are served from a per-organization npm registry built on AWS CodeArtifact.",
+          "Make Sandbox was refactored into Agent Sandbox, a shared runtime handling workspace setup, file operations, command execution and coding agents, with team-specific 'workloads' (Make previews, Figma agent canvas edits, evals). Both use Nimbus, which provisions and manages sandboxes across cloud providers.",
+          "Source files moved out of the scenegraph, where a sandbox edit had to round-trip through browsers, into µgit: a stateless Git server on S3 storing standard packfiles plus a per-repo record of refs and active packs. Pushes upload the pack first, then publish refs with one S3 conditional write. Stale pushes are rejected so the client can fetch and reconcile.",
+          "To keep internal saves separate from commits pushed to GitHub and other SCMs, Make uses a temporary Git index to write private checkpoints that record the source commit. Edits can be restored if the sandbox goes away, and they still show as uncommitted in git status.",
+          "Projects declare how to run via executable scripts in .figma/make, with tool versions installed via mise. The sandbox supervises startup and routes the preview once the server is listening, and when verifying a new setup Make also requests the root page over HTTP. Point & Edit injects a script via the proxy, which now requests uncompressed HTML because compressed responses caused the proxy to skip the script."
+        ],
+        "seniorLens": "This is a classic progression: start with the simplest constrained runtime (browser esbuild, a fixed TS/React/Tailwind stack), then generalise once real customer code breaks the assumptions. The price is a multi-step migration for existing users. The two-step esbuild exit is a good model for keeping a fallback path open: first a hidden generated package.json, then editable project files with a compatibility plugin for old @/ imports. µgit's design is notable: statelessness plus S3 conditional writes gives optimistic concurrency without a coordination service. The article does not discuss latency, cost, pack accumulation or compaction, or contention behaviour under many concurrent writers. Separating checkpoint state from user-visible history avoids polluting real repos, but means maintaining two parallel notions of version. The startup-readiness problem is underrated: 'port open' does not mean 'app serves', so the HTTP root check is the right signal. The compressed-HTML bug shows the fragility of proxy-side HTML injection, which depends on server behaviour Figma does not control. Asking teams to commit .figma/make files exposed adoption friction, because designers could end up asking engineering to merge them. Figma says it is working on saving the setup in Figma instead, but gives no details. The excerpt cuts off during the version-history migration discussion.",
+        "whyItMatters": "It shows how a product built on a constrained in-browser toolchain had to adopt real containers, real Git and project-defined tooling to handle production codebases. These are the same building blocks any agent-plus-code platform needs.",
+        "forYou": "Study µgit's push protocol as a template for optimistic concurrency on object storage: upload immutable data first, then publish a pointer via one conditional write, and reload and recheck on conflict. For dev tooling, check readiness with a real HTTP request rather than an open port. When a reverse proxy rewrites HTML, handle compression explicitly. When you replace infrastructure under live user data, plan migration in reversible steps.",
+        "questions": [
+          "How does µgit handle two sandboxes pushing to the same branch tip at the same time?",
+          "Why did browser-based esbuild with an npm proxy block most design system packages, and what replaced it?"
+        ],
+        "tags": [
+          "infrastructure",
+          "git",
+          "sandboxing",
+          "developer-tools"
+        ],
+        "verifyNotes": "tldr: changed 'browser-side esbuild renderer' to 'browser-side esbuild builds' (the Sites renderer and the esbuild builds are separate) and 'containerized' to 'hosted'. beforeYouRead: dropped the unsupported WebAssembly detail; tied the CSS-in-JS post-processing claim to design system packages, per the source. keyIdeas: 'run on' changed to 'use' for Nimbus; 'survive sandbox loss' changed to 'can be restored'; the HTTP root-page check is now attributed to Make during setup verification, not to sandbox supervision; 'silently disabled injection' changed to 'caused the proxy to skip the script'. seniorLens: clarified the ordering of the two migration steps and softened the description of the setup-in-Figma fix, which the source calls work in progress. forYou: retry wording aligned with µgit's reload-and-recheck behaviour.",
+        "kind": "deep",
+        "title": "How we brought code to the Figma platform",
+        "source": "Figma Engineering",
+        "url": "https://www.figma.com/blog/how-we-brought-code-to-the-figma-platform/",
+        "track": "systems",
+        "publishedAt": "2026-12-15T16:02:00.000Z",
+        "minutes": 15,
+        "whySelected": "Figma describes how it grew from a static site builder into a full-stack code platform, covering platform architecture across frontend and runtime."
+      },
+      {
+        "id": "1fb868b44a",
+        "tldr": "OpenAI built ChatGPT's ad system from scratch because chat has no single query to react to: commercial intent builds up over several turns, and sometimes the right moment for an ad never arrives. The system keeps classic ad tools such as retrieval, click prediction and the auction, but a post-trained LLM orchestrator decides when to use them and can retry, running on a separate path so it cannot slow or change the chatbot's answer.",
+        "beforeYouRead": [
+          {
+            "term": "Inverted index",
+            "explain": "A lookup structure that works like the index at the back of a book. For each keyword it lists the ads bidding on that keyword, so the system can avoid scanning every ad."
+          },
+          {
+            "term": "pCTR (predicted click-through rate)",
+            "explain": "A model's estimate of the probability that a user clicks a given ad in a given context. It is learned from past impressions."
+          },
+          {
+            "term": "Match types (exact, phrase, broad)",
+            "explain": "Settings that control how loosely an advertiser's keyword may match a user's query. Exact needs the same meaning, phrase needs the keyword's meaning plus possibly extra words, and broad allows any related query."
+          },
+          {
+            "term": "Post-trained LLM in an agentic loop",
+            "explain": "A model given extra training after general pre-training to specialise it for one task, here ads. It runs in a loop: it reads context, calls tools, inspects the results and decides what to do next."
+          },
+          {
+            "term": "Recall",
+            "explain": "In retrieval, the goal of keeping most of the good candidates. Some irrelevant ones are accepted in the pool, and later stages filter them out."
+          }
+        ],
+        "keyIdeas": [
+          "OpenAI started showing ads in ChatGPT in February 2026. In less than 200 days, ChatGPT Ads passed a $1 billion annualized revenue run rate, and more than 100,000 advertisers have run ads.",
+          "A traditional search ad pipeline has five steps: normalize the query, rewrite it and match keywords, retrieve and filter ads, rank them, and run the auction. Rewrites can come from synonym lists, from co-click patterns in query logs, or from ML models (generative rewriters or embedding similarity).",
+          "Ranking uses expected value per impression, which is the per-click bid × pCTR. Brand A bids $2.00 at 3% pCTR, worth $0.06 per impression. Brand B bids $1.00 at 8% pCTR, worth $0.08, so Brand B ranks first despite the lower bid.",
+          "Traditional systems form a fixed execution graph of microservices (rewriting, retrieval, ranking, scoring, budgeting, auction, display). They usually cannot go back and write a better query after weak retrieval unless engineers hard-coded that retry. To meet tight latency budgets, most designs use multi-pass ranking: a light model scores candidates, then a heavier model re-scores only the top few.",
+          "Chat ads have two requirements. First, the system must infer intent that builds and shifts over turns, telling current intent from old context, spotting hypothetical questions and deciding when, if ever, an ad would help. Second, ad selection must run in parallel with the response and must not alter it; if the ad is not ready in time, the response is shown without one.",
+          "ChatGPT's ad stack has three parts. A stateful session carries context across turns. Ad tools cover retrieval, relevance estimation, event predictions such as click probability, eligibility, pacing and budgets, and auction and pricing. A post-trained frontier LLM orchestrator decides whether there is commercial need, writes queries and retries when results are weak.",
+          "Deciding how long old context should count is hard: keep it too long and ads target needs the user has moved past, drop it too soon and ads miss needs the user still has. The team learned through thousands of experiments on small user groups that earlier topics can still matter in chat, because people move between topics and come back to them. The query-rewriting step uses relevant, privacy-safe portions of recent conversation, and advertisers never see users' conversations."
+        ],
+        "seniorLens": "The key architectural move is turning a fixed execution graph into an agent that composes the same conventional tools. Retrieval, scoring and the auction remain traditional services, and the LLM only orchestrates them. That arguably keeps pricing and budget logic in inspectable services, but the control flow is likely harder to reason about or reproduce. The hard decoupling, where ads run on a separate path and the response ships without an ad if it is late, is a sound failure mode: ads degrade, the product does not. It likely also means ad fill rate depends on how long the orchestrator loop takes, and the retry loop that improves quality presumably adds latency. The source text does not give latency budgets, timeouts, retry caps, or the cost of running a frontier model per eligible turn, which are the numbers you would want first. Context retention, meaning how long old topics should count, has no obvious design answer, and the team explored it empirically through thousands of experiments. Correctness also becomes probabilistic in a new way: a misread hypothetical question or a stale topic produces a poor ad rather than an error, so evaluation and online experimentation probably do much of the work that unit tests do in a traditional pipeline.",
+        "whyItMatters": "This is a concrete production example of an LLM orchestrating existing ad tools rather than replacing them. It sits inside a latency-sensitive, revenue-critical system that is designed to fail gracefully by showing the response without an ad.",
+        "forYou": "Reuse the pattern: keep business-critical logic (pricing, eligibility, budgets) in plain services exposed as tools, and let a model decide sequencing and retries. Run any optional, slow work on a parallel path with a deadline, and drop its output if it is late instead of blocking the main response. The traditional pipeline (normalize, rewrite, inverted index plus embeddings for recall, filter, rank by bid × pCTR, multi-pass ranking) is also a solid template for any search or recommendation feature you build.",
+        "questions": [
+          "Why can Brand B, bidding $1.00, outrank Brand A, bidding $2.00, and what are the expected values per impression?",
+          "What are the three components of ChatGPT's ad stack, and what happens to the ad if it is not ready when the response is?"
+        ],
+        "tags": [
+          "ads",
+          "llm-agents",
+          "system-design",
+          "ranking"
+        ],
+        "verifyNotes": "tldr: 'commercial intent ... sometimes never appears' corrected to 'the right moment for an ad never arrives' (source wording); tool list aligned with source. keyIdeas: noted bid is per click; 'usually' and 'most designs' restored as hedges; requirement 1 now includes telling current intent from old context; tool list matches source (relevance estimation, event predictions); context-retention point corrected: experiments showed earlier topics can matter, not that the question was 'settled'; privacy-safe input attributed to the query-rewriting step. seniorLens: 'static DAG' changed to the source's 'fixed execution graph'; unsupported inferences (auditability, non-determinism, fill-rate/latency coupling, testing) marked as opinion; 'resolved ... rather than by design' softened. whyItMatters: 'deterministic services' changed to 'existing ad tools'.",
+        "kind": "deep",
+        "title": "How OpenAI Built ChatGPT’s Ad Stack: An Intro to Chat-Based Ad Systems",
+        "source": "ByteByteGo",
+        "url": "https://blog.bytebytego.com/p/how-openai-built-chatgpts-ad-stack",
+        "track": "systems",
+        "publishedAt": "2026-12-14T16:30:43.000Z",
+        "minutes": 19,
+        "whySelected": "A detailed look at the backend design of ChatGPT's ad stack, a new kind of ad system built around chat, explained by the engineers who built it."
+      },
+      {
+        "id": "946b2566fa",
+        "tldr": "Peach is a clean-room iOS and Android simulator that compiles unmodified apps from source against its own implementations of the platform frameworks (UIKit, SwiftUI, Foundation and 130+ others) and draws them with a C++ engine that runs natively on macOS, Linux and iOS or in the browser via WebAssembly and WebGPU. As of December 14, 2026, it has run 130 third-party apps unchanged, and 305 published screens from 68 apps are each within 1% of iOS 27's pixels.",
+        "beforeYouRead": [
+          {
+            "term": "Clean-room implementation",
+            "explain": "Rebuilding an API without using the original's source code. Peach works only from public documentation, open-source libraries and the observed behaviour of apps on real simulators."
+          },
+          {
+            "term": "WebAssembly (Wasm)",
+            "explain": "A compact binary format that browsers can run. Peach compiles apps to it for the browser. The browser pays twice for each byte: once to download it and again to compile it."
+          },
+          {
+            "term": "Dynamic dispatch by name",
+            "explain": "Calling code through a runtime name rather than a direct reference, for example UIKit selectors or a storyboard creating a class from a string. These call edges do not appear in a static call graph, so a linker cannot easily tell the code is used."
+          },
+          {
+            "term": "Linear memory and function table",
+            "explain": "A Wasm module's single flat byte array (linear memory) and its table of callable function references. Peach's deferred modules share one of each, so an empty table slot can be filled in later."
+          },
+          {
+            "term": "Dead-code stripping",
+            "explain": "Removing code that is unreachable from the program's entry points at link time, which shrinks the final binary."
+          }
+        ],
+        "keyIdeas": [
+          "Apple's iOS Simulator runs real iOS frameworks recompiled for the Mac, and the Android Emulator boots a full OS image. Peach instead replaces the platform at the framework layer (UIKit, SwiftUI, Core Animation, Foundation and more) and does not emulate a kernel, drivers or phone hardware. It reports 0.95 s cold start to first inspectable UI.",
+          "Results to date: 130 third-party apps run unchanged, counting any app with a published screen, a stored CI replay, a passing scripted trial or a measured launch. 305 screens from 68 apps are each within 1% of iOS 27's pixels, differing by 0.20% on average. 65 apps have stored CI replays. In the latest official run, 27 of 30 replayed Swift apps finished every step. 28 of 46 tracked open-source Swift apps match iOS 27 on at least one screen.",
+          "Apps are compiled to 64-bit WebAssembly so integers, pointers and C struct layouts match iOS. On a 32-bit target, 1 << 40 overflows to 0, Int(1.79e12) traps, and Int is 4 bytes. Because browsers cap a Wasm module at 4 GB, the linker narrows pointers to 32 bits only at the browser boundary, so one build runs across browser engines.",
+          "The linker has to keep every dynamically reachable symbol while stripping the rest. In one Expo template, an eager link pulled in 7,347 object files, 796 of them from ImageIO. Pruning unreachable code saved far more than per-object size optimisation did, and combining both brought the app's compressed native executable, excluding the shared SDK, down to 5.49 MB (Brotli quality 4).",
+          "For React Native, Peach compiles the real upstream native package sources (Expo modules, TurboModules, Nitro Modules) instead of hand-written replacements. The replacements could return an object with the right fields and still crash later, because the module lost track of the instance or failed to fire a callback held in native code. In Peach's own app, instantiating two separate native module binaries took 59–62 ms each, versus 70–78 ms total when linked into one executable.",
+          "For fast launch, the SDK is split into a small startup module and more than 160 deferred modules that load on first call through an empty function-table slot. About 34 MB of Unicode tables are fetched by byte range on demand. In November the initial runtime download shrank from a single 98 MB archive to a 9.49 MB base package, with per-piece byte budgets enforced in CI. In a WebKit run of the Pennywise app, keeping deferred modules in the HTTP cache instead of compiling them up front saved about 300 MB of web process memory without slowing login; skipping background downloads altogether doubled login time.",
+          "Everything that runs per frame or per input event (layout, text, painting, scrolling, gestures, animations, compositor) is native code, with the C++ engine at its core. TypeScript is kept off the frame path; the only JavaScript there belongs to the app and its framework, such as React. Each tick passes one shared frame number and display timestamp to every subsystem, so the hit tester and compositor cannot drift apart. A commit that misses its deadline lands on the next frame and increments a missed-frame counter rather than being dropped silently."
+        ],
+        "seniorLens": "The bet is reimplementation fidelity. The headline metric, pixels within 1% on published screens, is described as the strictest subset of what runs, so the broader '130 apps run' count also includes looser evidence: replays, scripted trials and measured launches. The 27 of 30 replay pass rate and the 28 of 46 'at least one screen' figure are arguably the more telling signals. A clean-room approach built from documentation and observed behaviour is an ongoing compatibility chase: by the authors' account, every new app they test exposes missing APIs. The scale reflects that, with more than 660,000 lines of Swift, about 689,000 of C++/Objective-C++, about 993,000 of TypeScript and about 94,000 lines of toolchain patches to maintain. Several engineering choices are sound and transferable. Compiling real upstream sources removes a whole class of stub bugs. Profile-guided splitting records what runs before first paint. Measuring download and compile cost separately mattered: deferring compilation saved about 300 MB of memory without slowing login, while skipping the downloads doubled login time. A single shared timestamp per frame keeps hit testing and rendering in sync. The provided text does not say what happens when the 4 GB browser cap meets a large app, how dynamic-dispatch reachability is determined in practice, or how Android View support will be validated, since View-based apps do not run yet and iOS support is further along.",
+        "whyItMatters": "It shows that mobile apps can run unmodified in a browser by swapping the framework layer instead of emulating an OS. It also demonstrates concrete techniques (64-bit Wasm, lazy module loading, link-time pruning) for shipping very large WebAssembly applications.",
+        "forYou": "If you ship heavy WebAssembly or large JavaScript bundles, copy the playbook: profile what runs before first paint, defer everything else, measure download and compile cost separately, and put byte budgets in CI. For React Native work, this is a clear model of the app's two halves (the Metro-bundled JavaScript and the native packages), and a warning that hand-written native mocks can pass shape checks yet break on identity and callbacks. For any animated UI, the shared-timestamp frame loop is a good reference for avoiding hit-test and render drift.",
+        "questions": [
+          "Why does Peach compile to 64-bit WebAssembly, and what does the linker do at the browser boundary given the 4 GB module cap?",
+          "How does Peach load a deferred SDK module the first time code calls into it?"
+        ],
+        "tags": [
+          "webassembly",
+          "mobile",
+          "ios",
+          "performance"
+        ],
+        "verifyNotes": "tldr cut from 3 sentences to 2; native hosts specified (macOS, Linux, iOS); 'run' phrasing and the 68-app source of the 305 screens added. beforeYouRead: removed unsupported 'near-native speed' claim for Wasm. keyIdeas: added how the 130-app count is defined; 'phone hardware' and 'C struct layouts' made precise; the one-build-across-engines rationale added; the 5.49 MB figure clarified as the app executable excluding the shared SDK, with 'per-object' size optimisation; React Native timing corrected from 'linking' to 'instantiating' and attributed to Peach's own app; stub failure description aligned with source; 98 MB archive vs 9.49 MB base package; frame-path point corrected from 'native C++' to native code with the C++ engine core, noting app JavaScript can run on the frame path; 'missed-frame counter' named. seniorLens: line counts given as 'more than'/'about' per source; 'weaker evidence' and 'more honest' softened to opinion; the misleading 'opposite directions' framing of the Pennywise results replaced with the actual findings; 'Android is behind iOS' restated as the source's 'iOS support is further along'.",
+        "kind": "deep",
+        "title": "Simulating iOS and Android",
+        "source": "Hacker News",
+        "url": "https://peachsim.com/why",
+        "track": "general",
+        "publishedAt": "2026-12-14T18:45:56.000Z",
+        "minutes": 51,
+        "whySelected": "A deep dive into simulating iOS and Android, a mobile and systems topic that is rarely covered at this depth."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "f5e94a339d",
+        "tldr": "Hotd0g is an iOS 15.0–27.3 (RC) sandbox escape that abuses siriactionsd's resolveBookmarkData: XPC method, which skips the allowFileBookmarksAccess check and never validates the bookmark's integrity blob. Chained with a PhotosFileProvider path traversal, it grants read/write access to other apps' containers; the researcher released it as a 0-day because the report had not moved in the five months since filing.",
+        "keyIdea": "A single missing authorization check on one XPC method, combined with an unvalidated integrity HMAC, let an attacker forge bookmarks that resolve arbitrary provider/item paths and escape the sandbox.",
+        "whyItMatters": "It shows how one forgotten check in a privileged helper, plus a stalled vendor disclosure process, becomes broad read/write access to mobile-owned data, including other apps' containers. Keychain, TCC, and live Health data are excluded.",
+        "tags": [
+          "ios",
+          "exploit",
+          "sandbox-escape"
+        ],
+        "verifyNotes": "Added '(RC)' to the 27.3 version range. Replaced the editorial 'Apple sat on the report' with the source's wording that the report had not moved. Changed 'full cross-app data compromise' to broad read/write access and noted the Keychain/TCC/live Health exclusions from the source.",
+        "kind": "quick",
+        "title": "Researcher releases iOS zero-day after no response from Apple",
+        "source": "Hacker News",
+        "url": "https://github.com/lostfnm/hotd0g",
+        "track": "general",
+        "publishedAt": "2026-12-15T16:03:32.000Z",
+        "minutes": 6,
+        "whySelected": "A high-profile case study in responsible disclosure that went wrong, with an iOS zero-day published after Apple did not respond."
+      },
+      {
+        "id": "8929de08e2",
+        "tldr": "The author's Go LLM project compiled to over 100 MB, and 75 MB of that came from the Anthropic and OpenAI SDKs. Go's dead-code elimination could not help: html/template's reflection made the linker keep all exported methods, and the SDKs register union types in init functions that keep them referenced.",
+        "keyIdea": "When reflect's MethodByName is called with a name that is not statically known (as html/template does), Go's linker conservatively keeps all exported methods. Separately, SDK init-time union registration keeps types referenced even if they are never used.",
+        "whyItMatters": "Pulling in a large generated SDK for a basic API call can bloat binaries massively. The author fixed the problem by replacing the SDKs with direct HTTP calls.",
+        "tags": [
+          "go",
+          "sdk",
+          "binary-size"
+        ],
+        "verifyNotes": "Narrowed 'globally disables DCE' to 'keeps all exported methods'. Corrected 'any use of reflection' to the specific trigger: MethodByName with a name not known statically. Replaced the generalization that direct HTTP is 'often' the fix with what the author actually did.",
+        "kind": "quick",
+        "title": "The Anthropic and OpenAI SDKs blew up my Go binary size by 75 MB",
+        "source": "Hacker News",
+        "url": "https://jo3-l.dev/posts/chonky-sdk/",
+        "track": "general",
+        "publishedAt": "2026-12-15T16:19:24.000Z",
+        "minutes": 5,
+        "whySelected": "A concrete lesson in dependency bloat: how AI SDKs added 75 MB to a Go binary, and what that means for build hygiene."
+      },
+      {
+        "id": "46ebddb109",
+        "tldr": "With attacks now automated and relentless, the author argues that traditional edge components such as public-facing services and VPN portals are 'risk centers' whose attack surface must be minimized. The author says lateral movement from public to internal zones should be impossible rather than merely difficult, and favours WireGuard-based VPNs such as Tailscale, NetBird (which the author uses), or Netmaker.",
+        "keyIdea": "Build systems you can't get wrong, not systems you can get right. Public-facing services should run on wholly separate infrastructure that cannot reach internal crown jewels, and vulnerable edge devices like VPN portals should be avoided where possible.",
+        "whyItMatters": "Automated commodity attacks will find any unpatched or exposed edge component, so discipline and architectural isolation matter more than trusting the perimeter.",
+        "tags": [
+          "security",
+          "networking",
+          "vpn"
+        ],
+        "verifyNotes": "Replaced 'He' with 'the author' because the source does not state gender. Changed 'unavoidable attack surfaces' to 'avoid where possible', since the source questions whether a VPN is needed at all. Clarified the risk-center claim to match the source.",
+        "kind": "quick",
+        "title": "Kill Your Darlings: Your Network Edge Needs to Go",
+        "source": "Hacker News",
+        "url": "https://taggart-tech.com/edge/",
+        "track": "general",
+        "publishedAt": "2026-12-15T01:44:10.000Z",
+        "minutes": 9,
+        "whySelected": "Argues for removing the traditional network edge, a useful prompt to rethink perimeter versus zero-trust architecture."
+      },
+      {
+        "id": "f826e5323e",
+        "tldr": "November 2026 browser releases (Chrome 157/158, Firefox 160/161) brought media element state pseudo-classes and the CSS Typed Object Model API to Baseline Newly available. Other additions include random() in Firefox, text-decoration-inset and custom text-overflow strings in Chrome, Compression Dictionary Transport in Firefox, and Chrome's Web Install API and HTML-in-canvas.",
+        "keyIdea": "Media state pseudo-classes like :playing, :buffering, and :muted let you style custom media indicators directly in CSS without JavaScript event listeners.",
+        "whyItMatters": "Some of these features let developers drop boilerplate JS or cut transfer sizes with native platform capabilities. Support varies, and several features, such as Web Install and HTML-in-canvas, are still Chrome-only.",
+        "tags": [
+          "css",
+          "browsers",
+          "web-platform"
+        ],
+        "verifyNotes": "Changed 'media controls' to 'media indicators' to match the source. Attributed text-decoration-inset and text-overflow strings to Chrome. Removed the overstated claim that the features are 'shipping across engines', since several are Chrome-only.",
+        "kind": "quick",
+        "title": "New to the web platform in November",
+        "source": "web.dev",
+        "url": "https://web.dev/blog/web-platform-11-2026?hl=en",
+        "track": "frontend",
+        "publishedAt": "2026-12-14T08:00:00.000Z",
+        "minutes": 15,
+        "whySelected": "A compact roundup of new browser platform features that shipped in November, good for keeping frontend knowledge current."
+      },
+      {
+        "id": "2ec4fe86c1",
+        "tldr": "Expo co-founder and CEO Charlie Cheever built Exact, a cross-platform framework running on a new AI-native language called Contract, mostly solo in three months. The work included a JavaScript engine as performant as Meta's Hermes, and Exact claims native-equivalent performance on web, iOS, Android, Windows, Mac, and Linux through heavy use of Rust and a generated runtime for each OS.",
+        "keyIdea": "A new language can work for AI agents despite having no training data if it provides useful compiler errors that agents learn from by trial and error, plus full-stack control for performance.",
+        "whyItMatters": "AI tooling compressed a multi-year language-and-framework effort into three months of mostly solo work, challenging the assumption that new languages are dead on arrival for agents.",
+        "tags": [
+          "ai",
+          "programming-languages",
+          "cross-platform"
+        ],
+        "verifyNotes": "Clarified that Exact is the framework and Contract is the language. Marked native-equivalent performance as a claim, as the source does. Changed 'one developer' to 'mostly solo', since Expo colleagues also contributed.",
+        "kind": "quick",
+        "title": "One dev, a new language, three months: the story of Exact",
+        "source": "The Pragmatic Engineer",
+        "url": "https://newsletter.pragmaticengineer.com/p/exact-deepdive",
+        "track": "career",
+        "publishedAt": "2026-12-15T17:37:25.000Z",
+        "minutes": 18,
+        "whySelected": "The story of one developer building an AI-native language and framework to fix React Native's problems, relevant to mobile and frontend."
+      },
+      {
+        "id": "6b0eeff6fe",
+        "tldr": "Fly.io rebuilt Sprites on a new orchestrator and a custom storage layer, so a Sprite is no longer pinned to one server and now starts wherever there is capacity, with its disk brought to it. Sprites 2.0 is generally available and adds forking from checkpoints, custom images, ephemeral disks, private Sprite-to-Sprite networking, and private network access to Fly Machines and Managed Postgres.",
+        "keyIdea": "A persistent agent computer that must be there when you return, whether after ten seconds or three months, cannot be pinned to one host. In Sprites 1.0, each Sprite was a Machine on a particular server, so a full server forced the whole disk to move before the Sprite could start. Letting a Sprite start anywhere means the orchestrator must guarantee it never runs in two places at once, because two computers writing to the same disk will corrupt it. It also needs storage designed for a computer that may be checkpointed or forked at any moment, rather than a disk for a single computer.",
+        "whyItMatters": "Fly.io says the new storage is why Sprites are cheap: a sleeping Sprite is only its disk in cold storage, and a running Sprite pays for the CPU it uses and, up to 16 GB, the memory it actually touches. Forking lets builders checkpoint a configured Sprite as a golden image and start thousands of independent Sprites from it.",
+        "tags": [
+          "cloud",
+          "ai-agents",
+          "storage"
+        ],
+        "verifyNotes": "keyIdea: replaced vague 'sleeps of up to months' with the source's 'ten seconds or three months' and added the Sprites 1.0 disk-migration problem. whyItMatters: removed the unsupported claim that compute/disk separation enables 'fast' forking. Attributed cheapness to the new storage, as the source does, and added the CPU and memory billing details.",
+        "kind": "quick",
+        "title": "Sprites 2.0",
+        "source": "Fly.io Blog",
+        "url": "https://fly.io/blog/sprites-2/",
+        "track": "cloud",
+        "publishedAt": "2026-12-15T00:00:00.000Z",
+        "minutes": 12,
+        "whySelected": "Fly.io's next iteration of sandboxed compute for agents, showing how cloud providers are reshaping VMs for agent workloads."
+      },
+      {
+        "id": "9665f5212c",
+        "tldr": "openpilot 1.0 is an end-to-end driving policy trained on 10 million minutes of human driving to predict, from video, how a human would steer and accelerate. It now controls both steering and acceleration, keeps sleep detection on even when openpilot isn't engaged, and supports 335 cars from 26 brands.",
+        "keyIdea": "Behaviours such as stopping at red lights, staying between lane lines and slowing for curves were learned from human driving video, and nobody wrote explicit rules for them.",
+        "whyItMatters": "comma.ai says openpilot was the first end-to-end driving policy shipped to real-world users, and it is free for anyone to use, fork and ship. comma.ai reports state-of-the-art performance on NVIDIA's own driving benchmark compared with leading open-source driving models such as NVIDIA Alpamayo and Qwen-Drive.",
+        "tags": [
+          "ai",
+          "autonomous-driving",
+          "open-source"
+        ],
+        "verifyNotes": "tldr: replaced the overgeneralised 'no hand-written rules' and clarified that sleep detection runs even when openpilot isn't engaged. whyItMatters: added the source's 'first end-to-end driving policy shipped to users' claim, attributed to comma.ai.",
+        "kind": "quick",
+        "title": "OpenPilot 1.0",
+        "source": "Hacker News",
+        "url": "https://blog.comma.ai/openpilot1.0/",
+        "track": "general",
+        "publishedAt": "2026-12-15T19:14:36.000Z",
+        "minutes": 2,
+        "whySelected": "The 1.0 release of an open-source driver-assistance system, a notable milestone for safety-critical open-source software."
+      },
+      {
+        "id": "4474ad40f1",
+        "tldr": "OpenAI describes 'dynamic weird machine programming', in which a model in the loop customises an exploit's payload and technique for the live target, for example by acting on disclosed heap memory contents. Against an NGINX HTTP/2 vulnerability, GPT-6 Cyber achieved code execution in every trial under conditions where a conventional exploit consistently failed.",
+        "keyIdea": "Turning a proof of concept into a reliable exploit could take weeks or months of expert time, or be impossible, because the exploit had to handle varying versions, configurations, runtimes, proxies and changing heap layouts. With a model-in-the-loop exploit that assesses the target's runtime state, an attacker no longer needs one exploit that works for every configuration. As a result, some bugs once judged too difficult to exploit may now be reliably exploitable.",
+        "whyItMatters": "OpenAI recommends that defenders revisit exploitability assessments, add AI-assisted testing to vulnerability triage, and revise CVSS scores where evidence shows higher exploitability. It offers a rough prioritisation rubric: impact ≈ reliability of exploitation × number of vulnerable systems on the internet × importance of those systems.",
+        "tags": [
+          "security",
+          "ai",
+          "exploitation"
+        ],
+        "verifyNotes": "tldr: changed 'NGINX HTTP/2 heap vulnerability' to the source's 'NGINX HTTP/2 vulnerability' and 'leaked' to 'disclosed'. keyIdea: softened the overstated claim that a model 'can now achieve' reliability, restated it as the source does, and noted that some exploits may have been impossible. whyItMatters: attributed the recommendations to OpenAI and labelled the formula as a rough rubric.",
+        "kind": "quick",
+        "title": "Dynamic Weird Machine Programming",
+        "source": "OpenAI News",
+        "url": "https://openai.com/index/dynamic-weird-machine-programming",
+        "track": "ai",
+        "publishedAt": "2026-12-15T18:00:00.000Z",
+        "minutes": 12,
+        "whySelected": "Shows how a model was used with weird-machine techniques to judge how exploitable an NGINX HTTP/2 bug is, a concrete look at security tooling."
+      },
+      {
+        "id": "fb3a44555b",
+        "tldr": "ZRuby is a Ruby implementation in Zig, built on the Prism parser with MMTk or a Zig semi-space garbage collector, a register-based VM and an optimizing SSA-based compiler, and it deliberately trades rarely used language features for speed or ease of implementation. It is slower than CRuby today but aims for high speed on large apps by combining AOT compilation over large compilation units with a speculative JIT.",
+        "keyIdea": "It targets strong compatibility with commonly used code and idioms rather than full CRuby compatibility. It already enforces RBS type annotations and supports @frozen and @final directives, and its roadmap plans closed-world compilation of whole gems or applications to enable cross-file inlining and devirtualization.",
+        "whyItMatters": "It explores how far Ruby performance can go by giving up rarely used features. It currently passes CRuby's bootstrap suite with 7 known failures and runs about 2,970 of about 3,790 ruby/spec files in CI.",
+        "tags": [
+          "ruby",
+          "compilers",
+          "zig"
+        ],
+        "verifyNotes": "tldr: cut from 3 sentences to 2. keyIdea: corrected the implication that closed-world compilation is already used, since it is a planned Phase 3 item, and separated the current RBS, @frozen and @final features from the planned cross-file inlining and devirtualization.",
+        "kind": "quick",
+        "title": "ZRuby: A Ruby Implementation in Zig",
+        "source": "Hacker News",
+        "url": "https://github.com/tenderlove/zruby",
+        "track": "general",
+        "publishedAt": "2026-12-15T15:31:05.000Z",
+        "minutes": 17,
+        "whySelected": "A Ruby implementation written in Zig, useful for understanding language runtime design."
+      },
+      {
+        "id": "1bbb71a45b",
+        "tldr": "A Spanish court ordered Proton VPN to block all of the entries LaLiga requested, even though the court admits the lists 'may contain errors'. Proton is appealing.",
+        "keyIdea": "On October 17 at 8:46 PM, 14 minutes before the Valencia vs Athletic match kicked off, LaLiga sent Proton a list of 217,080 entries to block. Proton says that would have allowed only 4 milliseconds of review per entry. The court ordered the blocking anyway despite acknowledging possible errors.",
+        "whyItMatters": "According to Proton, a VPN provider is being ordered to block a very large list, delivered at short notice, that the court itself concedes may contain errors, and Proton is challenging this on appeal.",
+        "tags": [
+          "privacy",
+          "vpn",
+          "regulation"
+        ],
+        "verifyNotes": "keyIdea: added the date, time and match from the source. whyItMatters: removed the unsupported 'sets a precedent' and 'unreviewed' claims and restated the point using only facts in the source, attributed to Proton.",
+        "kind": "quick",
+        "title": "Spanish court has ordered Proton to comply with LaLiga's request and block sites",
+        "source": "Hacker News",
+        "url": "https://twitter.com/ProtonVPN/status/2132843995231666445",
+        "track": "general",
+        "publishedAt": "2026-12-15T15:46:38.000Z",
+        "minutes": 2,
+        "whySelected": "A Spanish court orders Proton to block sites, a significant legal precedent for privacy-focused infrastructure providers."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "27223cb455",
+        "tldr": "OpenAI's Skydive is a macOS-only mode in the ChatGPT and Codex desktop apps that operates your Mac in real time. It streams the desktop to the model as live video over WebRTC and feeds your voice to the model as audio tokens, and OpenAI reports see-and-click response times 17x faster on Default and 26x faster on Fastest than the same model using existing ChatGPT computer use, with OSWorld 2.1 tasks dropping from 11 minutes to about 2 at similar accuracy.",
+        "keyIdea": "Skydive drops the old loop of requesting a screenshot, sending it to the model, acting, and requesting another screenshot. Instead, the model keeps watching a continuous video stream while it acts and can start before you finish talking. The 17x and 26x figures time how long the model takes to see a screen change and click in response, and you still have to wait for the app to do its part.",
+        "whyItMatters": "Six months earlier, computer use was considered so slow that people argued a new training paradigm was needed. The speed-ups are vendor-reported, though, and independent tests such as a ThursdAI live session produced mixed results.",
+        "tags": [
+          "ai-agents",
+          "computer-use",
+          "latency"
+        ],
+        "verifyNotes": "Clarified that the latency multiples measure the model's see-and-click response time, per the source. Removed the unsupported claim that end-to-end time does not fall by the full multiple. Removed the unsupported conclusion that the bottleneck was the perception loop rather than model ability. Named the ThursdAI session as the source of the mixed results and noted that the app is macOS-only.",
+        "kind": "ai",
+        "title": "[AINews] OpenAI’s Skydive makes for 10x-26x faster Realtime Computer Use",
+        "source": "Latent Space",
+        "url": "https://latent.space/p/ainews-template-substack-style-6ccd999f58f86e89/",
+        "track": "ai",
+        "publishedAt": "2026-12-15T07:03:53.000Z",
+        "minutes": 46,
+        "whySelected": "OpenAI's Skydive makes realtime computer use 10x to 26x faster, a meaningful change in how agents can operate desktops."
+      },
+      {
+        "id": "54640eda37",
+        "tldr": "Harbor, built by the Terminal-Bench team at their company Manifest, has become a standard framework for AI agent evals, and university labs now use the same tools as frontier labs to build their own benchmarks. In a Harbor task, an agent works inside a sandbox and a verifier decides whether it passes, and Alex Shaw estimated usage at 500 trillion tokens a week at recording, passing 600 trillion by launch.",
+        "keyIdea": "Agent evals have moved from a single model call that produces a diff (SWE-bench) to giving the agent a whole computer (Terminal-Bench). The team tests the grader by asking agents to cheat, and in one case an agent solved the task honestly and then pretended to cheat to satisfy the instruction.",
+        "whyItMatters": "Xiangning Lin estimates that a single high-quality eval task costs $3K–$10K. The episode covers the practical engineering this requires, including running hundreds of isolated trials in parallel, catching agents that reward-hack the reward-hacking check, and stopping an expensive eval early when a model is losing.",
+        "tags": [
+          "evals",
+          "ai-agents",
+          "benchmarks"
+        ],
+        "verifyNotes": "Corrected 'scored by a diff' to 'a model call that produces a diff', added Terminal-Bench, and removed the unsupported causal link implying that the grader must be tested because the agent gets a whole computer. Removed the unsourced claim that an eval is only as trustworthy as its verifier. Reframed the engineering concerns as topics the episode covers and dropped 'to build' from the cost figure.",
+        "kind": "ai",
+        "title": "How Harbor Became the Standard for AI Agent Evals — Alex Shaw, Manifest",
+        "source": "Latent Space",
+        "url": "https://latent.space/p/harbor/",
+        "track": "ai",
+        "publishedAt": "2026-12-15T21:51:03.000Z",
+        "minutes": 2,
+        "whySelected": "How Harbor, from the Terminal-Bench team, became the standard harness for evaluating agents, essential context for agent evaluation."
+      },
+      {
+        "id": "448d59bce5",
+        "tldr": "Loop engineering designs loops that let AI work autonomously, evaluate its results and correct itself, repeatedly. It requires a goal that is ideally measurable or observable and a tolerance for regression you can measure and revert, and it follows principles including backpressure, one owner per output, closed feedback, one purpose per loop, and stop triggers with a kill switch.",
+        "keyIdea": "Throughput is T = C / (1 − A), where C is how many PRs a human can review in a period and A is the automerge ratio. On the day the author merged 100 PRs, 77 were merged by hand and 23 automerged (77 / (1 − 0.23) = 100), and the later rise to 200 came from improving the automerge process while reviewing less, not more.",
+        "whyItMatters": "Loops can break down without three safeguards: caps on open PRs (backpressure, meaning the slow end of a system tells the fast end to wait), one owner per output with loops arranged as a directed acyclic graph (DAG), and feedback from production. Without them, loops pile up conflicting PRs in the review queue, undo each other's changes while burning tokens, and collapse suddenly rather than gradually.",
+        "tags": [
+          "ai-agents",
+          "automation",
+          "feedback-loops"
+        ],
+        "verifyNotes": "Softened 'measurable goal' to 'ideally measurable or observable' and specified 'stop triggers and a kill switch'. Placed the 77/0.23 calculation with the 100-PR day and added that the author reviewed less. Corrected 'single writer per asset arranged as a DAG' to 'one owner per output, with loops arranged as a DAG'. Tied the failure modes to the source's descriptions (conflicts and logjams, oscillation that burns tokens, collapse at a cliff).",
+        "kind": "ai",
+        "title": "Principles of Loop Engineering",
+        "source": "Hacker News",
+        "url": "https://jonathannen.com/principles-of-loop-engineering/",
+        "track": "general",
+        "publishedAt": "2026-12-15T11:35:41.000Z",
+        "minutes": 11,
+        "whySelected": "Principles for engineering agent loops, a heavily discussed practical guide to building with LLMs."
+      },
+      {
+        "id": "a23d8ac84e",
+        "tldr": "grad is an open-source post-training stack, currently in beta, that turns production traces into small task-specific models (100M–27B parameters) using a CLI, SDKs and recipes. You can run it locally, self-host it on Kubernetes or use the hosted Gradiated service, and you keep your data and own your models.",
+        "keyIdea": "The project claims that a small model trained on the right context outperforms frontier models at a fraction of the cost and latency, often 100–1000x cheaper, which makes it practical for uses such as model routing, safety classifiers, decision models or embeddings. Cost is estimated before a run (--plan) and capped during it (--max-cost-usd); for example, the quickstart's SFT run that fine-tunes Qwen 3.5 0.8B to talk like Yoda costs about $0.02.",
+        "whyItMatters": "You can deploy models through grad or download the LoRA adapter weights (small add-on weight matrices fine-tuned on top of a frozen base model) and serve them on your own GPUs with vLLM or SGLang. However, the recipes table lists only SFT, Router and DecisionModel as available, while DPO, GRPO, Cartridge, Embedding and Distill are marked coming soon.",
+        "tags": [
+          "llm",
+          "fine-tuning",
+          "mlops"
+        ],
+        "verifyNotes": "Changed 'replace a frontier model' to the source's claim that small models outperform frontier models, often at 100–1000x lower cost. Named the hosted service (Gradiated) and specified the $0.02 example as the Qwen 3.5 0.8B Yoda quickstart. Added the hosted deploy option and Cartridge to the coming-soon recipes.",
+        "kind": "ai",
+        "title": "Show HN: Grad – open-source post-training stack for developers",
+        "source": "Hacker News",
+        "url": "https://github.com/gradiated/grad",
+        "track": "general",
+        "publishedAt": "2026-12-14T17:25:06.000Z",
+        "minutes": 15,
+        "whySelected": "An open-source post-training stack aimed at developers, practical for anyone fine-tuning models."
+      },
+      {
+        "id": "bb18d9852e",
+        "tldr": "Sebastian Raschka's calculator estimates LLM inference memory as weights (params × bits ÷ 8) plus KV cache (cached elements per token × context tokens × batch size × bits ÷ 8), and it estimates generation speed as peak memory bandwidth × assumed utilization ÷ the bytes of weights and KV cache read per token. For example, Qwen3 8B in BF16 needs 16 GB (14.90 GiB) of weights plus 144 KiB of KV cache per token.",
+        "keyIdea": "Memory and speed count different things. A mixture-of-experts (MoE) model must hold all its parameters in memory but reads only its active parameters for each token. With 4-bit weights and a BF16 KV cache at 32K context on a DGX Spark at 70% bandwidth, Qwen3 30B-A3B uses more than twice the memory of Qwen3 8B (18.22 vs 8.83 GB) yet is estimated to generate almost twice as many tokens per second (40.5 vs 21.6).",
+        "whyItMatters": "The KV cache (stored attention keys and values for past tokens) scales with context × batch size, so for Qwen3 8B in BF16, 4K tokens × batch 8 and 32K × batch 1 both come to 20.83 GB in total. Bandwidth-based speed estimates can also be far too optimistic: running Qwen4 35B-A3B with llama.cpp on a DGX Spark reached about 55 tokens/s, against a calculator estimate of 123.7 tokens/s at 70% assumed utilization.",
+        "tags": [
+          "llm",
+          "inference",
+          "gpu-memory"
+        ],
+        "verifyNotes": "Added the utilization factor to the speed formula and stated the conditions (4-bit weights, BF16 KV cache, DGX Spark, 70%) behind the MoE comparison. Corrected 20.83 GB from a KV-cache cost to the total memory for Qwen3 8B in BF16. Replaced the unsourced 'upper bounds' claim with 'can be far too optimistic' and identified the measured model as Qwen4 35B-A3B.",
+        "kind": "ai",
+        "title": "LLM Memory Calculator",
+        "source": "Hacker News",
+        "url": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/",
+        "track": "general",
+        "publishedAt": "2026-12-14T16:01:18.000Z",
+        "minutes": 7,
+        "whySelected": "A tool for estimating LLM memory needs, which helps build intuition for VRAM, KV-cache and quantization sizing."
+      }
+    ],
+    "concept": {
+      "track": "Distributed Systems",
+      "title": "Consistency Models: Linearizable, Causal, Eventual, and What CAP Actually Says",
+      "minutes": 12,
+      "intro": "Once data lives on more than one machine, 'what does a read return?' stops having an obvious answer. A consistency model is the contract between your storage system and your code: it states which values a read may legally return given the writes that happened. If you pick the wrong model, or assume a stronger one than you have, you get double-charged payments, users who cannot see the comment they just posted, and leader-election bugs that only show up during a network blip. The CAP theorem is usually quoted as 'pick 2 of 3', which is misleading enough to cause bad architecture decisions. After this lesson you should be able to name the guarantee a system gives, know what it costs in latency and availability, and choose the weakest model that keeps your invariants correct.",
+      "sections": [
+        {
+          "heading": "Prerequisites: replicas, operations, and real time",
+          "body": "A replica is a copy of the data on a separate node. Writes reach replicas through replication, which is synchronous if the writer waits for acknowledgements and asynchronous if it does not. Every operation has an invocation time (when the client sends it) and a completion time (when the client gets the response). Two operations are concurrent if their time intervals overlap. Otherwise one strictly precedes the other in real time.\n\nA consistency model is a set of rules that limits which histories (interleavings of invocations and responses) are legal. Stronger models allow fewer histories, so they are easier to reason about. They also need more coordination between nodes, and coordination costs round trips. Rough numbers: a round trip inside one availability zone is about 0.1 to 0.5 ms, across AZs in a region about 1 to 2 ms, and across continents about 60 to 150 ms. Strong consistency across regions therefore costs at least one cross-region round trip per write, and often per read too.\n\nDo not confuse this with the 'C' in ACID. ACID consistency means your application invariants hold, such as foreign keys and balance >= 0. Isolation levels such as serializability concern transactions over many objects. Consistency models in distributed systems concern how replicas of single objects appear to clients. These are separate axes, though strict serializability combines serializability with linearizability."
+        },
+        {
+          "heading": "Linearizability: one copy, real-time order",
+          "body": "Linearizability, also called atomic or strong consistency, means the system behaves as if there were a single copy of the data and every operation took effect atomically at some instant between its invocation and its completion. The consequence that matters most: once any read has returned a new value, or a write has completed, every read that starts after that point must return that value or a newer one. No client can ever see time go backwards.\n\nYou need it when correctness depends on everyone agreeing on 'now'. Examples are leader election and distributed locks (two nodes must not both believe they hold the lease), uniqueness constraints (two users claiming the same username), and compare-and-set for inventory or balances. etcd, ZooKeeper (for writes, and for reads only if you call sync), Spanner, and single-leader databases that read from the leader all provide it. They typically do so with a consensus protocol (Raft or Paxos) that needs a majority quorum.\n\nThe cost is concrete. Every write needs a majority acknowledgement, so 5 replicas spread across 3 regions put roughly 50 to 100 ms on every write. A linearizable read needs either a quorum round, a leader lease with bounded clock drift, or a read index check. Spanner uses TrueTime and waits out the clock uncertainty (a commit wait of single-digit milliseconds) so that timestamps match real time. A node that cannot reach a majority must refuse requests. It cannot answer and stay correct. This is where CAP comes from.\n\nRelated but weaker: sequential consistency requires all clients to see a single total order that respects each client's own program order, but that order does not have to match real time. A read on another client can lag behind a write that has already completed."
+        },
+        {
+          "heading": "Eventual consistency and session guarantees",
+          "body": "Eventual consistency promises only this: if writes stop, all replicas eventually converge to the same value. It sets no bound on how long that takes and places no restriction on what you read in the meantime. You may read a new value and then an older one, and you may fail to see your own write. Lag is usually milliseconds, but during failures or heavy load it can be seconds to minutes. Dynamo-style stores (Cassandra and Riak with low consistency levels, DynamoDB's default reads), DNS, CDN caches, and async read replicas behave this way. DynamoDB makes the price visible: a strongly consistent read uses twice the read capacity of an eventually consistent read.\n\nConvergence also needs a conflict resolution rule for concurrent writes. Last-write-wins (LWW) by timestamp is common and silently loses data. With clock skew it can even drop the write that really happened later. Alternatives are keeping siblings for the application to merge, or CRDTs (data types such as counters, sets, and maps whose merge is commutative, associative, and idempotent, so replicas converge without coordination).\n\nIn practice you can bolt session guarantees onto an eventual store. Read-your-writes: a client always sees its own writes. Monotonic reads: a client never sees an older value after a newer one. Monotonic writes and writes-follow-reads complete the set. Common implementations are sticky routing to one replica, or tracking a version or LSN in the session and refusing (or waiting on) replicas that are behind it. These guarantees fix most user-visible anomalies cheaply, for example 'I posted a comment and it disappeared on refresh'."
+        },
+        {
+          "heading": "Causal consistency: the strongest model that stays available",
+          "body": "Causal consistency preserves the happens-before relation. If operation A could have influenced B (the same client did A then B, or B read a value written by A, or a transitive chain of these), then every node sees A before B. Concurrent operations, those with no causal link, may be seen in different orders on different nodes. The classic bug it prevents: Alice removes her boss from an album's access list, then uploads a photo. Without causality, a replica could apply the upload before the ACL change, and the boss sees the photo.\n\nThe theoretical result that matters: causal consistency, more precisely variants such as real-time causal, is roughly the strongest model you can provide while every replica keeps accepting reads and writes during a partition (Mahajan, Alvisi, Dahlin, 2011). Linearizability cannot be provided that way. This makes causal consistency a good default for geo-distributed, user-facing data where availability and local latency matter more than global agreement.\n\nImplementation is not free. You track dependencies with version vectors or vector clocks (one counter per node or region), or with hybrid logical clocks plus explicit dependency lists. A replica holds back a write until its dependencies have arrived. Metadata grows with the number of participants, and real deployments trim it. Examples include MongoDB causally consistent sessions, COPS/Eiger research systems, and many CRDT-based collaborative editors. Causal plus convergent conflict handling is called causal+. Without it, replicas can see concurrent writes in different orders and never agree."
+        },
+        {
+          "heading": "What CAP actually says (and PACELC)",
+          "body": "CAP (Brewer 2000, proved by Gilbert and Lynch 2002) is narrow. C means linearizability. A means every request received by a non-failed node eventually gets a non-error response. P means the network may drop or delay arbitrary messages between nodes. The theorem: when a partition happens, a system cannot provide both linearizability and that availability. Partitions are not optional in real networks (switch failures, GC pauses that look like partitions, misconfigured security groups), so 'CA' is not a real choice for a distributed system. The actual decision is what each node does during a partition: refuse requests (CP) or answer with possibly stale or divergent data (AP).\n\nWhat CAP does not say: it says nothing about latency, nothing about the system when there is no partition, and nothing about models between linearizable and 'anything goes'. It also uses a very strict definition of availability that most 'CP' systems still mostly satisfy, because the majority side keeps serving. Labels such as 'MongoDB is CP' are oversimplified. Behaviour depends on per-operation settings (write concern, read concern, read preference), and the label can differ per operation.\n\nPACELC (Abadi 2012) is more useful day to day: if Partition, choose Availability or Consistency; Else, choose Latency or Consistency. Partitions are rare, but you pay the latency cost of coordination on every request. Cassandra with ONE/ONE is PA/EL. Spanner and etcd are PC/EC. DynamoDB lets you choose per read. Treat consistency as a per-operation dial, not a per-database label."
+        },
+        {
+          "heading": "How to choose, and what I would do differently",
+          "body": "Start from the invariants, not the database. List the things that must never happen: two holders of a lock, overselling the last seat, a negative balance, a reused ID. Put only those operations on a linearizable path (a consensus-backed store, a single-leader primary, or a conditional write such as DynamoDB's ConditionExpression or Cassandra's lightweight transactions, which run Paxos and cost about 4 round trips). Everything else, such as feeds, counters, profiles, analytics, and caches, can be eventual with session guarantees, or causal if ordering between related writes matters.\n\nWatch for false strong consistency. Quorums where R + W > N on a Dynamo-style store do not give linearizability: sloppy quorums, hinted handoff, LWW with skewed clocks, and partially failed writes all break it. Reading from a 'strongly consistent' primary through a cache or an async replica silently downgrades you to eventual. Distributed locks without fencing tokens (a monotonically increasing number checked by the storage layer) are unsafe even on a linearizable lock service, because a paused client can wake up still believing it holds an expired lease.\n\nWith hindsight, the common senior-level regrets are these. Building on LWW and later discovering lost updates. Pushing for multi-region strong consistency and then paying about 100 ms on every write for data that did not need it. Not testing partition behaviour. For the last one, use Jepsen-style fault injection, or at least kill the network between nodes in staging and observe whether you get stale reads, lost acknowledged writes, or errors. Document the consistency level of each API in the API contract, so clients do not have to guess."
+        }
+      ],
+      "diagram": "Linearizability violation (stale read after a completed write)\n\ntime ------------------------------------------------>\n\nClient A:  [ write x=1 ........ ok ]\nClient B:                              [ read x -> 1 ]\nClient C:                                    [ read x -> 0 ]  <-- ILLEGAL under linearizability\n                                                                 (B already saw 1, C started later)\n                                                                 LEGAL under eventual consistency\n\nStrength (stronger -> weaker; stronger = more coordination, less availability under partition)\n\n  strict serializable\n        |\n  linearizable ---------- CP side of CAP: minority side must refuse\n        |\n  sequential\n        |\n  causal(+) ------------- strongest 'always available' family\n        |\n  session guarantees (read-your-writes, monotonic reads)\n        |\n  eventual -------------- converges only after writes stop",
+      "commonMistakes": [
+        "Reading CAP as 'pick any 2 of 3' and claiming a distributed system is 'CA'. Partitions will happen; the real choice is how each node behaves during one, plus the latency versus consistency trade-off the rest of the time (PACELC).",
+        "Assuming R + W > N quorums, or reading from a primary through a cache or replica, gives linearizability. Sloppy quorums, LWW with clock skew, failed partial writes, and async read paths all break it.",
+        "Using last-write-wins conflict resolution without realising it silently discards concurrent updates and depends on wall clocks that can be off by tens of milliseconds or more.",
+        "Paying for strong consistency everywhere (often cross-region) instead of isolating the few operations with real invariants, or using a distributed lock without fencing tokens and assuming it is safe."
+      ],
+      "interviewQuestions": [
+        "A user updates their profile picture, refreshes, and sees the old one; the backend uses a primary with async read replicas. How do you fix it without making all reads go to the primary? Hint: read-your-writes, tracking the write LSN or timestamp in the session and routing or waiting on replicas that have caught up, or sticky primary reads for a short window.",
+        "Design a username-uniqueness check for a service deployed in three regions. What consistency do you need and what does it cost? Hint: this needs linearizable compare-and-set (consensus or a conditional write in a single home region); expect a cross-region round trip, so scope it to signup only.",
+        "Your team says 'we use Cassandra with QUORUM reads and writes, so we are strongly consistent.' Is that right? Hint: not linearizable, because of LWW timestamps, clock skew, and partially applied failed writes; use lightweight transactions (Paxos) for operations that need compare-and-set."
+      ],
+      "questions": [
+        "State the guarantee linearizability adds over sequential consistency, in one sentence.",
+        "Under the CAP theorem, what exactly do C, A, and P mean, and what is the only real choice a distributed system makes?",
+        "Why is causal consistency significant relative to the CAP trade-off, and what metadata does it typically require?"
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "reschedule",
+        "level": "basic",
+        "pos": "verb",
+        "ipa": "/ˌriːˈskedʒuːl/",
+        "syllables": "re-sched-ule",
+        "meaning": "to change the time or date of a planned meeting or event",
+        "examples": [
+          "Can we reschedule our one-on-one to Thursday? I have a conflict this afternoon.",
+          "The dentist called to reschedule my appointment."
+        ],
+        "synonyms": [
+          "move",
+          "postpone",
+          "rearrange"
+        ],
+        "commonMistake": "Saying \"prepone\" for moving something earlier is not understood outside South Asia. Say \"move it up\" or \"reschedule it to an earlier time.\"",
+        "etymology": "re- (again) + schedule, from Late Latin schedula, 'small sheet of paper'.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "bump",
+        "level": "basic",
+        "pos": "verb",
+        "ipa": "/bʌmp/",
+        "syllables": "bump",
+        "meaning": "to move something to a different time or priority, or to bring an old message back to someone's attention",
+        "examples": [
+          "We had to bump the release to next week because QA found a bug.",
+          "I'll bump this thread in case it got buried."
+        ],
+        "synonyms": [
+          "push",
+          "move",
+          "nudge"
+        ],
+        "commonMistake": "\"Bump up\" usually means raise in priority or move earlier. \"Bump\" alone often means delay. Make the direction clear: \"bump it to Friday\" or \"bump it up the list.\"",
+        "etymology": "Imitative of a dull knock. The 'move along' sense comes from being pushed aside.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "jot down",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/dʒɑːt daʊn/",
+        "syllables": "jot down",
+        "meaning": "to write something quickly and briefly so you don't forget it",
+        "examples": [
+          "Let me jot down the action items before we lose them.",
+          "I jotted down a few ideas on the train."
+        ],
+        "synonyms": [
+          "note down",
+          "scribble",
+          "write down"
+        ],
+        "commonMistake": "Use it only for quick, short notes. You don't \"jot down\" a full design document.",
+        "etymology": "From 'iota', the smallest Greek letter, meaning a tiny amount.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "get up to speed",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ɡet ʌp tə spiːd/",
+        "syllables": "get up to speed",
+        "meaning": "to learn the latest information you need to work effectively on something",
+        "examples": [
+          "It took me about two weeks to get up to speed on the billing service.",
+          "Can someone get me up to speed on what happened during the incident?"
+        ],
+        "synonyms": [
+          "catch on",
+          "get familiar with",
+          "get briefed"
+        ],
+        "commonMistake": "Don't say \"get up to the speed.\" There is no \"the.\" Use \"bring someone up to speed\" when you are the one explaining.",
+        "etymology": "From vehicles or machines reaching their full operating speed.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "arguably",
+        "level": "intermediate",
+        "pos": "adv",
+        "ipa": "/ˈɑːrɡjuəbli/",
+        "syllables": "ar-gu-a-bly",
+        "meaning": "used to say something can reasonably be claimed, even if not everyone agrees",
+        "examples": [
+          "Caching was arguably the most impactful change we made this quarter.",
+          "She's arguably the best cook in the family."
+        ],
+        "synonyms": [
+          "possibly",
+          "debatably",
+          "one could say"
+        ],
+        "commonMistake": "It softens a strong claim. It does not mean \"controversially\" or \"in an argument.\"",
+        "etymology": "From 'argue', Latin arguere, 'to make clear, prove'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "counterintuitive",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˌkaʊntərɪnˈtuːɪtɪv/",
+        "syllables": "coun-ter-in-tu-i-tive",
+        "meaning": "the opposite of what you would naturally expect, but still true",
+        "examples": [
+          "It's counterintuitive, but adding more servers actually made latency worse because of lock contention.",
+          "It seems counterintuitive to rest more when you're behind, but it helps."
+        ],
+        "synonyms": [
+          "unexpected",
+          "surprising",
+          "paradoxical"
+        ],
+        "commonMistake": "Don't use it to mean \"wrong\" or \"illogical.\" A counterintuitive thing is usually correct.",
+        "etymology": "counter- (against) + intuitive, from Latin intueri, 'to look at'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "moot",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/muːt/",
+        "syllables": "moot",
+        "meaning": "no longer relevant because the situation has changed, often in the phrase \"a moot point\"",
+        "examples": [
+          "Since the client cancelled the feature, the debate about the API design is moot.",
+          "Whether we take the train or drive is moot if the event is cancelled."
+        ],
+        "synonyms": [
+          "irrelevant",
+          "academic",
+          "beside the point"
+        ],
+        "commonMistake": "It is \"moot point,\" not \"mute point.\"",
+        "etymology": "Old English mōt, 'assembly'. Moot courts debate hypothetical cases.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "take (something) offline",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/teɪk ˌɔːfˈlaɪn/",
+        "syllables": "take off-line",
+        "meaning": "to continue a discussion later in a smaller group instead of using everyone's time in a meeting",
+        "examples": [
+          "This is getting into the weeds. Let's take it offline after standup.",
+          "Good question. Can we take that offline so we finish the agenda?"
+        ],
+        "synonyms": [
+          "discuss separately",
+          "follow up later",
+          "park"
+        ],
+        "commonMistake": "It has nothing to do with the internet. A Slack call can still be \"taking it offline.\"",
+        "etymology": "Borrowed from computing, where 'offline' means disconnected from the main system.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "punt (on)",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/pʌnt/",
+        "syllables": "punt",
+        "meaning": "to deliberately postpone a decision or task, usually because it isn't urgent or you lack information",
+        "examples": [
+          "Let's punt on the caching layer until we see real traffic numbers.",
+          "I punted on cleaning the garage again this weekend."
+        ],
+        "synonyms": [
+          "postpone",
+          "defer the decision",
+          "kick the can down the road"
+        ],
+        "commonMistake": "It is informal. In formal writing, use \"postpone\" or \"defer.\" In British English, \"a punt\" can also mean a bet or a flat boat.",
+        "etymology": "From American football, where a team kicks the ball away instead of trying to score.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "earmark",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈɪrmɑːrk/",
+        "syllables": "ear-mark",
+        "meaning": "to set aside money, time or resources for a specific purpose",
+        "examples": [
+          "We've earmarked two sprints next quarter for paying down tech debt.",
+          "I've earmarked some savings for a new laptop."
+        ],
+        "synonyms": [
+          "reserve",
+          "designate",
+          "allocate"
+        ],
+        "commonMistake": "Don't confuse it with \"bookmark.\" You earmark resources, not web pages.",
+        "etymology": "From farmers marking the ears of livestock to show ownership.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "sticking point",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈstɪkɪŋ pɔɪnt/",
+        "syllables": "stick-ing point",
+        "meaning": "a specific issue that prevents people from agreeing or moving forward",
+        "examples": [
+          "The main sticking point with the platform team is who owns on-call for the new service.",
+          "Price was the only sticking point when we bought the apartment."
+        ],
+        "synonyms": [
+          "point of contention",
+          "obstacle",
+          "snag"
+        ],
+        "commonMistake": "It refers to a disagreement or obstacle in a negotiation or discussion, not a technical bug.",
+        "etymology": "From the idea of something getting stuck and stopping movement.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "advocate for",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈædvəkeɪt fɔːr/",
+        "syllables": "ad-vo-cate for",
+        "meaning": "to publicly support and argue in favor of an idea, change or person",
+        "examples": [
+          "I advocated for adding integration tests to the CI pipeline, and it cut production bugs by half.",
+          "She always advocates for junior engineers in promotion discussions."
+        ],
+        "synonyms": [
+          "argue for",
+          "champion",
+          "push for"
+        ],
+        "commonMistake": "The verb ends in /-keɪt/; the noun (\"an advocate\") ends in /-kət/. Also say \"advocate for X\" or \"advocate X,\" never \"advocate about X.\"",
+        "etymology": "Latin advocare, 'to call to one's aid'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "pivotal",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈpɪvətl/",
+        "syllables": "piv-o-tal",
+        "meaning": "extremely important because other things depend on it",
+        "examples": [
+          "My role was pivotal in getting the migration approved, since I built the cost model.",
+          "That conversation was a pivotal moment in my career."
+        ],
+        "synonyms": [
+          "crucial",
+          "critical",
+          "key"
+        ],
+        "commonMistake": "Don't overuse it for ordinary tasks. Save it for things that truly changed the outcome.",
+        "etymology": "From 'pivot', French for the pin a thing turns on.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "navigate",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈnævɪɡeɪt/",
+        "syllables": "nav-i-gate",
+        "meaning": "to deal effectively with a difficult or complicated situation",
+        "examples": [
+          "Tell me about a time you had to navigate conflicting priorities between two teams.",
+          "We're still navigating the visa process."
+        ],
+        "synonyms": [
+          "handle",
+          "manage",
+          "work through"
+        ],
+        "commonMistake": "In this sense it takes a direct object: \"navigate ambiguity,\" not \"navigate through ambiguity.\" \"Through\" works for physical places.",
+        "etymology": "Latin navigare, 'to sail', from navis, 'ship'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "propagate",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈprɑːpəɡeɪt/",
+        "syllables": "prop-a-gate",
+        "meaning": "to spread or pass something from one place to many others",
+        "examples": [
+          "It can take up to an hour for DNS changes to propagate.",
+          "The error propagates up the call stack until something catches it."
+        ],
+        "synonyms": [
+          "spread",
+          "pass along",
+          "transmit"
+        ],
+        "commonMistake": "Don't confuse it with \"populate\" (fill with data). Changes propagate; tables are populated.",
+        "etymology": "Latin propagare, 'to multiply plants by cuttings'.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "abstract away",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/æbˈstrækt əˈweɪ/",
+        "syllables": "ab-stract a-way",
+        "meaning": "to hide complex details behind a simpler interface so others don't need to deal with them",
+        "examples": [
+          "The SDK abstracts away the retry logic, so callers just make one request.",
+          "Good managers abstract away a lot of the politics from their team."
+        ],
+        "synonyms": [
+          "hide",
+          "encapsulate",
+          "shield from"
+        ],
+        "commonMistake": "As a verb, the stress is on the second syllable (ab-STRACT). As an adjective or noun it's on the first (AB-stract).",
+        "etymology": "Latin abstrahere, 'to draw away'.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "extensible",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ɪkˈstensəbl/",
+        "syllables": "ex-ten-si-ble",
+        "meaning": "designed so that new features or capabilities can be added easily without major changes",
+        "examples": [
+          "We chose a plugin architecture so the system stays extensible as new payment providers come in.",
+          "The template is extensible, so you can add your own sections."
+        ],
+        "synonyms": [
+          "expandable",
+          "pluggable",
+          "flexible"
+        ],
+        "commonMistake": "It is not the same as \"extensive,\" which means large or thorough.",
+        "etymology": "Latin extendere, 'to stretch out'.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "degrade gracefully",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/dɪˈɡreɪd ˈɡreɪsfəli/",
+        "syllables": "de-grade grace-ful-ly",
+        "meaning": "to keep working in a limited but acceptable way when part of a system fails",
+        "examples": [
+          "If the recommendation service is down, the page should degrade gracefully and show popular items instead.",
+          "My phone degrades gracefully on low battery by turning off background apps."
+        ],
+        "synonyms": [
+          "fail softly",
+          "fall back smoothly",
+          "partially function"
+        ],
+        "commonMistake": "\"Degrade\" alone sounds negative. Add \"gracefully\" when you mean the reduced behavior is intentional and planned.",
+        "etymology": "Latin degradare, 'to reduce in rank'. 'Gracefully' adds the sense of doing it smoothly.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      }
+    ],
+    "grammar": {
+      "topic": "Articles (a, an, the, no article): the rules that cause most mistakes",
+      "minutes": 6,
+      "explanation": "Ask two questions before every noun. 1) Can I count it? 2) Does the listener know exactly which one I mean? RULE 1 - 'a/an' = one countable thing that is new or not specific. Choose by SOUND, not spelling: 'a user', 'a UI bug', 'an API', 'an hour', 'an SQL query' (said 'ess-queue-ell'). RULE 2 - 'the' = the listener knows which one: you mentioned it before, there is only one, or it is defined ('the bug I reported', 'the production database', 'the best option'). RULE 3 - No article = plural or uncountable nouns used in general ('Engineers like clean code', 'Feedback is useful'). Also no article with most names of companies, products, languages and people ('I use Python at Google'), and in fixed phrases like 'at work', 'go to bed', 'by email'. RULE 4 - A singular countable noun can almost never stand alone. Write 'a/the/my/this server', never just 'server'. Examples: 'I found a bug in the login service.' / 'The bug only happens on Android.' / 'We need an hour to fix it.' / 'Software rarely has no bugs.' / 'She is the lead engineer on the payments team.'",
+      "commonErrors": [
+        {
+          "wrong": "I am software engineer.",
+          "right": "I am a software engineer.",
+          "why": "Jobs are singular countable nouns, so they need 'a/an'."
+        },
+        {
+          "wrong": "We need to discuss the performance in general.",
+          "right": "We need to discuss performance in general.",
+          "why": "Uncountable or abstract nouns used in a general sense take no article."
+        },
+        {
+          "wrong": "I sent you a email about a API change.",
+          "right": "I sent you an email about an API change.",
+          "why": "Use 'an' before a vowel SOUND: 'an email', 'an API' ('ay-pee-eye')."
+        },
+        {
+          "wrong": "I deployed fix to server yesterday.",
+          "right": "I deployed the fix to the server yesterday.",
+          "why": "Singular countable nouns cannot stand alone. Both are specific and known, so use 'the'."
+        },
+        {
+          "wrong": "The Microsoft released the new version of the Windows.",
+          "right": "Microsoft released a new version of Windows.",
+          "why": "Company and product names usually take no article. 'A new version' is first mention, not yet specific."
+        },
+        {
+          "wrong": "Can you give me an advice?",
+          "right": "Can you give me some advice? / Can you give me a piece of advice?",
+          "why": "'Advice' is uncountable. The same is true of 'feedback', 'information', 'equipment' and 'software'."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "I have ___ idea. Let's add ___ cache in front of ___ database we discussed yesterday.",
+          "answer": "an, a, the",
+          "explanation": "'An idea' because of the vowel sound. 'A cache' is new and not specific. 'The database' is already known to both speakers."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "___ unit tests are important, but ___ tests in this repo are very slow.",
+          "answer": "(no article), the",
+          "explanation": "The first is unit tests in general, so no article. The second is specific tests in this repo, so 'the'."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "She has ___ MBA and works as ___ university lecturer.",
+          "answer": "an, a",
+          "explanation": "'MBA' starts with the sound 'em', so use 'an'. 'University' starts with the sound 'yoo', so use 'a'."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "Can you share the information about deadline in a Slack?",
+          "answer": "Can you share information about the deadline on Slack?",
+          "explanation": "Use 'information' with no article when it is general, or 'the information' if a specific piece is meant. 'The deadline' is known. Slack is a product name, so no article, and we say 'on Slack'."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "I worked on a backend for five years and I am expert in the Java.",
+          "answer": "I worked on the backend for five years, and I am an expert in Java.",
+          "explanation": "A specific backend takes 'the'. 'Expert' is singular countable, so it needs 'an'. Programming languages take no article."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "This is a most important task in the sprint, so please give it the priority.",
+          "answer": "This is the most important task in the sprint, so please give it priority.",
+          "explanation": "Superlatives take 'the'. 'Priority' in this fixed phrase is general and uncountable, so no article."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "Give a 1-2 minute stand-up update: what you did yesterday, what you will do today, and one blocker. Name at least one bug, one service and one person.",
+        "tips": [
+          "Use 'a' the first time you mention something ('I found a bug') and 'the' after that ('The bug affects checkout').",
+          "Don't drop articles when you speak fast. 'Fixed the issue', not 'fixed issue'."
+        ],
+        "usefulPhrases": [
+          "Yesterday I worked on a ticket about...",
+          "The main blocker is the...",
+          "I'll pair with the QA team on..."
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "Explain a technical concept, such as caching, an API or a load balancer, to a non-technical product manager in simple words, with an everyday comparison.",
+        "tips": [
+          "Introduce the concept with 'a/an' ('An API is a kind of messenger'), then use 'the' for the specific example.",
+          "Use one everyday comparison, such as a restaurant or a library, and keep sentences short."
+        ],
+        "usefulPhrases": [
+          "In simple terms, a cache is...",
+          "Think of it like a...",
+          "The benefit for the user is..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Answer 'Tell me about yourself' in 1-2 minutes: your current role, your main technologies and one achievement.",
+        "tips": [
+          "Say 'I am a backend engineer' and 'I have an engineering degree'. Use no article for languages ('I work with Go and React').",
+          "Use 'the' for unique roles or results: 'I was the tech lead', 'the biggest impact was...'."
+        ],
+        "usefulPhrases": [
+          "I'm a software engineer with X years of experience in...",
+          "At my current company, I'm responsible for the...",
+          "One achievement I'm proud of is..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Describe a difficult bug you solved, using the STAR method (Situation, Task, Action, Result).",
+        "tips": [
+          "Start with 'a' ('We had a memory leak') and switch to 'the' ('The leak caused...').",
+          "Give one number in the result, such as 'reduced the error rate by 40%'."
+        ],
+        "usefulPhrases": [
+          "The situation was that...",
+          "My first step was to...",
+          "As a result, the..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Describe your typical workday to a new friend, from the morning to the evening, including your commute, lunch and one habit.",
+        "tips": [
+          "Remember the fixed phrases with no article: 'go to work', 'at home', 'have lunch', 'by train'.",
+          "Use 'a' for habits and routines: 'I take a short walk', 'I drink a coffee'."
+        ],
+        "usefulPhrases": [
+          "I usually start the day by...",
+          "After lunch, I...",
+          "In the evening, I like to..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Recommend a gadget, app or book you use to a colleague. Explain what it is, why you like it and one downside.",
+        "tips": [
+          "Introduce it with 'a/an' ('It's an app for notes'), then use 'the' for its features ('The search is fast').",
+          "Product names usually take no article: 'I use Notion', not 'I use the Notion'."
+        ],
+        "usefulPhrases": [
+          "It's a really useful...",
+          "The thing I like most is the...",
+          "The only downside is that..."
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a 4-5 sentence Slack message to your team about a production incident: what happened, the impact and the next steps.",
+        "tip": "Check every singular noun: does it have 'a', 'an', 'the' or 'my/our'? Use 'an incident' for the first mention and 'the incident' after that."
+      },
+      {
+        "prompt": "Write a short LinkedIn 'About' summary (4-5 sentences) describing your role, skills and one goal.",
+        "tip": "Write 'I am a [role]' with an article. Use no article for skills and languages in general ('Python', 'cloud architecture', 'mentoring')."
+      }
+    ]
+  }
+}
