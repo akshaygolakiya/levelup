@@ -337,7 +337,26 @@
     "54640eda37",
     "448d59bce5",
     "a23d8ac84e",
-    "bb18d9852e"
+    "bb18d9852e",
+    "4810c2a108",
+    "727ba521d5",
+    "6e2da97c3f",
+    "b051117816",
+    "b5bd8a025f",
+    "82c50b68cd",
+    "6d4819b4d7",
+    "3ffacd5cbd",
+    "69aa693c4a",
+    "add62e83b1",
+    "af14df99d1",
+    "a72e0c3f63",
+    "5fc83fbe22",
+    "04e5406812",
+    "74f8784d8a",
+    "23695ecd0b",
+    "057414f2b5",
+    "f258e33b5e",
+    "cb4355d7a4"
   ],
   "words": [
     "nuance",
@@ -663,7 +682,25 @@
     "propagate",
     "abstract away",
     "extensible",
-    "degrade gracefully"
+    "degrade gracefully",
+    "ping",
+    "mess up",
+    "keep track of",
+    "make up for",
+    "hedge",
+    "gloss over",
+    "lukewarm",
+    "touch on",
+    "get sidetracked",
+    "recap",
+    "take the initiative",
+    "deprioritize",
+    "unblock",
+    "shave off",
+    "cut over",
+    "fail over",
+    "backfill",
+    "fine-tune"
   ],
   "seenTitles": [
     {
@@ -2355,6 +2392,101 @@
       "id": "bb18d9852e",
       "title": "LLM Memory Calculator",
       "date": "2026-12-16"
+    },
+    {
+      "id": "4810c2a108",
+      "title": "How Netflix Sees Inside GenAI Requests",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "727ba521d5",
+      "title": "You can't leak an OIDC token your Worker never sees: OIDC bindings for Workers",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "6e2da97c3f",
+      "title": "Decoupling the Unix Dynamic Linker from the C Library",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "b051117816",
+      "title": "A year in milliseconds: 2026 Radar Year in Review",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "b5bd8a025f",
+      "title": "CVE-2026-145930 \"Dirty Wrap\": Linux privilege escalation on every kernel from v4.20 (2018) to v7.4-rc6",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "82c50b68cd",
+      "title": "Redis confirms breach: 8.4 MB of backups from 26 customer databases taken",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "6d4819b4d7",
+      "title": "Tapping Don't Allow did not stop an app from accessing camera in iOS",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "3ffacd5cbd",
+      "title": "Blue Collar Security in the Quantum Age",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "69aa693c4a",
+      "title": "AI Attack Tools are Making Margin Calls on Tech Debt",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "add62e83b1",
+      "title": "Elliptic Curve Discrete Logarithms in L[1/2] Time",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "af14df99d1",
+      "title": "How Nova helps Dropbox connect AI token spend to measurable engineering ROI",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "a72e0c3f63",
+      "title": "Feature management in the age of AI",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "5fc83fbe22",
+      "title": "Everything that hasn't changed",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "04e5406812",
+      "title": "Own Your Phone Initiative",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "74f8784d8a",
+      "title": "How Uber Evaluates A Million Agentic Skill Calls Every Month",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "23695ecd0b",
+      "title": "Advancing frontier cyber defense with Gemini Titanium",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "057414f2b5",
+      "title": "Pushing the frontier of natural conversations with Gemini Live 1 and Gemini Live Duplex 1",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "f258e33b5e",
+      "title": "tokenizers v1.0.0: Faster. Correct. Everywhere.",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "cb4355d7a4",
+      "title": "Can you trust Hugging Face downloads as a metric of success?",
+      "date": "2026-12-17"
     }
   ]
 }

@@ -1,0 +1,1123 @@
+{
+  "schema": 1,
+  "date": "2026-12-17",
+  "generatedAt": "2026-12-17T00:33:34.968Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "4810c2a108",
+        "tldr": "Netflix uses a fail-open external processor at proxyd, its Envoy-based service mesh proxy, to capture GenAI request and response bodies for offline analysis. Its first on-host design competed with serving traffic, could lose data if a host disappeared, and could not keep bodies over DataMesh's 10 MB limit, so Netflix moved payload-sized work to a dedicated off-host logging cluster that uses object storage for large bodies.",
+        "beforeYouRead": [
+          {
+            "term": "Envoy / service mesh proxy",
+            "explain": "A proxy layer that handles service-to-service network traffic, including service discovery, load balancing and mTLS, and reports signals such as status codes and latency. Netflix's deployment of Envoy is called proxyd."
+          },
+          {
+            "term": "Envoy external processing filter (ext_proc)",
+            "explain": "An Envoy feature that sends request and response headers and bodies to a separate gRPC processor as bytes pass through the proxy. Netflix deploys that processor separately from the gateway application."
+          },
+          {
+            "term": "Fail open",
+            "explain": "If a dependency fails or times out, the main operation continues without it. Here, the model request is still forwarded even if capture breaks."
+          },
+          {
+            "term": "Server-sent events (SSE)",
+            "explain": "An HTTP streaming format in which the server pushes a sequence of text events. Model responses commonly arrive this way as a series of fragments, or deltas."
+          },
+          {
+            "term": "Write-ahead log (WAL)",
+            "explain": "Records are written durably to a log before they are processed further, so they can be recovered after a crash."
+          },
+          {
+            "term": "Apache Iceberg",
+            "explain": "A table format for large analytical datasets stored in files. Batch and streaming engines can query it like a database table."
+          }
+        ],
+        "keyIdeas": [
+          "Proxy signals such as status codes, latency histograms and error rates cannot show what a GenAI interaction contained. That requires the prompt, conversation history, tool definitions and media in the request, and the model output and tool calls in the response.",
+          "The Model Gateway and MCP Gateway both sit behind the same proxyd service mesh layer, Netflix's Envoy deployment. Capturing there gives one format-agnostic observation point, and no application team has to adopt a shared logging library or schema.",
+          "Payload sizes vary widely. Text chats are a few KB, and long conversations or large tool schemas reach hundreds of KB to a few MB. An image adds about 20 MB when encoded in JSON, and video can exceed 200 MB. DataMesh accepts payloads only up to 10 MB, so the valid tail drives the architecture, not the median.",
+          "The first design ran the processor beside each gateway host over loopback. It buffered records in a disk-backed durable queue and wrote them to a local file. An OpenTelemetry collector tailed that file and exported the records to DataMesh, which landed them in Iceberg.",
+          "The first design had four limits. It took resources from serving traffic. It could lose unread data if the host disappeared or the collector fell behind. It stored one row per SSE event. It could not keep bodies over the 10 MB DataMesh limit.",
+          "The improved design keeps a thin, short-timeout, fail-open processor on the host. This processor frames each request and response exchange and forwards it through the mesh, where proxyd handles discovery, load balancing and mTLS. A dedicated cluster reassembles SSE deltas into one record and normalizes recognized formats to the OpenTelemetry GenAI semantic conventions. When it cannot parse content, it keeps the raw content.",
+          "The cluster admits work against a process-wide byte budget rather than a per-stream cap, and flushes in-memory segments to object storage as a WAL. Over-threshold bodies are stored separately and referenced by a URI content part. Auth, API-key, cookie and identity headers are filtered out, and stored content is encrypted, scoped to the logging application, and expires after 90 days."
+        ],
+        "seniorLens": "Fail-open is the right serving choice, but the analytical dataset can then have gaps exactly when the system is under stress, such as during processor timeouts or unavailability. Quality or efficiency analysis may therefore be biased towards calm periods, so you would want counters for dropped and metadata-only captures. The article does not say what happens when the process-wide byte budget is exhausted. It also does not explain how retries or duplicates are handled between the host processor and the cluster, or what it costs to ship 200 MB bodies across the mesh to a second cluster. The thin on-host processor remains a short synchronous dependency on the request path, so its timeout value is the real latency tax, and the article gives no number for it. The authors describe their content controls as layer-specific, not a universal sanitiser, because bodies can contain source code, tool arguments and internal documents. Encryption, scoping and 90-day expiry limit exposure, but they do not remove sensitive content. Their main lesson applies widely: decide up front where the largest payload will go. Adding large-body support later required changing the buffering logic, storage path and event schema together.",
+        "whyItMatters": "GenAI observability needs content, not just metrics, and video requests can exceed 200 MB, more than 20 times DataMesh's 10 MB limit. This design shows how to capture that content without letting capture failures break serving.",
+        "forYou": "If you run an LLM gateway or proxy, capture at a shared choke point rather than in each app, and make capture fail open with a short timeout. Reassemble streamed responses into one record before storage. Use the claim-check pattern for large bodies: store them in object storage and keep a URI in the event. Budget memory across all concurrent requests, not per request. Treat prompt and response bodies as sensitive data, with their own encryption and retention rules.",
+        "questions": [
+          "Why did a process-wide byte budget replace a per-stream cap, and what failure does it prevent?",
+          "Name the four limits of Netflix's on-host capture design and how the off-host design addressed each."
+        ],
+        "tags": [
+          "observability",
+          "genai",
+          "envoy",
+          "data-pipelines"
+        ],
+        "verifyNotes": "tldr: removed 'full' because bodies can be omitted by route or size; changed 'lost data' to 'could lose data'; added the 10 MB limit. Envoy term: aligned the listed functions with the source (service discovery, load balancing, mTLS). Key ideas: corrected the data-loss limit (unread data, host disappearing or collector falling behind); added tool calls, scoping, and parsing of recognized formats only. Senior lens: removed 'silent' and 'budget rejection', which the source does not support; changed 'header filtering is not a universal sanitiser' to the source's framing that all of the controls are layer-specific. whyItMatters: replaced 'typical event pipeline limit' with DataMesh's specific 10 MB limit.",
+        "kind": "deep",
+        "title": "How Netflix Sees Inside GenAI Requests",
+        "source": "Netflix Tech Blog",
+        "url": "https://netflixtechblog.com/how-netflix-sees-inside-genai-requests-09a835d6335a?source=rss----2615bd06b42e---4",
+        "track": "systems",
+        "publishedAt": "2026-12-15T18:05:43.000Z",
+        "minutes": 11,
+        "whySelected": "Netflix explains how it observes GenAI requests beyond latency and status codes, a real large-scale observability design for LLM traffic."
+      },
+      {
+        "id": "727ba521d5",
+        "tldr": "Cloudflare launched two Workers bindings in open beta: federated_credentials exposes a scoped fetch() for AWS, Google Cloud, Anthropic and OpenAI, in which the runtime signs OIDC tokens, exchanges them and authenticates requests, so neither the JWT nor the provider credential enters Worker memory. oidc_tokens returns a raw signed JWT for custom providers and internal APIs, and Cloudflare recommends isolating it in a private gateway Worker that other Workers call through a Service binding.",
+        "beforeYouRead": [
+          {
+            "term": "OIDC workload identity",
+            "explain": "A platform signs a short-lived JWT that proves which workload is calling. An external provider trusts that issuer and exchanges the JWT for a short-lived credential, which replaces static API keys."
+          },
+          {
+            "term": "Capability binding",
+            "explain": "In Workers, a binding is an object injected into env that grants access to a resource, such as KV or D1, without the code ever holding an API key."
+          },
+          {
+            "term": "Credential-injecting egress proxy",
+            "explain": "A proxy outside untrusted code that adds API keys only to outbound requests sent to allowlisted hosts."
+          },
+          {
+            "term": "AWS SigV4 and STS AssumeRoleWithWebIdentity",
+            "explain": "SigV4 is AWS's request-signing scheme. AssumeRoleWithWebIdentity is the STS call that exchanges an OIDC token for temporary AWS credentials for an IAM role."
+          },
+          {
+            "term": "SSRF / redirect replay",
+            "explain": "An attack in which a server is tricked into sending requests, and possibly its credentials, to an attacker-chosen destination, for example by following a 302 redirect."
+          }
+        ],
+        "keyIdeas": [
+          "Two new bindings are in open beta. federated_credentials provides a scoped fetch() with built-in support for AWS, Google Cloud, Anthropic and OpenAI. oidc_tokens provides getToken(), which returns a raw signed JWT.",
+          "Standard OIDC still leaves two secrets in app or proxy memory: the signed OIDC JWT and the temporary provider credential. Credentials can leak through accidental logging, SSRF or redirect replay, or exfiltration by a compromised npm package, malicious MCP tool or prompt injection.",
+          "Each Worker gets a permanent WORKER_ID on its first deploy. The ID survives renames but changes on delete and recreate. The AWS trust policy pins aud to sts.amazonaws.com and sub to worker:<WORKER_ID>, so deleting and recreating a Worker with the same name cannot hijack an existing role.",
+          "On each fetch(), the binding first validates the destination. It rejects non-HTTPS URLs, custom ports, URL userinfo and any host outside the provider's allowlist. On a cache miss, it signs a fresh five-minute JWT and exchanges it at the provider's token endpoint.",
+          "The binding sets redirect: \"manual\" on every request. It strips Authorization and provider-specific headers such as X-Amz-Security-Token and x-api-key, and removes signatures and tokens from query strings. It then signs with SigV4 for AWS, sets Authorization for Google APIs, Anthropic and OpenAI, or sets X-Serverless-Authorization for Cloud Run.",
+          "For other providers or internal APIs, put oidc_tokens in a separate gateway Worker with workersDev: false, so it has no public URL. Other Workers call it through a Service binding. The Azure example uses alg RS256 because Microsoft Entra ID requires RSA signatures, while the default is ES256.",
+          "The example Azure gateway caches the access token with a refresh margin of min(5 minutes, lifetime/3). It rejects non-HTTPS URLs, custom ports, userinfo and any host other than the storage account's Blob host. It overwrites the caller's Authorization header and blocks redirects. It evicts the cached token on a 401 only if the token was fetched at least 60 seconds earlier."
+        ],
+        "seniorLens": "Non-extractable is not the same as non-abusable. Compromised code in the Worker, such as a malicious package or a prompt injection, can still call env.BINDING.fetch() and act with the role's permissions against allowlisted hosts. The real blast radius is therefore set by how tightly you scope the IAM role or provider permissions. The allowlist is host-level, so the role's permissions, not the binding, decide which resources on an allowed host are reachable. The oidc_tokens gateway pattern brings the hard part back into your own code. Your gateway's destination checks, header overwriting, redirect blocking and cache handling now form the security boundary. The sample handles several of these details: manual redirects, validation of access_token and expires_in, and a 60-second guard that prevents repeated 401s from evicting fresh tokens. The sample's token cache is a module-level variable, so it is local to each isolate rather than shared. Both bindings are still in open beta. The IdP trust configuration, meaning issuer, aud and sub pinning, is where misconfiguration risk now sits.",
+        "whyItMatters": "For federated_credentials, credential handling moves out of Worker memory and into the runtime, which closes common leak paths such as logs, redirects and supply-chain exfiltration. This matters most for AI agents and sandboxes that run untrusted code or tools.",
+        "forYou": "Prefer workload identity over static API keys, and pin trust policies to a stable, non-reusable subject plus a specific audience. In any outbound proxy you write, validate scheme, host, port and userinfo before attaching credentials, disable automatic redirects, and overwrite caller-supplied auth headers. Cache tokens with a refresh margin and guard against repeated invalidation. Keep raw tokens in one small, private service instead of in every app.",
+        "questions": [
+          "What four destination checks does the federated_credentials binding apply before signing a token, and why does it set redirect: \"manual\"?",
+          "Why does the article recommend placing oidc_tokens in a separate gateway Worker with workersDev: false, rather than in each application Worker?"
+        ],
+        "tags": [
+          "security",
+          "oidc",
+          "cloudflare-workers",
+          "serverless"
+        ],
+        "verifyNotes": "tldr: cut from 3 sentences to 2; added the supported providers, internal APIs and the Service binding. Key ideas: noted that WORKER_ID is assigned on first deploy; added 'signatures' to the query-string stripping and 'internal APIs' to oidc_tokens scope; made the Azure gateway checks complete (scheme, port, userinfo, redirect blocking). Senior lens: removed the unsupported claim that hand-rolled versions 'often miss' these details and the S3 example; reframed the 60-second guard accurately. whyItMatters: scoped the claim to federated_credentials. forYou: changed 'rate-limit invalidation' to 'guard against repeated invalidation'.",
+        "kind": "deep",
+        "title": "You can't leak an OIDC token your Worker never sees: OIDC bindings for Workers",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/oidc-workers-bindings/",
+        "track": "systems",
+        "publishedAt": "2026-12-16T14:00:00.000Z",
+        "minutes": 19,
+        "whySelected": "Shows a concrete keyless workload-identity design in which tokens never reach user code, with clear security and cloud-auth trade-offs."
+      },
+      {
+        "id": "6e2da97c3f",
+        "tldr": "On Unix-like systems the dynamic linker (loader) is tightly coupled to the C library, so anyone who wants a custom loader must also ship their own libc. This paper defines a small interface between the two, reorganizes glibc, musl and FreeBSD's libc around it without ABI changes, and demonstrates a from-scratch loader that works with all three.",
+        "beforeYouRead": [
+          {
+            "term": "Dynamic linker / loader",
+            "explain": "The program that runs before your main() and builds the process's memory image. It maps shared libraries (.so files) into memory, resolves symbols and applies relocations."
+          },
+          {
+            "term": "Symbol resolution and relocation",
+            "explain": "Compiled code refers to functions and variables by name (symbols) whose final addresses are unknown until load time. Resolution finds each symbol's address, and relocation patches the code or data tables to point at those addresses."
+          },
+          {
+            "term": "libc",
+            "explain": "The C standard library (for example glibc, musl or FreeBSD's libc). It provides malloc, printf, threads, system-call wrappers and more, and almost every native program on Unix depends on it."
+          },
+          {
+            "term": "Thread-local storage (TLS)",
+            "explain": "Variables that have a separate copy per thread. In the paper's proposed interface, TLS is one of the responsibilities assigned to the loader rather than to libc."
+          },
+          {
+            "term": "ABI (Application Binary Interface)",
+            "explain": "The binary-level contract (calling conventions, symbol names, struct layouts) that compiled programs rely on. Keeping the ABI unchanged means existing binaries keep working without recompilation."
+          }
+        ],
+        "keyIdeas": [
+          "The loader maps shared libraries, resolves symbols and applies relocations before the program runs. On Unix-like systems it is tightly coupled with libc.",
+          "Because of that coupling, a program that wants its own loader must also bring its own libc. The authors call this too great a maintenance burden for most developers and say it holds back innovation in loaders.",
+          "The proposed interface splits responsibilities: the loader owns loading, linking and thread-local storage, and libc owns everything else.",
+          "glibc, musl and FreeBSD's libc were reorganized around the interface without changing their ABIs, and each was validated with its own test suite.",
+          "The authors wrote a new loader from scratch that works with all three C libraries.",
+          "They added three features to that loader, including a whole-program analysis at load time to strengthen control-flow protection. Each feature needed only a small change to the loader and none to libc.",
+          "The paper is by Rui Ueyama and Takahiro Shinagawa, is 14 pages long, and was submitted to arXiv (cs.OS, cs.SE) on 15 December 2026."
+        ],
+        "seniorLens": "This is the classic move of turning an implicit, private coupling into a narrow, explicit contract. Doing it for three libcs while holding their ABIs fixed is the hard part. A boundary worth watching is TLS. The interface gives it to the loader, so the details of how per-thread state is set up across that boundary matter. The abstract does not describe them. The abstract also leaves several questions open. It does not say whether the reorganized libcs have been accepted upstream, and in practice the idea only becomes useful to everyone if they are. It gives no performance numbers for startup time or symbol-lookup cost. It does not discuss how a loader and libc built against different interface versions would be kept compatible over time. A loader also runs before any program code, so 'anyone can explore loader ideas in their own programs' could widen both the room for innovation and the attack surface. The load-time control-flow analysis cuts the other way and shows the loader as a useful place to enforce security.",
+        "whyItMatters": "Until now, loader ideas required changing libc for everyone. With a clean interface, individual developers can explore them in their own programs without having to bring and maintain their own C library.",
+        "forYou": "Use this as a model for understanding what happens between exec and main(), which helps when debugging 'symbol not found' or shared-library version errors in Docker images, or when choosing between glibc-based and musl-based (for example Alpine) containers. More broadly, it shows a design habit worth copying in your own systems: when two components are entangled, find the minimal interface and assign ownership explicitly. Here the split is 'loader owns loading, linking and TLS; libc owns the rest'.",
+        "questions": [
+          "Which responsibilities does the proposed interface assign to the loader, and which to libc?",
+          "Which three C libraries were reorganized, and how did the authors check that they still worked?"
+        ],
+        "tags": [
+          "operating-systems",
+          "linkers",
+          "libc",
+          "security"
+        ],
+        "verifyNotes": "TLS term: removed the unsupported claim that TLS is a reason the loader and libc are entangled. seniorLens: removed the unsupported claims that libc creates threads and that TLS bugs are typically subtle; flagged that the abstract does not describe the TLS details; hedged the attack-surface point. whyItMatters: the source does not say load-time security analysis specifically required libc changes, so restated it as the source's general claim that loader ideas required changing libc for everyone.",
+        "kind": "deep",
+        "title": "Decoupling the Unix Dynamic Linker from the C Library",
+        "source": "Hacker News",
+        "url": "https://arxiv.org/abs/2612.23815",
+        "track": "general",
+        "publishedAt": "2026-12-16T14:01:47.000Z",
+        "minutes": 4,
+        "whySelected": "Goes deep on how the Unix dynamic linker is tied to libc, and why separating them matters for OS and toolchain design."
+      },
+      {
+        "id": "b051117816",
+        "tldr": "Cloudflare Radar's 2026 review finds bots made 60% of HTML requests on its network, because on sites with steady traffic automated requests grew 94% while human requests grew 27%. It also reports large traffic effects from real-world events, Starlink becoming a top-five provider in 114 countries and territories, and progress in routing security and post-quantum encryption.",
+        "beforeYouRead": [
+          {
+            "term": "Verified bot",
+            "explain": "In Cloudflare's terms, a crawler or agent that identifies itself on Cloudflare's network. Bots that disguise themselves are not counted in these breakdowns."
+          },
+          {
+            "term": "ROA (Route Origin Authorization)",
+            "explain": "A signed record stating which network (Autonomous System) is allowed to announce a given block of IP addresses. It helps stop route hijacks in BGP, the protocol networks use to exchange routes."
+          },
+          {
+            "term": "ASPA (Autonomous System Provider Authorization)",
+            "explain": "A newer signed record in which a network declares its upstream providers. It helps detect route leaks, where a route travels along a path it should not."
+          },
+          {
+            "term": "Post-quantum encryption",
+            "explain": "Key-exchange algorithms designed to stay secure against future quantum computers. They are being deployed now so that recorded traffic cannot be decrypted later."
+          },
+          {
+            "term": "1.1.1.1",
+            "explain": "Cloudflare's public DNS resolver. Several findings (election news attention, GTA VI, trending domains) are inferred from lookups made through it."
+          }
+        ],
+        "keyIdeas": [
+          "60% of HTML requests on Cloudflare's network came from bots. On sites with steady traffic, human requests grew 27% and automated requests grew 94%, so bots became the majority by growing faster, not because humans left.",
+          "Among verified bots, search crawlers tripled their share to about 19% by November, with AI training crawlers at about 18%. Google's share of verified bot traffic fell from 37% in January to 26% in November.",
+          "Claude overtook ChatGPT in AI agent requests in September and averaged 50% of AI agent requests in Q4.",
+          "On Cloudflare AI Gateway, OpenAI served 41% of requests and Google 29%. GPT-4o mini led individual models at 7.0%. jev, gpt-6-luna and deepseek-v4-flash each reached 1 million requests within two days of launch.",
+          "Real-world events moved traffic sharply. During the 19 July World Cup final, 4% of the world's human traffic moved above ordinary-day levels across the 48 participating countries. Across 93 World Cup matches, traffic rose at halftime in 44 of the 48 countries. The 12 August eclipse cut traffic by up to 47% in Iceland. At GTA VI's midnight launch, Rockstar lookups reached 9.3x a typical hour at midnight Eastern time in the U.S. and 11.2x in Australia.",
+          "In 29 of 234 countries and territories a new network took the top traffic spot, mostly in small, remote or likely underserved markets. Starlink is a top-five provider in 114 countries and territories and the largest in 14.",
+          "Three in four outages came from power grid failures, war or government orders rather than the networks themselves. Seven in 10 IPv4 routes are covered by a ROA, ASPA deployments grew roughly 50x, and 73% of HTTPS connections to Cloudflare use post-quantum encryption, up from about 60% at the start of the year."
+        ],
+        "seniorLens": "Every number here comes from a single vantage point: Cloudflare's network, its customers and its resolver. The report flags some of the limits itself. Network rankings are share of traffic, not market share, and were measured against a fixed set of websites. The GTA VI preloading explanation is labelled as unconfirmable from DNS alone. Other limits follow from the method. The DNS-based findings reflect only 1.1.1.1 users. Bot breakdowns cover only verified, self-identifying bots, so undeclared bots are invisible in them. The '60% bots' figure applies to HTML requests specifically, not all traffic. Traffic patterns like halftime spikes, roughly three-minute hydration breaks and time-zone-by-time-zone midnight launches are concrete examples of correlated demand that averages hide, so capacity planning has to target the peak, not the mean. Finally, 'three in four outages are not the network's fault' is a reminder that the dependencies that fail are often outside your control.",
+        "whyItMatters": "Most HTML requests on Cloudflare's network now come from bots, and automated traffic is growing faster than human traffic. That changes the economics of serving content, bot management and analytics. Meanwhile post-quantum encryption and route authorization are becoming widespread.",
+        "forYou": "Separate bot from human traffic in your analytics and rate limits. Otherwise growth and conversion metrics can drift as automated traffic outpaces human traffic, as it did in 2026 (94% against 27% on Cloudflare sites with steady traffic). Load-test for synchronised spikes such as launches, halftime-style breaks and status-page checks during a provider outage, not just average load. Treat AI agents as a real client class, since they act on behalf of users. If you call LLMs, the AI Gateway data shows new models reaching large usage within days or weeks of launch, which argues for a routing layer that makes switching models cheap.",
+        "questions": [
+          "On sites with steady traffic, how much did human and automated requests grow in 2026, and what does that say about why bots became the majority?",
+          "What share of HTTPS connections to Cloudflare used post-quantum encryption at the end of the year, and what was it at the start of the year?"
+        ],
+        "tags": [
+          "networking",
+          "bots",
+          "internet-security",
+          "observability"
+        ],
+        "verifyNotes": "tldr: scoped the 60% figure to Cloudflare's network and the growth figures to sites with steady traffic. Replaced 'Starlink's spread into remote markets' with the stated fact (top-five provider in 114 countries and territories); the source excerpt does not credit Starlink for the remote-market shifts. keyIdeas: corrected the World Cup figure to '4% of the world's human traffic'. Clarified that the halftime finding covers 93 matches, not just the final. Changed 'normal' to 'a typical hour' for GTA VI. Restored 'likely underserved'. seniorLens: separated the caveats the report states from those that are inferred, and removed the unsupported claim that undeclared bots matter most for abuse and cost. whyItMatters: replaced 'typical website' with Cloudflare's network, and 'default' with 'widespread'. forYou: tied the 94%/27% figures to their context and stated the AI Gateway trend precisely. questions: changed 'by year end' to 'at the end of the year'. 1.1.1.1 term: specified that only the election attention measure is DNS-based.",
+        "kind": "deep",
+        "title": "A year in milliseconds: 2026 Radar Year in Review",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/radar-2026-year-in-review/",
+        "track": "systems",
+        "publishedAt": "2026-12-16T14:01:07.000Z",
+        "minutes": 21,
+        "whySelected": "A year of global Internet data (bot share of traffic, events, Starlink, security adoption) gives real numbers on how the network behaves at scale."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "b5bd8a025f",
+        "tldr": "CVE-2026-145930 (\"Dirty Wrap\") is a bug in kTLS, the Linux kernel TLS module, that lets any unprivileged user gain root by overwriting the page cache of a file they can only read. It affects mainline kernels from v4.20 until the fix in v7.4-rc6, plus some distribution kernels outside that range such as RHEL 8.10, and fixes shipped for all supported stable branches on 2026-12-14.",
+        "keyIdea": "kTLS builds each record as a ring of memory pieces. Pages added by splice() can be the page cache of a read-only file. The only thing stopping send() from writing into those pages is an unchecked bookkeeping cursor. If the caller makes send()'s memory start exactly where the last entry ends, the copy wraps around the ring and writes the caller's bytes into the spliced file's page cache. The published exploit uses this to overwrite /bin/su.",
+        "whyItMatters": "The exploit worked on 6 major distros with default settings. On Ubuntu 22.04, 24.04 and SLES 16.1 on AWS, it gives at least lateral movement between containers and at most container-to-host root. Blacklisting tls is not enough. Until you install a fixed kernel (6.1.195, 6.6.165, 6.12.122, 6.18.68 or 7.3.9), add an 'install tls /bin/false' modprobe rule, unload the module, and check that it is not loaded.",
+        "tags": [
+          "linux-kernel",
+          "privilege-escalation",
+          "ktls"
+        ],
+        "verifyNotes": "Cut tldr to 2 sentences. Added that distro kernels outside the range (RHEL 8.10) are affected and the fix date. Changed '/bin/su' from a generic example to the exploit's actual target. Changed the container claim to match the source: at least lateral movement, at most host root, on 3 named distros. Added the steps to unload the module and verify it is gone.",
+        "kind": "quick",
+        "title": "CVE-2026-145930 \"Dirty Wrap\": Linux privilege escalation on every kernel from v4.20 (2018) to v7.4-rc6",
+        "source": "Lobsters",
+        "url": "https://seclists.org/oss-sec/2026/q4/1214",
+        "track": "general",
+        "publishedAt": "2026-12-16T22:54:22.000Z",
+        "minutes": 4,
+        "whySelected": "A Linux privilege escalation that affects kernels from 2018 to now is essential security and systems knowledge."
+      },
+      {
+        "id": "82c50b68cd",
+        "tldr": "An attacker used compromised GitHub tokens to add malicious workflows to public and internal Redis repositories, exposing a limited number of credentials and taking 8.4 MB of backup data from 26 entry-level customer databases. Redis has found no confirmed tampering with packages or container images, and it has replaced its Open Source package signing key.",
+        "keyIdea": "On December 13 the attacker got into a service used to manage software test results and used a compromised access key to read stored credentials. On December 14 they used GitHub Actions to run unauthorized code on Redis build and test systems. The malicious workflows exposed credentials through job output or logs and through files, including files committed to temporary branches. Redis responded by disabling GitHub Actions across 208 repositories, replacing release GitHub App keys, and generating signatures in AWS KMS so private signing keys stay out of GitHub Actions.",
+        "whyItMatters": "The attacker reached build and test systems and the credentials used by release workflows, which is why Redis is checking that its releases were not tampered with. Users who install or update from packages.redis.io must remove the old signing key and configure the replacement before their next install or update.",
+        "tags": [
+          "supply-chain",
+          "ci-cd",
+          "incident-response"
+        ],
+        "verifyNotes": "Cut tldr to 2 sentences. Said 'a limited number of credentials'. Changed 'rotated its package signing keys' to replacing the Open Source signing key. Added the dates and the compromised access key to the attack chain. Separated job output/logs from committed files. Added the GitHub App key replacement. Replaced the general supply-chain claim with one tied to the source. Added 'remove the old key and configure the replacement'.",
+        "kind": "quick",
+        "title": "Redis confirms breach: 8.4 MB of backups from 26 customer databases taken",
+        "source": "Hacker News",
+        "url": "https://redis.io/blog/security-incident-redis-development-systems-122026/",
+        "track": "general",
+        "publishedAt": "2026-12-16T18:45:47.000Z",
+        "minutes": 5,
+        "whySelected": "Redis's confirmed breach of customer database backups is a concrete lesson in managed-database and backup security."
+      },
+      {
+        "id": "6d4819b4d7",
+        "tldr": "CVE-2026-86990 let a sandboxed iOS app with no special entitlements receive live camera frames after the user tapped Don't Allow, by sending the sourceToken of a camera source made for Apple's Measure app. Apple fixed it on 26 October 2026 in iOS/iPadOS 27.2, 26.7.2 and 18.7.11, macOS 27.2 and 26.7.2, and visionOS 27.2.",
+        "keyIdea": "The camera daemon stored the owner's camera permission on each source. It looked sources up by sourceToken alone, in one global list covering every app, and never checked that the sending app owned the source. New camera, microphone and ProprietaryDefaults sources take sourceTokens from one shared counter that goes up by one per source. An app could read the counter by requesting a ProprietaryDefaults source, which needs no camera permission. It could then open Measure, read the counter again, and try each token in between. The fix makes the lookup also take the sending app's audit token and return only a source that app owns.",
+        "whyItMatters": "Camera permission was decided once, stored on the source, and later used without checking which app was asking. The app got past AVFoundation's in-app permission check inside its own process, but that alone gave only black frames. Borrowing Measure's source produced live frames. On the test iPad, the camera indicator went off when the app returned from Measure, even though frames kept coming.",
+        "tags": [
+          "ios",
+          "authorization",
+          "privacy"
+        ],
+        "verifyNotes": "Cut tldr to 2 sentences. Listed which source types share the counter and how the counter is read without permission. Replaced the general authorization claim with one tied to this bug. Added that bypassing the in-app check alone gave black frames. Said the indicator went off only after the app returned from Measure, since it showed while Measure was on screen.",
+        "kind": "quick",
+        "title": "Tapping Don't Allow did not stop an app from accessing camera in iOS",
+        "source": "Hacker News",
+        "url": "https://dbg.re/posts/cve-2026-86990-cmcapture-camera-permission-bypass/",
+        "track": "general",
+        "publishedAt": "2026-12-16T19:19:40.000Z",
+        "minutes": 8,
+        "whySelected": "A case where iOS camera permission enforcement failed, worth knowing for mobile security and platform trust."
+      },
+      {
+        "id": "3ffacd5cbd",
+        "tldr": "On December 7, Fly.io turned on hybrid post-quantum key exchange (ML-KEM alongside the classical exchange) for TLS at its edge and for proxy-to-proxy traffic between regions, to defend against 'harvest now, decrypt later'. The authors call this one job on a long list and warn that bugs in the code implementing ML-KEM are a more present risk than the math being broken.",
+        "keyIdea": "Recorded traffic cannot be un-recorded, so post-quantum key exchange must be in place before an attacker captures it. In hybrid mode the session key is derived from both exchanges, so breaking only one gets an attacker nowhere. The classical half hedges against newer math failing. In 2022, SIKE, a post-quantum candidate built on different math from ML-KEM, was broken on a laptop in about an hour after years of NIST review.",
+        "whyItMatters": "The key share grows from 32 bytes to about 1,200 each way, so the opening message no longer fits in one packet. Between Fly.io's proxies this adds one round trip on each new connection. Workloads that open many short connections feel it most, while long-lived or pooled connections won't notice. Implementation bugs remain a live risk: KyberSlash (2023) made several libraries leak the secret key through timing differences.",
+        "tags": [
+          "post-quantum",
+          "tls",
+          "cryptography"
+        ],
+        "verifyNotes": "Cut tldr to 2 sentences and used the source's 'one job on a long list' wording. Made the implementation-risk claim specific to code implementing ML-KEM. Added that SIKE used different math and was broken after years of NIST review. Said KyberSlash affected several libraries.",
+        "kind": "quick",
+        "title": "Blue Collar Security in the Quantum Age",
+        "source": "Fly.io Blog",
+        "url": "https://fly.io/blog/post-quantum-blue-collar-security/",
+        "track": "cloud",
+        "publishedAt": "2026-12-10T00:00:00.000Z",
+        "minutes": 9,
+        "whySelected": "Fly.io gives a practical, unhyped view of what post-quantum security actually requires from ordinary engineering teams."
+      },
+      {
+        "id": "69aa693c4a",
+        "tldr": "AI-based autonomous attack platforms such as ARTEX and its open-source forks (including CyberStrikeAI and Cairn) have driven a wave of breaches and outages by rapidly chaining low-level misconfigurations, vulnerabilities and exposed credentials, not novel zero-days. The FBI warns they automate vulnerability enumeration and exploitation, so even small, low-budget groups can run concurrent intrusion campaigns at scale.",
+        "keyIdea": "Tech debt persists partly because organizations never revisited old assumptions about how many resources an attacker would need. As Patrick Gray put it, people relied on there not being enough attacker man-hours to exploit everything, and AI changes that. These agents target peripheral systems such as partner and supplier portals, mobile backends, legacy services and third-party integrations. They also comb employees' public code commits for leaked API keys.",
+        "whyItMatters": "Low-priority systems and outdated security assumptions are now cheap to attack at scale. These tools are also increasingly used to exploit newly patched vulnerabilities, which shortens the time organizations have to patch.",
+        "tags": [
+          "ai-security",
+          "tech-debt",
+          "threat-landscape"
+        ],
+        "verifyNotes": "Merged tldr into 2 sentences. Added outages and 'small, low-budget' groups. Changed 'unpatched systems and leaked credentials' to the source's 'vulnerabilities and exposed credentials'. Credited the man-hours point to Patrick Gray and tied it to the source's account of tech debt. Added supplier portals. Replaced the general patching claim with the source's point about a shorter time to patch.",
+        "kind": "quick",
+        "title": "AI Attack Tools are Making Margin Calls on Tech Debt",
+        "source": "Krebs on Security",
+        "url": "https://krebsonsecurity.com/2026/12/ai-attack-tools-are-making-margin-calls-on-tech-debt/",
+        "track": "security",
+        "publishedAt": "2026-12-16T03:00:29.000Z",
+        "minutes": 10,
+        "whySelected": "Krebs argues that AI attack tooling is turning accumulated tech debt into actual breaches, a useful risk framing."
+      },
+      {
+        "id": "add62e83b1",
+        "tldr": "A Tsinghua University preprint claims a worst-case L_q[1/2] time algorithm for the elliptic curve discrete logarithm problem: given P and Q over a finite field F_q, find the least x≥0 with [x]P=Q or show none exists, without the group order or its factorization as input, for prime and extension fields including characteristics two and three. The paper is primarily AI-generated, with OpenAI Codex contributing substantially, and no part of it has yet been both checked and understood by a human.",
+        "keyIdea": "Both theorems bound worst-case time on one deterministic tape. Theorem 1.1 gives L_q[1/2,c] for some absolute constant c>0, and an earlier Lean 4 proof covers the complete machine. Theorem 1.2 gives the sharper L_q[1/2,√12], backed by a mathematical proof and Lean checks of specific implications, but with no end-to-end Lean verification. The included checks compare selected calculations and are not a working implementation of the full algorithm.",
+        "whyItMatters": "A subexponential algorithm for elliptic curve discrete logarithms would be a major claim, but this one has had no human review, its sharper bound is only partly machine-verified, and all its time estimates are asymptotic.",
+        "tags": [
+          "cryptography",
+          "elliptic-curves",
+          "formal-verification"
+        ],
+        "verifyNotes": "Cut tldr to 2 sentences and added the 'or show none exists' output. Clarified that both theorems are single-tape bounds. Changed 'no working implementation exists' to say the included checks are not one. Removed the unsupported claim that ECC depends on hardness. Said 'partly machine-verified' applies to Theorem 1.2.",
+        "kind": "quick",
+        "title": "Elliptic Curve Discrete Logarithms in L[1/2] Time",
+        "source": "Hacker News",
+        "url": "https://github.com/kzoacn/math/tree/main/preprints/Elliptic-Curve-Discrete-Logarithms-in-L-half-Time-December-16-2026",
+        "track": "general",
+        "publishedAt": "2026-12-16T03:48:24.000Z",
+        "minutes": 2,
+        "whySelected": "An improved complexity result for elliptic curve discrete logarithms matters directly to the security of ECC."
+      },
+      {
+        "id": "af14df99d1",
+        "tldr": "Dropbox built Nova, an internal platform that runs AI coding agents in isolated monorepo environments using the same Bazel builds, dependencies and CI checks as engineers. For each change sent to review, it links the agent's token spend to whether engineers accepted the change and how long review took.",
+        "keyIdea": "Token count alone does not show ROI. A run that uses fewer tokens can still cost more overall if an engineer spends an hour revising it, so you measure tokens together with review acceptance and review time. Ordinary software handles deterministic steps such as starting tests and waiting for results, and failed checks go back to the agent with details instead of a bare 'test failed'.",
+        "whyItMatters": "A shared agent platform stops each team rebuilding the same tooling with different access rules and checks; teams have built more than 40 internal tools on Nova. It also lets you judge AI spend by what gets shipped.",
+        "tags": [
+          "ai-agents",
+          "developer-platform",
+          "ci-cd"
+        ],
+        "verifyNotes": "'fixing' changed to 'revising' to match the source; 'over 40' changed to 'more than 40'; tldr now says metrics apply to each change sent to review.",
+        "kind": "quick",
+        "title": "How Nova helps Dropbox connect AI token spend to measurable engineering ROI",
+        "source": "Dropbox Tech",
+        "url": "https://dropbox.tech/machine-learning/nova-helps-dropbox-connect-ai-token-spend-to-measurable-engineering-roi",
+        "track": "systems",
+        "publishedAt": "2026-12-09T20:00:00.000Z",
+        "minutes": 7,
+        "whySelected": "Dropbox describes how it ties AI token spend to measurable engineering ROI, with standardised automation of delivery tasks."
+      },
+      {
+        "id": "a72e0c3f63",
+        "tldr": "Deploy puts code on production servers and release exposes it to users; feature flags separate the two, which matters more now that agents produce more changes and each gets less human attention. Humans should set the release rules, using a risk-based traffic-light scale to decide which changes a person reviews.",
+        "keyIdea": "Green changes (copy, internal tools, small UI fixes) are shipped and rolled out by agents on their own. Yellow changes ship behind a flag with automatic rollback and a person watching. Red changes, which are hard to revert (payments, auth, data migrations), need a human to approve the rollout. For every release, check that you can control who sees it, measure it on its own and switch it off without touching anything else.",
+        "whyItMatters": "Flags, gradual rollouts and kill switches let a mistake in agent-written code reach only a small group and get switched off instead of becoming an incident. They pay off only if you manage flag debt such as stale flags, inconsistent naming and unclear ownership.",
+        "tags": [
+          "feature-flags",
+          "continuous-delivery",
+          "ai-agents"
+        ],
+        "verifyNotes": "Cut tldr to 2 sentences. Replaced the unsupported 'instead of reviewing everything by hand' with the source's framing. Added 'hard to revert' to red changes. Tightened the kill-switch wording to match the source.",
+        "kind": "quick",
+        "title": "Feature management in the age of AI",
+        "source": "Refactoring",
+        "url": "https://refactoring.fm/p/how-to-separate-deploy-and-release",
+        "track": "career",
+        "publishedAt": "2026-12-16T11:01:49.000Z",
+        "minutes": 10,
+        "whySelected": "Covers how feature flags and rollout controls keep humans in charge when agents write and ship code."
+      },
+      {
+        "id": "5fc83fbe22",
+        "tldr": "Will Larson argues that AI tools have changed enormously but the core of engineering leadership has not; in October he shipped more than 100 production PRs in a week without moving back into an IC role. He compares today to earlier experiences: a 137-day deadline to leave Uber's datacenter while services grew from 20 to 2,000+ over two years, a month debugging the failed Digg v4 launch, and repeatedly learning company-specific tools.",
+        "keyIdea": "Specific technical knowledge expires (Yahoo!'s internal toolkit, early Cassandra), but meta-lessons keep their value. Examples include alternating between working the backlog and improving automation, debugging from first principles, and the lessons from deploying and validating system behaviour, which he now uses in repeated codebase-wide migrations.",
+        "whyItMatters": "Rethinking your workflow every six weeks as AI practices shift is exhausting but not new, and the durable skills are the transferable meta-lessons.",
+        "tags": [
+          "engineering-leadership",
+          "career",
+          "ai"
+        ],
+        "verifyNotes": "Cut tldr to 2 sentences. Fixed the timeline: the 137-day datacenter move was a deadline, and the growth from 20 to 2,000+ services took two years. Changed 'over 100' to 'more than 100'. Clarified that the validation lesson came from deploying Cassandra and is now applied to migrations.",
+        "kind": "quick",
+        "title": "Everything that hasn't changed",
+        "source": "Will Larson",
+        "url": "https://lethain.com/everything-that-hasnt-changed/",
+        "track": "career",
+        "publishedAt": "2026-12-12T13:00:00.000Z",
+        "minutes": 9,
+        "whySelected": "Will Larson's grounded take on which engineering and leadership fundamentals have not changed despite AI."
+      },
+      {
+        "id": "04e5406812",
+        "tldr": "Own Your Phone is preparing a European Citizens' Initiative demanding binding EU law that guarantees bootloader unlocking and software freedom, including a ban on closed hardware attestations such as Google Play Integrity. Banking, government ID and payment apps increasingly rely on these attestations, and some apps exclude non-factory systems.",
+        "keyIdea": "The demands are unconditional bootloader unlocking and relocking with custom keys on all hardware, without manufacturer permission or warranty loss; a ban on closed attestations that block alternative operating systems and custom ROMs; and software repairability independent of the original vendor. The initiative is in the drafting phase, with EU registration and then collection of 1,000,000 verified EU signatures still to come.",
+        "whyItMatters": "Locked bootloaders and closed attestations decide whether alternative OSes and custom ROMs can run and reach essential apps, which the campaign links to device lifespan, e-waste and competition.",
+        "tags": [
+          "mobile",
+          "digital-rights",
+          "attestation"
+        ],
+        "verifyNotes": "Separated the attestation ban (a listed demand) from the ECI's stated aim. Softened the claim that apps use attestations to exclude systems to match the source. Added the registration step before signature collection. Credited the lifespan, e-waste and competition effects to the campaign and to bootloader locks as well as attestation.",
+        "kind": "quick",
+        "title": "Own Your Phone Initiative",
+        "source": "Hacker News",
+        "url": "https://www.ownyourphone.org/",
+        "track": "general",
+        "publishedAt": "2026-12-16T19:58:25.000Z",
+        "minutes": 3,
+        "whySelected": "A high-signal discussion of device ownership and platform lock-in that matters to mobile and security engineers."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "74f8784d8a",
+        "tldr": "Uber packages reusable agent workflows as 'skills': a directory with a SKILL.md file plus optional scripts and references. Its marketplace grew from one skill to more than 5K in about a year and serves more than a million calls a month, managed through a Git repo, three tiers with rising quality bars, and a specification-first authoring flow.",
+        "keyIdea": "Load agent context progressively: the agent sees only a ~100-token name and description to decide whether a skill applies, the instructions (kept under 500 lines) load only when the skill runs, and scripts or references load only when a step needs them.",
+        "whyItMatters": "An agent can produce a convincing answer while using the wrong tools or missing an error, and once thousands of people depend on it this is hard to catch with occasional manual review, so skills need ownership, tiered review, and evaluation against a spec written before the instructions.",
+        "tags": [
+          "ai-agents",
+          "llm-evaluation",
+          "developer-tooling"
+        ],
+        "verifyNotes": "Reworded 'three quality tiers' to 'three tiers with rising quality bars' to match the source, and changed 'thousands of users' to 'thousands of people depend on it'.",
+        "kind": "ai",
+        "title": "How Uber Evaluates A Million Agentic Skill Calls Every Month",
+        "source": "ByteByteGo",
+        "url": "https://blog.bytebytego.com/p/how-uber-evaluates-a-million-agentic",
+        "track": "systems",
+        "publishedAt": "2026-12-16T16:30:39.000Z",
+        "minutes": 16,
+        "whySelected": "Uber's system for evaluating a million agent skill calls a month is a concrete case of LLM evaluation at production scale."
+      },
+      {
+        "id": "23695ecd0b",
+        "tldr": "Google DeepMind introduced Gemini Titanium, a cybersecurity model offered to approved partners through a new, more tightly governed Fairwind Beacon tier and also being rolled out to select Google teams. In early tests it found 140 previously unknown Chromium vulnerabilities, went from first clue to an unauthenticated cloud-access bypass in 15 minutes where 370+ prior agent-hours had found zero critical findings, and helped five research groups report 100+ zero-days in 48 hours.",
+        "keyIdea": "To match its dual-use capabilities, access is gated by tier: the core Fairwind tier serves vetted enterprises, AppSec and SOC teams, and defensive security vendors for broad defensive workflows, while Beacon is reserved for approved critical-infrastructure operators, allied governments, and authorized red-team and security research providers under stricter eligibility and safeguards.",
+        "whyItMatters": "The same model that, starting with no prior access, achieved all known privilege-escalation paths on a 9-computer, 37-vulnerability test network in under two hours has dual-use capabilities, so Google is pairing frontier security capability with proportional vetting and gated access.",
+        "tags": [
+          "security",
+          "llm",
+          "vulnerability-research"
+        ],
+        "verifyNotes": "Removed 'only', since Titanium is also rolling out to select Google teams and was shared with researchers. Changed 'released' to 'introduced' and specified the five research groups. Expanded the core-tier and Beacon audiences to match the source. Replaced the unsupported 'vendors are pairing... rather than releasing it generally' with Google's stated approach, and replaced the speculative 'could be used for attack' with the source's 'dual-use'.",
+        "kind": "ai",
+        "title": "Advancing frontier cyber defense with Gemini Titanium",
+        "source": "Google DeepMind",
+        "url": "https://deepmind.google/blog/advancing-frontier-cyber-defense-with-gemini-titanium/",
+        "track": "ai",
+        "publishedAt": "2026-12-16T16:00:35.000Z",
+        "minutes": 13,
+        "whySelected": "DeepMind's frontier cyber-defence model is significant for where AI-driven security tooling is heading."
+      },
+      {
+        "id": "057414f2b5",
+        "tldr": "Google DeepMind introduced Gemini Live 1, a production-grade real-time dialogue model supporting 70+ languages and 2000+ voices, and Gemini Live Duplex 1, a full-duplex model that can see, listen and talk at the same time. Duplex 1 debuts at #1 on the Artificial Analysis Speech-to-Speech Index and leads Full-Duplex-Bench v1.5 with an 88.4% average.",
+        "keyIdea": "Full duplex replaces rigid turn-taking: the model offers listening cues, keeps going through quick acknowledgements like 'yeah', and can interject to catch a mistake. Under the hood it weaves incoming audio, live video and its own speech into a single continuous stream, so it keeps watching while it speaks.",
+        "whyItMatters": "Turn-taking voice AI abruptly cuts off and pauses when the user drops in a brief 'yeah' mid-reply, and implicit context caching with a 95% discount on cached input tokens lowers costs for long multi-turn voice agent sessions.",
+        "tags": [
+          "voice-ai",
+          "real-time",
+          "llm"
+        ],
+        "verifyNotes": "Removed the unsupported causal claim that the single stream is what enables listening cues and interruptions; the source says the stream lets the model keep watching while it speaks. Changed 'released' to 'introduced' and used the source's 'production-grade real-time dialogue model'. Attributed the 95% discount to implicit context caching.",
+        "kind": "ai",
+        "title": "Pushing the frontier of natural conversations with Gemini Live 1 and Gemini Live Duplex 1",
+        "source": "Google DeepMind",
+        "url": "https://deepmind.google/blog/introducing-gemini-live-duplex-1-and-gemini-live-1/",
+        "track": "ai",
+        "publishedAt": "2026-12-16T20:03:38.000Z",
+        "minutes": 9,
+        "whySelected": "Full-duplex conversational models are a notable step for real-time voice AI and its latency trade-offs."
+      },
+      {
+        "id": "f258e33b5e",
+        "tldr": "Hugging Face released tokenizers v1.0.0, up to 50x faster than 0.23 and producing the same token ids as 0.23.3 in 99.99% of encodes in a parity survey spanning 3,611 tokenizers. It adds WebAssembly bindings under 2 MB unpacked and a smaller footprint for browsers and edge devices.",
+        "keyIdea": "A major-version speedup can still be checked for behavioural parity: they compared v1 against 0.23.3 using the 143 most-used tokenizers on 4 million documents in 1,914 languages, about 1,500 chat-template tokenizers on 120,677 chat and agent conversations, and all 3,611 tokenizers on a 64,000-document sample plus Unicode edge cases. Differences were concentrated in rare scripts on BERT-style tokenizers and came from deliberately updated Unicode and punctuation tables.",
+        "whyItMatters": "Upgrading a tokenizer can silently change the ids a model sees and degrade its quality, so a published parity check matters alongside the speed gains when deciding whether to upgrade.",
+        "tags": [
+          "tokenization",
+          "performance",
+          "open-source"
+        ],
+        "verifyNotes": "Clarified that the 99.99% figure comes from a survey spanning 3,611 tokenizers, not from testing every tokenizer on the full corpus. Specified which tokenizer subsets were tested on which data. Changed 'confined' to 'concentrated' and added 'unpacked' to the 2 MB size. Softened 'degrades' to 'can... degrade' and 'as important as' to 'matters alongside'.",
+        "kind": "ai",
+        "title": "tokenizers v1.0.0: Faster. Correct. Everywhere.",
+        "source": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/tokenizers-v1-release",
+        "track": "ai",
+        "publishedAt": "2026-12-16T00:00:00.000Z",
+        "minutes": 25,
+        "whySelected": "The tokenizers 1.0 release covers speed and correctness fixes in a core piece of every LLM pipeline."
+      },
+      {
+        "id": "cb4355d7a4",
+        "tldr": "Measured Hugging Face downloads of popular full-precision models bent down by roughly 40-50% after Transformers, vLLM and Diffusers began passing a resolve_revision flag that stops cached model loads from counting as downloads. Meanwhile downloads of local-model formats such as GGUF and MLX have been accelerating all year.",
+        "keyIdea": "A download is any HTTP request, including GET and HEAD, to a library's query file (config.json by default), so the metric reflects tooling behaviour such as automated CI/CD loads, not just real adoption, and a tooling change can bend the curve without a matching drop in usage.",
+        "whyItMatters": "If you use download counts to choose models or judge adoption, you need to account for measurement changes, which the author expects to take 6-12 months to roll out because many libraries pin versions, or you will misread a methodology shift as a decline.",
+        "tags": [
+          "open-models",
+          "metrics",
+          "hugging-face"
+        ],
+        "verifyNotes": "Limited the 40-50% figure to the popular models plotted, as the source does. Changed 'without any drop in usage' to 'without a matching drop in usage'. Attributed the 6-12 month rollout estimate to the author.",
+        "kind": "ai",
+        "title": "Can you trust Hugging Face downloads as a metric of success?",
+        "source": "Interconnects",
+        "url": "https://www.interconnects.ai/p/can-you-trust-hugging-face-downloads",
+        "track": "ai",
+        "publishedAt": "2026-12-15T12:02:51.000Z",
+        "minutes": 4,
+        "whySelected": "Questions whether Hugging Face download counts are a valid adoption metric, and tracks the growth of local models."
+      }
+    ],
+    "concept": {
+      "track": "System Design",
+      "title": "Consistent Hashing: How Sharding Avoids Reshuffling Everything",
+      "minutes": 13,
+      "intro": "Once data or traffic outgrows one machine, you must decide which machine owns each key. The obvious answer, hash(key) mod N, works until N changes. Adding or losing a single node then remaps almost every key. For a cache, that means a near-total miss storm that can push your database over. For a database, it means moving most of your data over the network while serving traffic. Consistent hashing and its relatives (virtual nodes, fixed hash slots, rendezvous and jump hashing) bound that movement to roughly the fair share of the node that joined or left. They sit underneath Dynamo-style stores, Cassandra, memcached client libraries, Redis Cluster, CDNs and L4 load balancers. A senior engineer should know how they work, what they do not solve, and which variant to use.",
+      "sections": [
+        {
+          "heading": "Prerequisites: sharding, partitioning and hash functions",
+          "body": "Sharding (horizontal partitioning) splits one logical dataset across machines so that each machine owns a subset of the keys. A partitioning function maps key to shard. A good function has three properties. It spreads keys evenly. It can be computed by any client or router without a central lookup. When the cluster changes, it moves as little data as possible.\n\nA hash function turns a key into a large integer that looks uniformly random. For partitioning, use a fast non-cryptographic hash with good distribution, such as MurmurHash3, xxHash or CRC32/CRC16. You do not need SHA-256, because you are not defending against an attacker. You do need the same output on every machine and in every process."
+        },
+        {
+          "heading": "Why hash mod N breaks",
+          "body": "With shard = hash(key) mod N, a key stays put after resizing only if hash mod N equals hash mod (N+1). For uniform hashes that happens for about 1/(N+1) of keys. Going from 10 to 11 nodes therefore remaps about 10/11, or roughly 91%, of keys. Going from 100 to 101 remaps about 99%. Removing a failed node is just as bad.\n\nConsider a cache tier of 10 memcached nodes with a 95% hit rate. One node dies and clients switch to mod 9. Hit rate falls to about 10% until the caches refill, and database read load rises by about 18x. This is a classic way for a small failure to become an outage. The goal is minimal disruption: when one node joins a cluster of N, only about 1/(N+1) of keys should move, and only to the new node."
+        },
+        {
+          "heading": "The hash ring",
+          "body": "Consistent hashing (Karger et al., 1997) maps both nodes and keys onto the same circular space, for example 0 to 2^32−1. Each node gets a position, for example hash(\"node-A\"). A key is owned by the first node found by moving clockwise from hash(key), wrapping past zero. In practice you store the node positions (tokens) in a sorted array and binary-search it, so lookup is O(log T) where T is the number of tokens.\n\nAdding node E at some position takes over only the keys between E and its counter-clockwise predecessor. All of those keys previously belonged to E's clockwise successor. Removing a node hands its range to its successor. No other node is affected. Expected movement is about 1/N of keys, the theoretical minimum.\n\nIf you replicate, walk clockwise and pick the next R distinct physical nodes. This is the 'preference list' from Amazon's Dynamo paper. A node failure then shifts load onto neighbouring nodes on the ring."
+        },
+        {
+          "heading": "Virtual nodes: fixing uneven load",
+          "body": "With one random token per node, the arcs vary widely in size. With N nodes, the largest arc is expected to be about ln(N) times the average. With 10 nodes, one node often owns 2–3x its fair share. Worse, when a node fails, its whole load lands on a single successor, which may then fail too.\n\nThe fix is virtual nodes (vnodes). Each physical node takes V tokens, for example hash(\"node-A#0\") through hash(\"node-A#99\"). Load becomes the sum of many small arcs, so the spread shrinks roughly as 1/√V. With 100 vnodes per node, per-node load is typically within about ±10%. A failed node's ranges also scatter across many survivors instead of one. Vnodes also handle heterogeneous hardware: give a machine with twice the capacity twice the vnodes.\n\nThe costs are real. More tokens means a bigger routing table and more ranges to stream, repair and track. Cassandra defaulted to 256 vnodes for years. Version 4.0 lowered the default to 16 and added a token-allocation algorithm that places tokens deliberately instead of randomly, because 256 made repair and range scans expensive and hurt availability when multiple nodes were down. The lesson is that random placement plus many vnodes is a blunt tool, and smarter placement achieves balance with fewer tokens."
+        },
+        {
+          "heading": "Fixed partitions (hash slots): the approach most databases actually use",
+          "body": "A widely used variant separates two mappings: key to partition, and partition to node. You fix a large partition count up front and hash keys into it. Redis Cluster uses 16,384 slots, with slot = CRC16(key) mod 16384. A separate, small, explicitly managed table assigns slots to nodes. Kafka partitions, Elasticsearch shards and Couchbase vBuckets (1,024) follow the same pattern.\n\nAdding a node means moving whole slots to it, so the hash function never changes. Data movement is still about 1/N, and you get precise, observable control: you can move exactly the slots you choose, rate-limit the migration and roll it back. The catch is that the partition count is an upper bound on cluster size, and changing it later is a painful full reshuffle. Rule of thumb: choose 10–100x more partitions than the largest node count you expect, but not so many that per-partition overhead dominates. Kafka is a cautionary example: its partition count is hard to change after the fact, and increasing it breaks key ordering guarantees.\n\nWhat I would do differently in practice: for a stateful datastore, prefer fixed slots with an explicit assignment table stored in a consensus system such as etcd or ZooKeeper over a pure random ring. Reserve the classic ring for client-side cache sharding, where clients must agree without coordination."
+        },
+        {
+          "heading": "Alternatives: rendezvous, jump and Maglev hashing",
+          "body": "Rendezvous, or highest-random-weight hashing (1996), computes hash(key, node) for every node and picks the highest score. Taking the top R gives replicas. It has minimal disruption and naturally good balance with no vnodes. Lookup is O(N), which is fine for tens of nodes and too slow for thousands without hierarchy.\n\nJump consistent hash (Lamping and Veach, Google, 2014) is a few lines of arithmetic. It uses no memory, runs in O(ln N) and achieves near-perfect balance. Buckets must be numbered 0 to N−1, and you can only add or remove the highest-numbered one. That makes it a good fit for mapping keys to shard IDs that are themselves replicated. It is a poor fit for mapping keys directly to individual machines that can die arbitrarily.\n\nMaglev hashing (Google's L4 load balancer) builds a lookup table, for example 65,537 entries, for O(1) lookup with near-perfect balance and small disruption. It suits per-packet routing. Consistent hashing with bounded loads (Mirrokni et al., 2016) caps each node at, for example, 1.25x the average and spills overflow clockwise. HAProxy and Envoy implement it to stop hot ranges from overloading one backend."
+        },
+        {
+          "heading": "What consistent hashing does not solve",
+          "body": "Hot keys. A celebrity user ID or a viral product still maps to one node, and no ring layout changes that. Mitigations include a local or near cache, replicating hot keys to several nodes, or salting the key (key#0..k) and fanning out reads.\n\nRange queries. Hashing destroys key order, so 'all orders from Monday' becomes a scatter-gather across every shard. Systems that need ordered scans, such as Spanner, CockroachDB, HBase and Bigtable, use range partitioning with automatic splitting and merging instead. Some combine approaches: Cassandra hashes the partition key but sorts rows by clustering key within a partition.\n\nThe migration itself. Moving 1/N of the data is still terabytes on a large cluster. While a range moves, reads must check both the old and new owner, or be redirected. Redis returns MOVED for a permanent move and ASK while a slot is migrating. Membership must also be agreed upon: if two clients hold different views of the ring, they write the same key to different nodes. Production systems pair the hashing scheme with gossip or a consensus-backed metadata store, and with request routing that tolerates stale views."
+        }
+      ],
+      "diagram": "          0 / 2^32\n             |\n        D .--+--. A        key k1 -> hash lands here\n        /         \\            walks clockwise -> owned by A\n       |    ring   |\n       |           |  <- add node E between B and C:\n        \\         /      only keys in (B, E] move from C to E\n        C '-----' B      every other key stays put\n\nmod N:  10 -> 11 nodes  => ~91% of keys move\nring :  10 -> 11 nodes  => ~9% of keys move (only to the new node)",
+      "commonMistakes": [
+        "Using a language's built-in hash for placement. Python's hash() is randomised per process and Java's String.hashCode distributes poorly, so different clients route the same key to different nodes. Use a stable, specified hash such as MurmurHash3, xxHash or CRC.",
+        "Running a ring with one token per node. Load skews by 2–3x or more, and a failed node dumps its entire range on a single neighbour, which can cascade. Use vnodes or deliberate token placement.",
+        "Assuming consistent hashing balances traffic. It balances key space, not request rate. Hot keys and skewed access still overload single nodes and need caching, replication or key salting.",
+        "Choosing a fixed partition or slot count too small, for example 8 Kafka partitions for a topic that will need 64 consumers. Repartitioning later reshuffles everything and can break ordering, which is the very problem you were avoiding."
+      ],
+      "interviewQuestions": [
+        "Design a distributed cache for 50 nodes that survives node failures without a database stampede. Hint: compare mod-N with a ring plus vnodes, quantify keys moved, and add bounded loads or a request-coalescing layer.",
+        "How does Redis Cluster decide where a key lives, and what happens to in-flight requests during resharding? Hint: CRC16 mod 16384 slots, a slot-to-node table, and MOVED versus ASK redirects during migration.",
+        "When would you choose range partitioning over hash partitioning for a database? Hint: range scans and ordered access favour ranges with auto-splitting, while uniform point lookups favour hashing; mention the hotspot risk of sequential keys under range partitioning."
+      ],
+      "questions": [
+        "Roughly what fraction of keys moves when a hash-mod-N cluster grows from 20 to 21 nodes, and what fraction moves with consistent hashing?",
+        "What two problems do virtual nodes solve, and what are their costs?",
+        "Why do many databases use a fixed number of hash slots or partitions instead of hashing directly onto nodes, and what is the main limitation of that approach?"
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "ping",
+        "level": "basic",
+        "pos": "verb",
+        "ipa": "/pɪŋ/",
+        "syllables": "ping",
+        "meaning": "To send someone a short, quick message, usually on chat, to ask something or get their attention.",
+        "examples": [
+          "I'll ping Priya on Slack and ask if the build is green.",
+          "Ping me when you're home so I know you got back safely."
+        ],
+        "synonyms": [
+          "message",
+          "nudge",
+          "drop a line"
+        ],
+        "commonMistake": "It is informal. Avoid it in formal emails to clients or senior executives you don't know; use 'contact' or 'message' there.",
+        "etymology": "From the sound of a sonar pulse, later used for the network command that checks if a machine responds.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "mess up",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˌmɛs ˈʌp/",
+        "syllables": "mess up",
+        "meaning": "To make a mistake or do something badly, or to spoil something.",
+        "examples": [
+          "I messed up the date filter, so the report showed last month's numbers.",
+          "Sorry, I messed up the reservation and booked the wrong night."
+        ],
+        "synonyms": [
+          "get wrong",
+          "botch",
+          "slip up"
+        ],
+        "commonMistake": "The verb is two words ('I messed up'), but the noun is written as one word or hyphenated ('a mess-up' or 'a messup'). Don't write 'I mess-upped'.",
+        "etymology": "From 'mess', originally a portion of food, later meaning a confused or dirty state.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "keep track of",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/kiːp ˈtræk əv/",
+        "syllables": "keep track of",
+        "meaning": "To continue to know where something is, what is happening, or how something is changing.",
+        "examples": [
+          "Let's keep track of open questions in the ticket so nothing gets lost.",
+          "I use a notes app to keep track of what I spend each week."
+        ],
+        "synonyms": [
+          "monitor",
+          "follow",
+          "log"
+        ],
+        "commonMistake": "Learners say 'keep the track of' or 'keep track on'. The correct form is 'keep track of', with no article. The opposite is 'lose track of'.",
+        "etymology": "'Track' meaning a trail of marks left behind, from Old French 'trac'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "make up for",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˌmeɪk ˈʌp fɔːr/",
+        "syllables": "make up for",
+        "meaning": "To do something good that balances or compensates for something bad or missing.",
+        "examples": [
+          "We lost two days to the outage, so we'll make up for it by cutting the polish tasks.",
+          "He brought coffee to make up for being late."
+        ],
+        "synonyms": [
+          "compensate for",
+          "offset",
+          "atone for"
+        ],
+        "commonMistake": "Don't drop 'for' ('make up the delay'). Also, 'make up' alone means 'invent' or 'reconcile', which is a different meaning.",
+        "etymology": "Phrasal use of 'make up', meaning to complete or fill a gap, from the 1600s.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "hedge",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/hɛdʒ/",
+        "syllables": "hedge",
+        "meaning": "To avoid giving a clear, direct answer or commitment, or to protect yourself against a possible loss.",
+        "examples": [
+          "When the VP asked for a launch date, the lead hedged and said 'sometime next quarter'.",
+          "We're keeping the old provider for now to hedge against the new one failing."
+        ],
+        "synonyms": [
+          "equivocate",
+          "waffle",
+          "protect against"
+        ],
+        "commonMistake": "In interviews, too much hedging ('maybe', 'kind of', 'I think possibly') sounds unsure. Learners often hedge without noticing it.",
+        "etymology": "From Old English 'hecg', a fence of bushes, so the idea of a protective boundary.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "gloss over",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ˌɡlɑːs ˈoʊvər/",
+        "syllables": "gloss o-ver",
+        "meaning": "To deal with something too quickly or vaguely, often to avoid an awkward or difficult part.",
+        "examples": [
+          "The design doc glosses over how we'll migrate existing users.",
+          "Don't gloss over the parts of the story you're less proud of."
+        ],
+        "synonyms": [
+          "skim over",
+          "brush aside",
+          "play down"
+        ],
+        "commonMistake": "It is not a neutral word for 'summarize'. It suggests something important was skipped.",
+        "etymology": "From 'gloss', a shiny surface, so the idea of hiding what is underneath.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "lukewarm",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˌluːkˈwɔːrm/",
+        "syllables": "luke-warm",
+        "meaning": "Showing little interest or enthusiasm. Literally, only slightly warm.",
+        "examples": [
+          "The proposal got a lukewarm response from the platform team.",
+          "The tea was lukewarm by the time I finally drank it."
+        ],
+        "synonyms": [
+          "half-hearted",
+          "unenthusiastic",
+          "tepid"
+        ],
+        "commonMistake": "Learners say 'lukewarm' when they mean 'negative'. It means mildly interested, not opposed.",
+        "etymology": "From Middle English 'luke' (tepid) plus 'warm'.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "touch on",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ˈtʌtʃ ɑːn/",
+        "syllables": "touch on",
+        "meaning": "To mention or discuss a topic briefly.",
+        "examples": [
+          "I'll touch on the security concerns at the end, but the main topic is cost.",
+          "The book only touches on her early life."
+        ],
+        "synonyms": [
+          "mention",
+          "refer to",
+          "allude to"
+        ],
+        "commonMistake": "It means a brief mention, not a full discussion. For detailed coverage, say 'cover' or 'go into'. 'Touch upon' is a more formal variant.",
+        "etymology": "Figurative use of 'touch', making brief contact, from Old French 'tochier'.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "get sidetracked",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ɡɛt ˈsaɪdtrækt/",
+        "syllables": "get side-tracked",
+        "meaning": "To become distracted from the main topic or task by something less important.",
+        "examples": [
+          "We got sidetracked by the naming debate. Let's get back to the API design.",
+          "I meant to clean the kitchen but got sidetracked by my phone."
+        ],
+        "synonyms": [
+          "get distracted",
+          "go off on a tangent",
+          "digress"
+        ],
+        "commonMistake": "Learners say 'I sidetracked'. It is usually passive or used with 'get': 'I got sidetracked'.",
+        "etymology": "From railways: a sidetrack is a short track that moves a train off the main line.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "recap",
+        "level": "intermediate",
+        "pos": "noun/verb",
+        "ipa": "/ˈriːkæp/",
+        "syllables": "re-cap",
+        "meaning": "A short summary of the main points of something already said or done, or to give one.",
+        "examples": [
+          "Let me quickly recap the decisions before we end the call.",
+          "Can you give me a recap of the episode I missed?"
+        ],
+        "synonyms": [
+          "summary",
+          "rundown",
+          "sum up"
+        ],
+        "commonMistake": "A recap repeats things already discussed. Don't use it for a preview of upcoming points; use 'overview' for that.",
+        "etymology": "Short for 'recapitulate', from Latin 'recapitulare', meaning to go over the main points again.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "take the initiative",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/teɪk ði ɪˈnɪʃətɪv/",
+        "syllables": "take the i-ni-tia-tive",
+        "meaning": "To act or start something yourself, without waiting to be asked.",
+        "examples": [
+          "I took the initiative to write a runbook after noticing on-call kept hitting the same issue.",
+          "She took the initiative and organized the team dinner."
+        ],
+        "synonyms": [
+          "act on your own",
+          "be self-starting",
+          "step forward"
+        ],
+        "commonMistake": "Learners write 'take initiative of'. Say 'take the initiative to do X' or 'on my own initiative'.",
+        "etymology": "From Latin 'initium', meaning a beginning.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "deprioritize",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˌdiːpraɪˈɔːrətaɪz/",
+        "syllables": "de-pri-or-i-tize",
+        "meaning": "To decide that something is less important and should be done later, or not at all.",
+        "examples": [
+          "We deprioritized dark mode so we could ship the billing fix on time.",
+          "I've had to deprioritize the gym this month because of exams."
+        ],
+        "synonyms": [
+          "push down the list",
+          "put on the back burner",
+          "defer"
+        ],
+        "commonMistake": "It doesn't mean 'cancel'. In interviews, explain what you deprioritized and why; that shows judgment.",
+        "etymology": "'de-' (reverse) plus 'prioritize', from Latin 'prior', meaning first.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "unblock",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ʌnˈblɑːk/",
+        "syllables": "un-block",
+        "meaning": "To remove whatever is stopping a person or team from making progress.",
+        "examples": [
+          "I paired with the new hire for an hour to unblock her on the auth setup.",
+          "Talking it through with a friend really unblocked my thinking."
+        ],
+        "synonyms": [
+          "free up",
+          "clear the way",
+          "enable"
+        ],
+        "commonMistake": "In tech, the object is often the person, not the problem: 'unblock the team', not only 'unblock the issue'.",
+        "etymology": "'un-' (reverse) plus 'block', from Middle Dutch 'blok', a log or obstacle.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "shave off",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ˌʃeɪv ˈɔːf/",
+        "syllables": "shave off",
+        "meaning": "To reduce something, such as time, cost or size, by a small but meaningful amount.",
+        "examples": [
+          "Caching the config shaved 300 milliseconds off every request.",
+          "Taking the highway shaves ten minutes off my commute."
+        ],
+        "synonyms": [
+          "trim",
+          "cut",
+          "reduce"
+        ],
+        "commonMistake": "The pattern is 'shave X off Y' ('shaved 2 seconds off the build'). Don't say 'shaved the build of 2 seconds'.",
+        "etymology": "From Old English 'sceafan', meaning to scrape away thin layers.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "cut over",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ˌkʌt ˈoʊvər/",
+        "syllables": "cut o-ver",
+        "meaning": "To switch from an old system to a new one at a specific moment. 'Cutover' (noun) is that switch.",
+        "examples": [
+          "We'll cut over to the new database on Saturday night when traffic is lowest.",
+          "The cutover went smoothly, and no customers noticed."
+        ],
+        "synonyms": [
+          "switch over",
+          "transition",
+          "migrate"
+        ],
+        "commonMistake": "The verb is two words ('cut over'), but the noun is one ('the cutover'). Learners often mix them up.",
+        "etymology": "Originally an engineering and telecom term for transferring circuits from one line to another.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "fail over",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ˌfeɪl ˈoʊvər/",
+        "syllables": "fail o-ver",
+        "meaning": "To automatically switch to a backup system when the main one stops working. 'Failover' (noun) is the mechanism.",
+        "examples": [
+          "If the primary region goes down, traffic fails over to us-west within a minute.",
+          "We tested failover last quarter and found the DNS TTL was too long."
+        ],
+        "synonyms": [
+          "switch to backup",
+          "cut over (unplanned)",
+          "hand off"
+        ],
+        "commonMistake": "Don't confuse it with 'fall over', which in British English casual speech means 'crash'. As with 'cut over', the verb is two words and the noun is one ('failover').",
+        "etymology": "From 'fail' plus 'over', meaning to pass control over to another system on failure.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "backfill",
+        "level": "intermediate",
+        "pos": "verb/noun",
+        "ipa": "/ˈbækfɪl/",
+        "syllables": "back-fill",
+        "meaning": "To fill in missing past data after the fact, or to fill a role left empty by someone who moved or left.",
+        "examples": [
+          "Once the new column is live, we'll run a job to backfill it for existing users.",
+          "We're hiring a backfill for Marco since he moved to the infra team."
+        ],
+        "synonyms": [
+          "populate retroactively",
+          "fill in",
+          "replace"
+        ],
+        "commonMistake": "It is about past or existing gaps, not new data going forward. For people, it means replacing someone, not adding headcount.",
+        "etymology": "Originally construction: refilling a dug hole with earth.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "fine-tune",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˌfaɪn ˈtuːn/",
+        "syllables": "fine-tune",
+        "meaning": "To make small, careful adjustments to improve something that already mostly works.",
+        "examples": [
+          "We fine-tuned the retry thresholds after seeing too many false alerts.",
+          "She's still fine-tuning her presentation for Friday."
+        ],
+        "synonyms": [
+          "adjust",
+          "refine",
+          "calibrate"
+        ],
+        "commonMistake": "It implies small changes to something that already works. For big changes, use 'rework' or 'overhaul'. It is hyphenated as a verb.",
+        "etymology": "From adjusting a radio or instrument precisely to the right frequency.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      }
+    ],
+    "grammar": {
+      "topic": "Prepositions of time and place: in, on, at",
+      "minutes": 6,
+      "explanation": "Think of in, on and at as moving from big and general to small and exact. TIME: use IN for longer or general periods (months, years, seasons, centuries, parts of the day: in May, in 2026, in the morning, in two weeks). Use ON for specific days and dates (on Monday, on 3 March, on my birthday, on weekdays). Use AT for exact times and short points (at 9:30, at noon, at night, at the weekend in British English, at the end of the sprint). Exceptions: 'in the morning/afternoon/evening' but 'at night'; 'on Monday morning' (a specific day takes ON). Do not use a preposition before 'next', 'last', 'this', 'every', 'today', 'tomorrow' (say 'next week', not 'in next week'). PLACE: use IN for enclosed spaces or large areas (in the meeting room, in Berlin, in the repo, in the Slack channel). Use ON for surfaces, lines and many digital things (on the table, on the second floor, on the screen, on GitHub, on a call, on the website). Use AT for a specific point or location seen as a place of activity (at the office, at the desk, at the conference, at the top of the file, at this address). Examples: 'The release is scheduled on Friday at 4 p.m.' 'We moved to the new office in October.' 'I'll share my screen; the error is on line 42.' 'She works at Google in London.' 'Let's discuss it on the call at the end of the day.'",
+      "commonErrors": [
+        {
+          "wrong": "Let's meet in Monday.",
+          "right": "Let's meet on Monday.",
+          "why": "Use ON for days of the week and specific dates."
+        },
+        {
+          "wrong": "The stand-up starts on 10 a.m.",
+          "right": "The stand-up starts at 10 a.m.",
+          "why": "Use AT for exact clock times."
+        },
+        {
+          "wrong": "I will finish it in next week.",
+          "right": "I will finish it next week.",
+          "why": "No preposition before next, last, this, every, today, tomorrow."
+        },
+        {
+          "wrong": "I joined the company at 2021.",
+          "right": "I joined the company in 2021.",
+          "why": "Use IN for years, months and longer periods."
+        },
+        {
+          "wrong": "I saw your message in Slack in the night.",
+          "right": "I saw your message on Slack at night.",
+          "why": "Platforms usually take ON, and 'at night' is a fixed exception (but 'in the morning')."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "Our sprint review is ___ Thursday ___ 3 p.m.",
+          "answer": "on, at",
+          "explanation": "ON for a day of the week, AT for an exact time."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "I started working as a backend developer ___ 2019 and moved ___ Amsterdam ___ the summer.",
+          "answer": "in, to, in",
+          "explanation": "IN for years and seasons; 'move to' a place shows direction."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "The bug is ___ line 87 ___ the auth module; I pushed the fix ___ GitHub.",
+          "answer": "on, in, to",
+          "explanation": "ON for a line, IN for inside a module or file, 'push to' a platform or repo (but 'the code is on GitHub')."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "I'll send the report in tomorrow morning.",
+          "answer": "I'll send the report tomorrow morning.",
+          "explanation": "No preposition before 'tomorrow'."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "She is in the conference now, so she'll reply at the evening.",
+          "answer": "She is at the conference now, so she'll reply in the evening.",
+          "explanation": "AT for events and places of activity; IN for parts of the day (except 'at night')."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "We deploy in Fridays only at emergencies.",
+          "answer": "We deploy on Fridays only in emergencies.",
+          "explanation": "ON for days, including the plural for repeated days; 'in an emergency' or 'in emergencies' is the fixed phrase."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "Give a 1-2 minute stand-up update: what you did yesterday, what you plan today, and any blockers. Include at least three time expressions (a day, a clock time, a part of the day) and two place expressions (a file or line, a tool or platform).",
+        "tips": [
+          "Say each time phrase slowly and check it: day = ON, clock time = AT, month or part of day = IN.",
+          "Use one clear sentence per item (done, next, blocked) so the update stays under two minutes."
+        ],
+        "usefulPhrases": [
+          "Yesterday afternoon I fixed the issue in the payment service.",
+          "I'll pair with Priya at 2 p.m. on the migration.",
+          "I'm blocked on the API key; it should arrive by Wednesday."
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "Propose a release timeline for a new feature to your team: code freeze, QA, and go-live. Give specific dates, times and where things happen (staging, production, which channel announcements go in).",
+        "tips": [
+          "Use 'by' for deadlines (by Friday) and 'on' for the exact day (on Friday) and stress the difference.",
+          "Finish by asking for objections: 'Does anyone see a risk with this timeline?'"
+        ],
+        "usefulPhrases": [
+          "Code freeze is on the 12th at 6 p.m.",
+          "QA will run on staging during the second week.",
+          "We'll announce the release in the #releases channel."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Answer 'Walk me through your career so far.' Mention years, companies, cities and key projects in chronological order.",
+        "tips": [
+          "Use 'in' + year and 'at' + company: 'In 2021 I joined Stripe, at their office in Dublin.'",
+          "Link the steps with 'after that', 'then', 'currently' so the story sounds smooth, not like a list."
+        ],
+        "usefulPhrases": [
+          "I started my career in 2018 at a small fintech startup in Pune.",
+          "In my current role at X, I focus on backend performance.",
+          "After two years there, I moved on to a larger team."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Describe a production incident you handled: when it happened, where the problem was in the system, how you found it, and what you changed afterward.",
+        "tips": [
+          "Use the STAR order (Situation, Task, Action, Result) and keep the Situation part to 2-3 sentences.",
+          "Be precise with place words: 'in the database', 'on the load balancer', 'at the API gateway'."
+        ],
+        "usefulPhrases": [
+          "It happened on a Friday evening, at around 7 p.m.",
+          "We traced the issue to a slow query in the orders table.",
+          "Since then, we've added alerts at the gateway level."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Explain a tech topic simply to a non-technical friend: what happens when you type a website address and press Enter (DNS, server, browser). Use an everyday analogy.",
+        "tips": [
+          "Pick one analogy (for example, a phone book and a post office) and keep using it the whole way through.",
+          "Avoid jargon; if you must use a term like 'server', explain it in one short sentence."
+        ],
+        "usefulPhrases": [
+          "Think of it like looking up a phone number in a contact list.",
+          "The website lives on a computer somewhere in a data center.",
+          "In a fraction of a second, the page arrives on your screen."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Talk about your typical weekday and weekend routine: when you wake up, where you work, when you exercise, and what you do in the evenings.",
+        "tips": [
+          "Contrast weekday and weekend clearly: 'On weekdays... but at the weekend / on weekends...'.",
+          "Use frequency words (usually, sometimes, rarely) to sound more natural."
+        ],
+        "usefulPhrases": [
+          "On weekdays I usually start work at around 9.",
+          "I work from home on Mondays and at the office the rest of the week.",
+          "In the evenings I like to go for a run in the park."
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a short Slack message (4-5 sentences) to reschedule a meeting: say when it was, why you need to move it, and suggest two new time slots with the day, the time and the place or call link.",
+        "tip": "Check every time phrase: ON + day or date, AT + clock time, and no preposition before 'next' or 'tomorrow'."
+      },
+      {
+        "prompt": "Write a 100-word 'About me' paragraph for your LinkedIn or a conference profile, covering where you work, where you are based, when you started in tech, and what you focus on.",
+        "tip": "Use 'at' + company, 'in' + city or country and 'in' + year; read it aloud once to catch missing or extra prepositions."
+      }
+    ]
+  }
+}
