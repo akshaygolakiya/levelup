@@ -1,0 +1,1094 @@
+{
+  "schema": 1,
+  "date": "2026-12-18",
+  "generatedAt": "2026-12-18T04:53:40.368Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "4d924a7bf2",
+        "tldr": "During a Discord outage, recovery is slowed by retry storms from client features with custom retry behaviour and from bots that don't necessarily respect backoff. Services still scaling up and caches still refilling cannot absorb the excess traffic, so they keep falling over.",
+        "beforeYouRead": [
+          {
+            "term": "Load shedding",
+            "explain": "Deliberately rejecting some incoming requests when a system is overloaded, so the remaining capacity can serve the rest instead of everything failing."
+          },
+          {
+            "term": "Thundering herd",
+            "explain": "Many clients hit a service at the same moment, often all retrying after a failure. The burst can knock the service over again just as it starts to recover."
+          },
+          {
+            "term": "Backoff headers",
+            "explain": "Server responses that tell a client to wait before retrying, so retries spread out over time instead of piling up."
+          },
+          {
+            "term": "Shard",
+            "explain": "One partition of a larger system or dataset. Heavy traffic concentrated on a single shard can overload that shard."
+          }
+        ],
+        "keyIdeas": [
+          "The article lists four example outage triggers: a bad change rolled out by continuous deployment melting the API pods, a database operation melting the databases, a game that is 'really popping off' melting a particular shard, and a datacenter power outage melting the servers.",
+          "In the example scenario, availability is at 80% and dropping, and a thundering herd forms as traffic gets retried.",
+          "Most client requests respect backoff headers, but some features do something custom that can make millions of Discord clients retry continuously.",
+          "Discord has many bot callers, and they do not necessarily respect backoffs, which adds more pressure on the system.",
+          "Even after the fix is enabled, recovery is slow because traffic is unexpectedly erratic, with periodic retry storms or one endpoint's request rate climbing without end.",
+          "Recovery needs time: services must scale up and become healthy, caches must refill, and clients must become happy again. During that window, the sheer volume of traffic keeps making services fall over."
+        ],
+        "seniorLens": "The key point is that enabling the fix is not the same as recovering. With retry storms, caches that still need refilling, and services still scaling up, the system keeps falling over even after the fix is in place. The article names two sources of retry traffic that do not reliably follow backoff: client features with custom retry behaviour, and bots. The title suggests Discord responds by shedding the 'right' traffic on the server side, but the excerpt stops before describing how. The prioritisation scheme, the thresholds, and their trade-offs cannot be judged from this text, so read the full post before drawing conclusions about the design.",
+        "whyItMatters": "An outage can last well beyond the moment the fix is enabled because of retries and recovery effects such as scaling up and refilling caches. Planning only for the initial failure leaves you without tools for the recovery phase.",
+        "forYou": "Check every place your frontend or SDK retries a request, and make sure each one honours the server's backoff signals instead of using custom retry logic. When you design an API, assume some callers, such as bots, will ignore backoff. Plan what the server should reject when it is overloaded.",
+        "questions": [
+          "Which two groups of callers does the article say can generate continuous retries despite backoff headers?",
+          "Name three things the article says need time before recovery completes, even after the fix is enabled."
+        ],
+        "tags": [
+          "reliability",
+          "load-shedding",
+          "incident-response",
+          "retries"
+        ],
+        "verifyNotes": "tldr: replaced 'clients that ignore backoff' with client features using custom retry behaviour; replaced the unsupported 'extra load as services scale up' with the source's point that excess traffic keeps knocking over recovering services. Shard definition: removed the unsupported 'rest of the system stays healthy'. keyIdeas: aligned trigger wording and 'clients become happy again' with the source. seniorLens: 'fix enabled' instead of 'bad change gone'; marked the server-side shedding as suggested by the title rather than stated in the text; removed 'cannot control'. Questions: reworded Q2 to match the source. Note: the corrected tldr runs to three sentences, so it breaks the two-sentence limit and needs one more cut.",
+        "kind": "deep",
+        "title": "Shed the Load: How Discord Sheds the Right Traffic When Things Go Wrong",
+        "source": "Discord Blog",
+        "url": "https://discord.com/blog/how-discord-sheds-the-right-traffic-when-things-go-wrong",
+        "track": "systems",
+        "publishedAt": "2026-12-17T00:00:00.000Z",
+        "minutes": 2,
+        "whySelected": "A concrete production design for request tiering and tier-aware circuit breakers, showing how Discord degrades gracefully under overload."
+      },
+      {
+        "id": "ac34910a54",
+        "tldr": "Cloudflare measured named-crawler traffic across its network and found that 32% of requests in November 16-29, 2026 got an answer the crawler already had. Stuck loops, unchanged files, and robots.txt re-reads have fixes today, but unchanged pages, gone, blocked, or moved addresses, and desirable loops need information crawlers don't have.",
+        "beforeYouRead": [
+          {
+            "term": "Conditional request / 304 Not Modified",
+            "explain": "The client sends a validator from its last fetch, such as an ETag or Last-Modified date. If nothing has changed, the server replies 304 Not Modified instead of resending the whole response."
+          },
+          {
+            "term": "ETag and Last-Modified",
+            "explain": "HTTP validators that identify a version of a resource. They only help if they reflect real content changes rather than when the page was generated."
+          },
+          {
+            "term": "robots.txt",
+            "explain": "A file at a site's root that tells crawlers what they may fetch. The standard allows crawlers to keep a copy for up to 24 hours."
+          },
+          {
+            "term": "Content fingerprint",
+            "explain": "A short one-way hash of a page's cleaned-up text. It lets you test whether the content changed without storing the text itself."
+          },
+          {
+            "term": "Named crawler / Web Bot Auth",
+            "explain": "A named crawler is a bot that identifies itself and can be tied to its operator, for example through published IP ranges or Web Bot Auth signatures. Requests that only claim a crawler's name are not counted."
+          }
+        ],
+        "keyIdeas": [
+          "In November 16-29, 2026, 32% of named-crawler requests and 22% of response bytes were redundant. Of every 100 requests, 14 were loops (the same address requested again within a minute), 11 were unchanged pages or files, 6 were repeat requests to addresses already reported as gone, blocked, or moved, and the rest were robots.txt re-reads. The October 12-25 measurement showed the same.",
+          "About a third of search crawlers' requests were redundant, whether or not the search was AI-powered, versus 17% for training crawlers, which mostly collect a page once.",
+          "Loops are concentrated. Of about 714,000 looping crawler-site pairings in the sample, the top 100 sent 51% of the repeats and the top 1,000 sent 85%. One crawler that checks ad landing pages requested the same 2,273 addresses nearly 15 million times in a day, about once every 13 seconds per address, though Cloudflare's cache answered almost all of them.",
+          "Across about 600,000 crawler return visits, the rate at which crawlers found a page unchanged was within about 1.5 points of the rate for any visitor at a similar interval. The rate was 64% within an hour, 22% after three days to a week, and three in ten overall. This does not show that crawler schedules lack logic, only that crawlers cannot tell beforehand whether a page has changed.",
+          "In the sample, Cloudflare answers 71% of redundant requests from its cache or rules, so only 29% reach the site's server. Web pages are often dynamic or personalised and are cached only when a site turns that on, so 79% of unchanged pages reach the server.",
+          "Conditional requests return a 304 nine times in ten for static files but only about one time in ten for pages. Only 16% of pages sent to crawlers carry a Last-Modified date, and about 60% of those dates are stamped within five seconds of the request, so they record generation time rather than the last content change.",
+          "The figures are a floor. A repeat counts only when the earlier request is visible, and history starts 11 days before the window. Also, fingerprints of the same page taken less than a minute apart differed about three times in ten, so some unchanged pages look changed. Unchanged pages plus gone, blocked, or moved addresses alone are about 9% of requests."
+        ],
+        "seniorLens": "The method is careful. It counts only repeats it can prove one by one. It excludes changed content, 304 replies, temporary redirects, and retries after a 429 or a server error. It also tested each rule first: after a 403 or 404, the same crawler's next request within a week got a normal page about 1% of the time or less. The gap between files and pages is the key finding. Conditional requests already work for static files, but only 16% of pages sent to crawlers carry a Last-Modified date, and most of those are stamped at generation time, which defeats conditional requests. Caching HTML is the obvious fix, but pages are often dynamic or personalised, so it is only safe where the content is not personalised. Fingerprints differ about three in ten times within a minute, which makes the 'unchanged' figure conservative. Note who wrote this: Cloudflare is quantifying the problem its own insights are meant to address, and it says it has not yet measured how many repeat visits those insights save. Treat this post as a baseline, not proof of the remedy. Finally, some loops are legitimate, such as tracking a live score or price, so a blunt rate limit may break valid use.",
+        "whyItMatters": "When a response isn't cached, redundant crawling costs the origin to serve it, spends crawler budget, and risks getting the crawler blocked, all without making AI answers any fresher. For web pages, missing or misleading Last-Modified dates mean conditional requests rarely help.",
+        "forYou": "Audit your server-rendered pages. Send true validators, either an ETag or a Last-Modified date that reflects actual content changes rather than render time, so conditional requests can return 304. Cache HTML where it is safe, and use rate-limiting rules to stop stuck bot loops. If you write a crawler, send conditional requests, keep robots.txt for up to a day, remember 403, 404, 410, 301, and 308 responses, and make the crawler verifiable with Web Bot Auth.",
+        "questions": [
+          "What share of named-crawler requests and of response bytes were redundant, and how did the share differ between search and training crawlers?",
+          "Why do conditional requests return a 304 about nine times in ten for static files but only about one time in ten for web pages?"
+        ],
+        "tags": [
+          "http-caching",
+          "crawlers",
+          "cdn",
+          "web-performance"
+        ],
+        "verifyNotes": "tldr: 'loops' changed to 'stuck loops'; added robots.txt re-reads to the fixable group and desirable loops to the group needing new information; the information needed is not only change data. keyIdeas: added the loop definition, the note that Cloudflare's cache absorbed the ad-crawler loop, the caveat that crawler schedules may still have logic, that the 71%/29% figures come from the sample, and the generation-time meaning of Last-Modified. seniorLens: replaced 'most pages carry no validator' (ETags were not measured) with the 16% Last-Modified figure; 429 and server-error exclusions refer to retries; also excludes changed content; 'insights product' changed to 'insights'. whyItMatters: removed the unsupported 'much of it comes from sites' signals'; added 'when not cached' and blocking risk.",
+        "kind": "deep",
+        "title": "So much crawling goes to waste. We looked at how to make it smarter.",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/crawler-waste-freshness/",
+        "track": "systems",
+        "publishedAt": "2026-12-16T14:00:00.000Z",
+        "minutes": 12,
+        "whySelected": "Measured data showing about a third of crawler fetches are redundant, with the HTTP caching and revalidation mechanics behind it."
+      },
+      {
+        "id": "5a24afdabc",
+        "tldr": "Meta describes a six-step framework for anonymising free-form text, such as Facebook Group posts, before using it to train generative AI models. It combines ML- and LLM-based identifier detection, LLM-assisted risk assessment, synthetic replacement and an independent residual-risk measurement against a 'motivated intruder' model.",
+        "beforeYouRead": [
+          {
+            "term": "Anonymization (legal sense)",
+            "explain": "Under many privacy laws, data counts as anonymous only if a person can no longer be identified by any means reasonably likely to be used. This applies to the data alone and to the data combined with other available information."
+          },
+          {
+            "term": "Structured vs unstructured data",
+            "explain": "Structured data sits in tables with schematised fields, such as payroll or census records. Unstructured data is free-form text, images, audio and video, where identifying details can appear anywhere and depend on context."
+          },
+          {
+            "term": "Direct vs indirect identifiers",
+            "explain": "Direct identifiers identify someone on their own, such as full names, phone numbers and email addresses. Indirect identifiers, such as partial names, imprecise locations, dates of birth and ages, become identifying only in combination or in context."
+          },
+          {
+            "term": "k-anonymity",
+            "explain": "An established anonymisation technique for structured data. Meta chose its 100-person group-size threshold to align with it."
+          },
+          {
+            "term": "Named entity recognition (NER)",
+            "explain": "A model that finds and labels exact spans of text as entity types. Here the entity types are personal identifiers."
+          }
+        ],
+        "keyIdeas": [
+          "The pipeline has six steps: remove structured metadata, detect potential identifiers, assess identifiability risk, remove or replace identifiable information, measure residual identifiability, and ring-fence the anonymised data.",
+          "Detection most often uses PriNER, an in-house fine-tuned GLiNER model. Its backbone is mmBERT, an encoder-only model trained on over 1,800 languages. PriNER detects 31 identifier types across 63 languages and uses surrounding context rather than only fixed patterns.",
+          "PriNER is less compute-intensive than LLM inference. Meta says it performs as well as or better than leading tools on Facebook and Instagram content across most languages and use cases. Meta can also deploy a fine-tuned OpenAI Privacy Filter, in-house regex libraries and LLM-based detectors in combination with PriNER, choosing the configuration per dataset.",
+          "The risk rule: if the combination of identifiers could narrow someone down to fewer than 100 people, the identifiers must be removed or replaced. LLMs estimate the group size because measuring exact population sizes is infeasible.",
+          "Inherently public information that is already generally available off Meta's platforms is left in place. This covers public figures in a public context, widely available public media and business details. In the worked example, 8 of 14 detected spans were judged identifiable. The other six were either public (court and club details) or too generic once other identifiers were replaced ('Houston', '34').",
+          "Replacement with synthetic data is preferred over deletion or redaction. No one's known PII is used for replacement, and the original-to-replacement mapping is deleted so the change cannot be reversed. Quality is checked on axes including context preservation, semantic consistency, factuality and coherence.",
+          "Residual Identifiability Risk (RIDR) is measured independently and must fall below a threshold. It models a motivated intruder who has obtained the entire anonymised dataset. Remaining real identifiers must be rare enough, or hidden among a high enough ratio of fakes, that identifying even one person costs far more than it is worth."
+        ],
+        "seniorLens": "The weakest link is step 3. Group size is estimated by an LLM, and the authors admit this check is inherently imprecise. The pipeline's safety therefore leans on step 5 catching errors from steps 1–4, which makes the independent measurement the real control. The provided text does not state the RIDR threshold, how the intruder's success rate is estimated, or what 'ring-fencing' involves, so the strength of the guarantee cannot be judged from this excerpt. The design also has a deliberate trade-off. Synthetic replacement improves training realism and hides any missed PII among fakes. However, it risks injecting factual errors or flattening regional patterns, which is why the factuality and context-preservation axes exist. The public-information exemption is a judgement call that could go wrong at the edges, for example private details about a semi-public person. The group-size check is applied per piece of content, while the legal standard also covers combination with other available information. The excerpt addresses linkage by stripping account metadata and by the dataset-level RIDR test, but it does not say how external data sources are accounted for. Finally, 'as well or better... across most languages and use cases' leaves open some cases where PriNER may underperform.",
+        "whyItMatters": "Unstructured data cannot be anonymised with 100% accuracy, so any team training on user-generated text needs measurable, layered controls rather than a single redaction pass. This framework shows one concrete way to set and test such a bar at scale.",
+        "forYou": "If you log, store or train on user text such as support tickets, chat or reviews, follow the same pattern. Strip linking metadata first, detect PII with context-aware tools rather than regex alone, decide what actually identifies someone, and replace consistently. Then measure what slipped through instead of assuming the detector worked. The 'motivated intruder' framing also works well for threat-modelling data exports and analytics datasets.",
+        "questions": [
+          "What group-size threshold triggers removal or replacement of identifiers, and which structured-data technique is it aligned with?",
+          "Why does Meta prefer synthetic replacement over redaction, and what happens to the mapping between original and replacement?"
+        ],
+        "tags": [
+          "privacy",
+          "anonymization",
+          "machine-learning",
+          "data-engineering"
+        ],
+        "verifyNotes": "Removed the unsourced k-anonymity definition. Changed 'cheaper' to 'less compute-intensive'. Clarified that OPF, regex and LLM detectors are optional and configured per dataset rather than always running. Explained why 6 of 14 spans were kept, since the draft implied all were public. Added the 'far higher than it is worth' wording and the RIDR threshold. Corrected the seniorLens claim that metadata stripping handles the legal 'combination' standard, and softened the inference that PriNER is worse in some languages.",
+        "kind": "deep",
+        "title": "A Framework for Anonymizing Unstructured Data",
+        "source": "Meta Engineering",
+        "url": "https://engineering.fb.com/2026/12/16/security/a-framework-for-anonymizing-unstructured-data/",
+        "track": "systems",
+        "publishedAt": "2026-12-17T00:30:37.000Z",
+        "minutes": 30,
+        "whySelected": "Explains Meta's techniques for de-identifying free text and media, a hard data-engineering problem with real privacy and utility trade-offs."
+      },
+      {
+        "id": "427aecc805",
+        "tldr": "Go and Rust both beat Python, PHP and Ruby largely because they compile to native code and are statically typed. They differ in when they pay their costs: Rust pays at compile time through the borrow checker and LLVM, while Go pays at runtime through a bundled garbage collector and scheduler.",
+        "beforeYouRead": [
+          {
+            "term": "Interpreted vs compiled",
+            "explain": "Python translates source into bytecode and runs it through an interpreter loop written in C each time the program runs. Go and Rust translate to native machine instructions once, at build time."
+          },
+          {
+            "term": "Static vs dynamic typing",
+            "explain": "With dynamic types, the runtime must look up and check types on every operation, unwrap the raw values and rewrap the result. With static types, the compiler knows a field's type and byte offset, so `user.age + 1` becomes a load and a single ADD instruction."
+          },
+          {
+            "term": "Stack vs heap",
+            "explain": "The stack holds a function's local variables and is freed automatically when the function returns. The heap holds data that grows at runtime or outlives its function. It needs an allocator, and something, such as compiler-inserted cleanup code or a garbage collector, has to free it."
+          },
+          {
+            "term": "Ownership and borrowing (Rust)",
+            "explain": "Every Rust value has exactly one owner and is freed when that owner goes out of scope. References 'borrow' a value without owning it, and the borrow checker rejects code that could leave a dangling pointer."
+          },
+          {
+            "term": "Data race",
+            "explain": "Two or more tasks access the same memory at the same time without coordination, and at least one of them is writing. The result can be corrupted state or crashes."
+          }
+        ],
+        "keyIdeas": [
+          "When Anthropic moved its Messages API from Python to Rust, CPU per request dropped by about 70% and memory per request by over 80%. In Laravel Cloud benchmarks, Laravel PHP handled 97 req/s, Laravel Go 1,294 req/s and Laravel Rust 1,774 req/s.",
+          "In the same benchmarks, Laravel Rust's cold build took about 3x longer: 3m 1s versus 1m 4s for Laravel Go. Rust runs borrow checking in rustc and then heavy LLVM optimisation passes. Go uses its own compiler, cmd/compile, skips LLVM and has a small grammar. `cargo check` skips LLVM and finishes much faster than `cargo build`, which shows how much time LLVM adds.",
+          "Rust ships a bare binary with no runtime, so it can be built as a shared library and loaded into C programs such as Postgres (see pgrx). Go's runtime breaks inside Postgres because Postgres forks a process per connection and fork() copies only the calling thread, so the runtime's background threads are lost. Go's -buildmode=c-shared boots the full runtime in the host process, and every C-to-Go call must cross that boundary, which is expensive.",
+          "Go uses escape analysis: a variable whose address leaves its function is moved to the heap, and `go build -gcflags=-m` shows these decisions. The equivalent Rust code fails with error E0515, 'cannot return reference to local variable'.",
+          "Go's concurrent mark-and-sweep GC briefly freezes application code, usually for under a millisecond. By default the heap grows to about 2x live memory before collection, tunable via GOGC, which trades RAM for less CPU. If an app allocates fast enough, Go pauses application code to help with marking.",
+          "Discord wrote in 2020 about migrating its Read States service from Go 1.9.2 to Rust. The service held an in-memory cache of millions of entries, and latency and CPU spiked every two minutes. The cause was that Go forces a GC cycle at that interval even if the heap has not doubled, rescanning all live cached pointers.",
+          "OS threads typically reserve 1 MB to 8 MB each, and Rust's std::thread::spawn defaults to a 2 MB stack. 10,000 threads would ask for 20 GB of virtual stack and would hit the per-process thread limit first. The external Tokio crate schedules async tasks onto a small thread pool at a few hundred bytes per task. Rust's borrow checker allows many readers or one writer, so it rejects two concurrent writers (E0499) and forces a Mutex."
+        ],
+        "seniorLens": "The headline numbers come from a rewrite and a framework benchmark, not pure language benchmarks. A rewrite can also change architecture, and the article does not isolate those effects, so treat ~70% and ~13–18x as upper-bound anecdotes rather than an expected gain. The real decision is where you want to pay. Rust's roughly 3x longer cold build hits CI and iteration speed. Go costs extra RAM, about 2x live heap by default, plus tail-latency risk when the heap holds many long-lived pointers. The Discord case is a specific failure mode: a large, pointer-heavy in-memory cache combined with forced periodic GC. It involves Go 1.9.2 and a 2020 write-up, so verify the behaviour on your current Go version before citing it. Go's runtime also limits embedding, since it assumes it owns the process, which matters for database extensions and FFI-heavy work. Rust's concurrency safety is enforced at compile time, but async via Tokio is an external dependency, and you still manage async/await yourself. The provided text cuts off before covering Go's goroutine and data-race story, so the concurrency comparison here is one-sided.",
+        "whyItMatters": "Choosing between Go and Rust is mostly about where costs land: build time and developer effort versus runtime memory and latency spikes. Knowing the mechanisms lets you predict which one fits a given workload instead of relying on benchmark headlines.",
+        "forYou": "For typical web services, Go's fast builds and built-in scheduler make it a reasonable default. Watch heap size, GOGC and large pointer-heavy caches if p99 latency matters. Consider Rust when memory and CPU per request dominate cost, or when you need to embed code in another process, such as a Postgres extension via pgrx. Try `go build -gcflags=-m` and `cargo check` on small projects to see these mechanisms directly.",
+        "questions": [
+          "Why does a Go library break when loaded inside Postgres, and what does fork() have to do with it?",
+          "What caused Discord's latency and CPU spikes every two minutes in its Go Read States service?"
+        ],
+        "tags": [
+          "go",
+          "rust",
+          "performance",
+          "memory-management"
+        ],
+        "verifyNotes": "Softened the tldr's causal claim to 'largely because', matching the source's 'a big part'. Fixed the stack/heap entry: heap memory is not always freed 'explicitly', since Go uses a GC. Attributed build times and req/s to Laravel Go and Laravel Rust specifically. Added the missing reasons: lost background threads after fork() and the C-to-Go boundary cost. Corrected Discord '2020 ran Go 1.9.2' to a 2020 write-up about migrating from Go 1.9.2 to Rust. Noted Tokio is an external crate. Changed '3x build time' to 'roughly 3x longer cold build'.",
+        "kind": "deep",
+        "title": "Go vs Rust: What happens under the hood",
+        "source": "PlanetScale",
+        "url": "https://planetscale.com/blog/go-vs-rust",
+        "track": "databases",
+        "publishedAt": "2026-12-16T00:00:00.000Z",
+        "minutes": 16,
+        "whySelected": "Compares Go and Rust runtimes, memory management and concurrency at the level that drives infrastructure rewrite decisions."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "8500004188",
+        "tldr": "While the vault was unlocked, 1Password's inline autofill menu let any web page extract saved names, email addresses and the first and last four digits of every saved card, with no user interaction and with the page's field and the menu hidden. Card and name leaks are fixed (8.12.48.25 and 8.12.50.20), but email addresses still leak on default settings unless you turn off 'Show emails and usernames in autofill suggestions'.",
+        "keyIdea": "A closed shadow root hides the menu's content, but not its size. Because the menu filters as you type, a page can write guesses into its own field and use the browser's element-at-a-point lookup to check whether the menu is still showing. That turns visibility into a yes/no oracle and brute-forces saved values one character at a time, one rendering frame per guess, recovering 3 cards' digits in about 15 seconds.",
+        "whyItMatters": "Isolation that hides content but still exposes layout side effects like height can be turned into a data leak, so features that filter on secret values need threat modelling beyond 'the page can't read the DOM'.",
+        "tags": [
+          "security",
+          "side-channel",
+          "browser-extensions"
+        ],
+        "verifyNotes": "Clarified that the hidden field is the page's own and that email leaks are on default settings; otherwise clean.",
+        "kind": "quick",
+        "title": "1Password autofill leaked name, email and partial card numbers",
+        "source": "Hacker News",
+        "url": "https://www.terra.security/blog/1leak-1password-autofill-leak",
+        "track": "general",
+        "publishedAt": "2026-12-17T17:43:42.000Z",
+        "minutes": 5,
+        "whySelected": "A password-manager autofill leak that shows how browser extension and DOM trust boundaries fail."
+      },
+      {
+        "id": "867f4f31e3",
+        "tldr": "PHP's shell escaping (escapeshellcmd(), mail()'s fifth argument, and to a lesser degree escapeshellarg()) can leave shell metacharacters unescaped when PHP or the shell interprets bytes in a multibyte charset whose trail bytes include ASCII, such as GBK, GB18030, Big5 or Shift_JIS. If request-controlled data reaches these functions, an unauthenticated attacker may run arbitrary commands as the PHP user; patched in 8.2.37, 8.3.38, 8.4.29, 8.5.14 and 8.6.1.",
+        "keyIdea": "Escaping is only correct if the escaper and the interpreter tokenise bytes the same way. Under a zh_CN.gbk locale, PHP treated 0xB5 0x7C as one character and copied the 0x7C pipe through unescaped, while a byte-tokenising shell saw a pipe. Charset mismatches also break escaping: on POSIX a locale-aware bash can let a lead byte swallow PHP's escaping backslash, and on Windows code-page conversion can turn a trail byte into a standalone metacharacter or let a lead byte swallow the ^ or \" PHP emitted. The fix stops relying on the two sides agreeing on the charset, though a locale-aware shell using a different charset from PHP is still not fully protected on FreeBSD, older macOS, or glibc bash in EUC-TW.",
+        "whyItMatters": "Any application that passes request data to escapeshellcmd() output it executes, or to mail()'s additional_parameters with a shell-based sendmail_path, on a system using a legacy multibyte locale or a double-byte Windows ANSI code page can be exposed to remote command execution.",
+        "tags": [
+          "security",
+          "php",
+          "command-injection"
+        ],
+        "verifyNotes": "Cut tldr to 2 sentences and qualified the exploit claim (requires request-controlled data; 'may'). Fixed escaped characters: backslash on POSIX, ^ or \" on Windows. Added the Windows trail-byte-to-metacharacter case. Added the source's residual-risk caveats for the fix. Removed the unsupported 'avoid shell strings entirely' advice. Changed 'double-byte locale' to 'multibyte' (GB18030 and EUC-TW use 4-byte characters) and added the shell-based sendmail_path condition.",
+        "kind": "quick",
+        "title": "CVE-2026-128988: PHP shell escaping bypass legacy charsets – command injection",
+        "source": "Hacker News",
+        "url": "https://github.com/php/php-src/security/advisories/GHSA-8w5p-3fr7-83xp",
+        "track": "general",
+        "publishedAt": "2026-12-17T14:22:02.000Z",
+        "minutes": 12,
+        "whySelected": "A command injection caused by legacy charsets defeating shell escaping, a subtle encoding-level bug class."
+      },
+      {
+        "id": "296ce9d0dc",
+        "tldr": "Common ways to supply secrets, such as .env files, environment variables and Kubernetes Secrets, plus the habit of sharing credentials across apps, leave gaps in storage, access control and rotation that motivate a dedicated secrets manager like HashiCorp Vault. Kubernetes Secrets are only base64-encoded and, by default, stored unencrypted in etcd unless encryption at rest is enabled.",
+        "keyIdea": "Secrets management covers the whole lifecycle: create, store, distribute, rotate and revoke. Deleting a leaked secret from a file doesn't revoke it, because it stays in Git history and may still be live. Shared credentials make rotation risky and make it hard to tell which application made a given database request.",
+        "whyItMatters": "Over 543,000 working credentials were exposed via public GitHub repositories in 2026, and a leaked database password or cloud key can give an attacker access to real systems.",
+        "tags": [
+          "security",
+          "devops",
+          "secrets-management"
+        ],
+        "verifyNotes": "Reworded so shared credentials are described as a practice, not a delivery method; otherwise clean.",
+        "kind": "quick",
+        "title": "How Modern Apps Manage Passwords, API Keys, and Secrets",
+        "source": "Neo Kim System Design",
+        "url": "https://newsletter.systemdesign.one/p/hashicorp-vault-explained",
+        "track": "systems",
+        "publishedAt": "2026-12-17T12:23:02.000Z",
+        "minutes": 13,
+        "whySelected": "A practical overview of secrets management patterns (vaults, rotation, injection) that every backend engineer needs."
+      },
+      {
+        "id": "fa7ca76813",
+        "tldr": "Fanout spreads work from one source to many destinations (broadcasting events, partitioning a workload or expanding a request into downstream calls), fan-in merges work from many sources, and scatter-gather combines the two. Fanout multiplies backend load, ties latency to the slowest required branch, and compounds failure probability when every branch is mandatory.",
+        "keyIdea": "Parallelism cuts elapsed time but not total work. 1K requests per second times 20 downstream calls is about 20K calls per second before retries. Calls of 40, 80 and 300 ms take about 300 ms in parallel versus 420 ms sequentially. Fifty mandatory calls at 99% success each all succeed only about 60% of the time, so a gather step needs an explicit contract for which inputs are required and how incomplete results are represented.",
+        "whyItMatters": "Fanout determines your backend load, your tail latency and your end-to-end reliability, and retrying a whole operation after a branch fails can repeat successful calls and make recovery from overload harder.",
+        "tags": [
+          "system-design",
+          "distributed-systems",
+          "latency"
+        ],
+        "verifyNotes": "Merged tldr into 2 sentences. Reworded the retry claim to match the source ('makes recovery harder').",
+        "kind": "quick",
+        "title": "FanOut and FanIn: Two Shapes of Distribution",
+        "source": "ByteByteGo",
+        "url": "https://blog.bytebytego.com/p/fanout-and-fanin-two-shapes-of-distribution",
+        "track": "systems",
+        "publishedAt": "2026-12-17T16:30:41.000Z",
+        "minutes": 13,
+        "whySelected": "Clear coverage of fan-out and fan-in distribution patterns, a core building block in system design."
+      },
+      {
+        "id": "883d468a91",
+        "tldr": "OpenCode v2.6.0 moves its desktop app and embedded Web UI from Electron and SolidJS to Rust on Rune, claiming up to 100x faster performance, as low as 40 MB CPU / 90 MB GPU in Windows Task Manager, and up to 40% smaller installers. It also adds experimental plain-JavaScript Psychoscript GUI plugins, two levels of subagent nesting by default, and auto-compaction for 1M-context Claude models near 367k tokens.",
+        "keyIdea": "Leaving Electron comes with breaking changes. Existing GUI plugins now run on Psychoscript and need updating, including new import paths. The Web UI now requires browsers that support WebAssembly JSPI (Chrome/Edge 137+, Firefox 153+, Safari 27+). Cookie-based session pairing is removed. When the browser feature is enabled, a separate ~134–186 MB browser engine downloads in the background shortly after launch.",
+        "whyItMatters": "It is a concrete case of replacing Electron with a native runtime: claimed lower memory use and smaller installers, paid for with plugin updates, newer browser and platform requirements, and auth changes for users and integrators.",
+        "tags": [
+          "desktop",
+          "electron",
+          "rust"
+        ],
+        "verifyNotes": "Merged tldr into 2 sentences. Marked Psychoscript plugins as experimental. Clarified that existing plugins need updating (imports) rather than a full migration. Added 'shortly after launch'. Removed the unsupported 'Electron's convenience' framing, marked the performance gains as claimed, and replaced 'minimum-platform bumps' with stated requirements.",
+        "kind": "quick",
+        "title": "Goodbye Electron: Native desktop and web on Rune",
+        "source": "Hacker News",
+        "url": "https://opencode.ai/changelog/v2.6.0",
+        "track": "general",
+        "publishedAt": "2026-12-17T15:01:06.000Z",
+        "minutes": 19,
+        "whySelected": "A widely discussed alternative to Electron for native desktop and web apps, with clear trade-offs for frontend architecture."
+      },
+      {
+        "id": "773bfe3304",
+        "tldr": "Google suspended a two-person Riga startup's entire GCP project over a suspected Gemini terms violation (section 17, which bars using Google's AI services or their output to build a competing product or model, and bars reverse engineering them), taking down Cloud Run, Firestore, Firebase Auth, Secret Manager and every other API with CONSUMER_SUSPENDED. Because some voice-agent traffic already ran on Azure and agent configs were exported to git, calls were restored 72 minutes after the author woke up; the project was reinstated the same evening, two hours after a Hacker News post, but until then Firebase Auth logins and months of call history were inaccessible.",
+        "keyIdea": "A backup in the same cloud account protects you from yourself, not from the provider; a second vendor only helps if it already takes real traffic, and while data can be rebuilt from other sources, users' ability to log in cannot.",
+        "whyItMatters": "Account-level suspension is a failure mode where nothing breaks but every service, including Firestore point-in-time recovery and Secret Manager, becomes unreachable at once, so backups and recovery paths must live outside the provider account.",
+        "tags": [
+          "disaster-recovery",
+          "cloud",
+          "multi-cloud"
+        ],
+        "verifyNotes": "Clarified section 17 wording (competing product or model; reverse engineering the services); replaced 'founder' with 'author' (founder role not stated); specified reinstatement came two hours after the HN post; tightened keyIdea auth claim to match source.",
+        "kind": "quick",
+        "title": "Google suspended our whole GCP project on a suspected Gemini terms violation",
+        "source": "Hacker News",
+        "url": "https://canarics.com/blog/google-suspended-our-gcp-project",
+        "track": "general",
+        "publishedAt": "2026-12-17T16:45:43.000Z",
+        "minutes": 5,
+        "whySelected": "A cautionary cloud story about single-provider account risk and automated enforcement shutting down a whole project."
+      },
+      {
+        "id": "30b326073a",
+        "tldr": "Using Lean 4, the post defines a length-indexed Vect type so that zipWith rejects mismatched lengths at compile time, rather than at run time as Python's zip(strict=True) or Rust's itertools zip_eq do. Unlike Rust const generics, the length need not be a compile-time constant and can come from a run-time argument; type-level arithmetic also lets duplicate return Vect α (2 * n).",
+        "keyIdea": "Dependent types let types depend on values, so invariants such as equal lengths or doubled lengths become compile-time type errors instead of run-time exceptions or panics, even when the values are only known at run time.",
+        "whyItMatters": "It shows how a type system can make whole classes of bugs, such as length mismatches and out-of-bounds access, impossible to represent rather than merely handled safely.",
+        "tags": [
+          "type-systems",
+          "lean",
+          "programming-languages"
+        ],
+        "verifyNotes": "clean",
+        "kind": "quick",
+        "title": "A Lean introduction to dependent types",
+        "source": "Eli Bendersky",
+        "url": "https://eli.thegreenplace.net/2026/a-lean-introduction-to-dependent-types/",
+        "track": "backend",
+        "publishedAt": "2026-12-17T01:56:00.000Z",
+        "minutes": 14,
+        "whySelected": "A concise introduction to dependent types in Lean 4, broadening type-system knowledge."
+      },
+      {
+        "id": "8b76ba3d5b",
+        "tldr": "Geomys is building Magnolia, a public post-quantum certification authority operated from Europe that will issue Merkle Tree Certificates (MTCs) globally through ACME, free forever and without a separate sign-up. MTCs are designed to make post-quantum Web authentication practical despite huge post-quantum signature sizes: a traditional ML-DSA-44 certificate chain with Certificate Transparency would be about 13.3 kB, while an equivalent MTC can be as small as 2,300 bytes.",
+        "keyIdea": "All major browsers have indicated they consider Merkle Tree Certificates the way forward for a post-quantum Web PKI, since simply substituting post-quantum signatures and keys into today's certificate chains and CT systems would impose significant bandwidth, storage and operational costs.",
+        "whyItMatters": "Drastic progress in cryptanalysis of classical asymmetric cryptography means the post-quantum transition must happen much faster than anticipated; the post advises website operators to make sure they know how to update their ACME client and TLS server.",
+        "tags": [
+          "post-quantum",
+          "pki",
+          "tls"
+        ],
+        "verifyNotes": "Corrected whyItMatters: source says the transition must be faster than anticipated following drastic cryptanalysis progress, not that the progress itself was faster than expected; added 'free forever' and 'globally'; softened 'MTCs exist because' to the source's 'designed to'; aligned browser claim with 'indicated... way forward'.",
+        "kind": "quick",
+        "title": "Magnolia, a free post-quantum CA operated in Europe",
+        "source": "Hacker News",
+        "url": "https://blog.magnolia-ca.eu/hello/",
+        "track": "general",
+        "publishedAt": "2026-12-17T20:30:57.000Z",
+        "minutes": 7,
+        "whySelected": "A free post-quantum certificate authority, a concrete step in the PKI migration to post-quantum cryptography."
+      },
+      {
+        "id": "1345cb6fc9",
+        "tldr": "The author's iPhone System Data repeatedly ballooned from about 10GB to about 50GB, and Apple's Disk Space Diagnostics (FSMetadata) profile, with pymobiledevice3 used to pull the resulting log, revealed 435 copies of Google Photos' deleted cache using 34GB. Google Photos appears to have set immutable (uchg) or append-only (uappnd) flags so the kernel refused to delete them; the bug seems to have been introduced in iOS 18.4, fixed in iOS 26.1 and fixed more extensively in iOS 27, and the only workaround found was a factory reset and restore from backup.",
+        "keyIdea": "Opaque iOS System Data can be broken down per file by installing Apple's FSMetadata diagnostic profile, which needs no paid developer account, and analysing the resulting .fslisting files.",
+        "whyItMatters": "It turns an unexplained storage leak into a diagnosable one, and shows how file flags apparently set by an app can defeat the OS's cache cleanup.",
+        "tags": [
+          "ios",
+          "storage",
+          "debugging"
+        ],
+        "verifyNotes": "Cut tldr from 3 sentences to 2; noted the growth recurs; clarified that pymobiledevice3 pulled the log; distinguished the iOS 26.1 fix from the more extensive iOS 27 fix; added factory-reset workaround; removed unsupported 'he'; hedged that the flags were apparently set by Google Photos, as the source does.",
+        "kind": "quick",
+        "title": "What's using all my System Data on iOS?",
+        "source": "Hacker News",
+        "url": "https://sebastian.io/blog/tracking-ios-storage-system-data",
+        "track": "general",
+        "publishedAt": "2026-12-16T16:00:10.000Z",
+        "minutes": 5,
+        "whySelected": "Investigates opaque iOS storage use, giving mobile engineers insight into OS-level caching behaviour."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "1ac17e5a29",
+        "tldr": "Researchers keep finding serious flaws in popular public AI benchmarks, including bugs in graders, environments, harnesses and answer keys, yet the scores still drive model choice and AI spending. Epoch AI rated 12 of 19 popular benchmarks it reviewed as flawed, and the authors recommend sanity-checking a public benchmark by reading its traces before using it for product decisions, then relying on your own evals.",
+        "keyIdea": "Public benchmarks are fine only for a rough sense of capability and for narrowing which models to try, because their scores can be unstable. Supplying unstated requirements on Terminal-Bench 4 raised the same model from 63% to 89%, and 23 runs of LiveMCPBench with the same agent and judge ranged from 58% to 77%. To understand performance on your own tasks, you need your own evals.",
+        "whyItMatters": "Engineers and executives often pick models and make purchasing decisions based on benchmark scores they are not familiar with. Meanwhile, benchmark creators also sell services, data and loss analysis tied to those benchmarks.",
+        "tags": [
+          "ai",
+          "evals",
+          "benchmarks"
+        ],
+        "verifyNotes": "Epoch AI figure scoped to the 19 popular benchmarks shown with a verdict. Trace-reading advice limited to public benchmarks used for product decisions. LiveMCPBench swing reattributed to repeated runs with the same agent and judge, not to setup. 'Analysis' changed to 'loss analysis'.",
+        "kind": "ai",
+        "title": "Lies, Damned Lies, and AI Benchmarks",
+        "source": "Hamel Husain",
+        "url": "https://hamel.dev/blog/posts/benchmarks/",
+        "track": "ai",
+        "publishedAt": "2026-12-17T08:00:00.000Z",
+        "minutes": 29,
+        "whySelected": "A critical investigation into how public AI benchmarks mislead, useful for judging model claims."
+      },
+      {
+        "id": "a7f27c85a8",
+        "tldr": "Figma built Data OS, a Git repository of context and skills organised into personal, team and org directories, which its data scientists' AI agents check in that order so they stop guessing at business context such as which tables to use or how to interpret metrics. Shared context and skills pass through a governance check, run first by an agent and then approved by a team member, and external sources are referenced through registered pointers rather than copied.",
+        "keyIdea": "Treat agent context as governed, shared infrastructure. Before anything is shared it is checked for durability, duplication, sensitivity and ownership, and canonical data is referenced through tracked pointers instead of duplicated, which keeps a single source of truth and makes access restrictions easier to maintain.",
+        "whyItMatters": "Without sufficient business context, AI models guess and produce subtly incorrect or inconsistent results, and leaving each person to supply that context leads to extra work and fragmentation.",
+        "tags": [
+          "ai-agents",
+          "data",
+          "context-management"
+        ],
+        "verifyNotes": "clean",
+        "kind": "ai",
+        "title": "How we built a data ecosystem for AI agents",
+        "source": "Figma Engineering",
+        "url": "https://www.figma.com/blog/how-we-built-a-data-ecosystem-for-ai-agents/",
+        "track": "systems",
+        "publishedAt": "2026-12-17T21:13:00.000Z",
+        "minutes": 11,
+        "whySelected": "How Figma gives data-science agents context and skills so they are useful and trustworthy, a practical LLM engineering write-up."
+      },
+      {
+        "id": "05d8df1086",
+        "tldr": "Meta is experimenting with an AI-assisted pipeline that turns broad privacy requirements into testable ones, maps the controls meant to enforce each requirement, and then hypothesises and searches for ways those controls could fail in the codebase. The pipeline is paired with the judgment of engineers and subject-matter experts.",
+        "keyIdea": "Finding a privacy vulnerability requires knowing both how code behaves and how it is meant to behave. Much of the work is making requirements specific and testable, which takes careful thinking across legal, compliance and engineering teams. The pipeline has five stages: the first two define how the code should work, and the last three reuse the search, vetting and triage work that AI-assisted security code analysis already does well.",
+        "whyItMatters": "Many privacy vulnerabilities are not security vulnerabilities and give an attacker nothing to exploit, such as a deletion job that silently skips one data store. The requirements they violate often live outside the codebase, in policy docs or people's heads, and are too broad to test until translated into engineering terms.",
+        "tags": [
+          "security",
+          "privacy",
+          "ai"
+        ],
+        "verifyNotes": "'Most of the hard work' softened to 'much of the work'. Clarified that the last three of five stages, not all later stages, reuse security analysis work. Removed the unsupported claim that security tools miss privacy bugs and replaced it with sourced challenges.",
+        "kind": "ai",
+        "title": "Exploring AI-Assisted Privacy Vulnerability Discovery",
+        "source": "Meta Engineering",
+        "url": "https://engineering.fb.com/2026/12/14/security/exploring-ai-assisted-privacy-vulnerability-discovery/",
+        "track": "systems",
+        "publishedAt": "2026-12-14T17:00:41.000Z",
+        "minutes": 10,
+        "whySelected": "Meta's use of AI to find privacy vulnerabilities, applying LLMs to real compliance testing at scale."
+      },
+      {
+        "id": "536cad4750",
+        "tldr": "At Block, 95% of about 3,500 engineers used AI, but developer velocity stayed flat because usage was mostly autocomplete. Engineering productivity rose once agents became more autonomous, with the goal of making them sprint-team members that pick up tickets, and Angie Jones also covers her agent primitives (loop, model, system instructions, tools, context and memory), Goose as the first MCP client, and her advice to start building agents from scratch.",
+        "keyIdea": "Adoption numbers say little about impact: productivity improved as teams started delegating work to agents in Slack and CI rather than using AI for autocomplete. Angie's maturity model runs from Level 0 (not using AI) through Level 1 (autocomplete) up to Level 5 (the agent picks its own work and ships it), with delegation at Levels 3 and 4.",
+        "whyItMatters": "Angie expects engineers soon to be asked to create agents for their company or build agentic capabilities into customer-facing applications. That means being able to build reliable agents and reason about them, not just use them.",
+        "tags": [
+          "ai-agents",
+          "developer-productivity",
+          "mcp"
+        ],
+        "verifyNotes": "Cut the tldr from 3 to 2 sentences. Removed 'only after'. Agents picking up tickets is now framed as the goal, not an achieved result. Removed the unsourced claim that gains came specifically from higher maturity levels, and tied gains to delegation in Slack and CI as stated. Attributed the whyItMatters prediction to Angie.",
+        "kind": "ai",
+        "title": "Building AI agents with Angie Jones",
+        "source": "The Pragmatic Engineer",
+        "url": "https://newsletter.pragmaticengineer.com/p/building-ai-agents-with-angie-jones",
+        "track": "career",
+        "publishedAt": "2026-12-16T17:06:32.000Z",
+        "minutes": 11,
+        "whySelected": "Explains why near-universal AI adoption barely moved shipping speed at Block, and how to build, test and secure agents."
+      },
+      {
+        "id": "826ff95d40",
+        "tldr": "Molmo 3 points and segments using attention-based heads over image keys at three granularities (28x28 patch, 14x14 subpatch, 3.5x3.5 location) instead of writing coordinates as text. Porting it to vLLM took several hacks because these heads add dependencies across vLLM's otherwise separate pipeline steps.",
+        "keyIdea": "A small architectural change, here a few extra parameters for pointing and segmentation heads, can significantly complicate inference infrastructure. The heads need image metadata, ViT features and grounding state passed between steps that vLLM's pipeline was not designed to share.",
+        "whyItMatters": "Code infrastructure affects AI model design: vLLM is not set up for models that depart from the standard VLM pipeline, so supporting them in an optimised inference engine requires workarounds.",
+        "tags": [
+          "vllm",
+          "vision-language-models",
+          "inference"
+        ],
+        "verifyNotes": "'Heavily' changed to 'significantly'. Replaced the unsupported 'much harder to serve efficiently' with the source's point that vLLM is not set up for such changes and needs workarounds.",
+        "kind": "ai",
+        "title": "Adding segmentation and text-free pointing to vLLM for Molmo 3",
+        "source": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/allenai/molmo3-vllm",
+        "track": "ai",
+        "publishedAt": "2026-12-17T19:24:18.000Z",
+        "minutes": 16,
+        "whySelected": "A concrete inference-engine integration: adding segmentation and pointing outputs for a multimodal model in vLLM."
+      }
+    ],
+    "concept": {
+      "track": "Distributed Systems",
+      "title": "Consensus: Raft Explained Step by Step",
+      "minutes": 13,
+      "intro": "Several machines often have to agree on one ordered history of changes even when some of them crash or lose network connectivity. Consensus is the protocol that makes this possible, and Raft is the one you will most likely run in production. It sits inside etcd (and therefore every Kubernetes control plane), Consul, CockroachDB, TiKV, YugabyteDB, the Kafka KRaft controller, and many internal metadata services. Knowing Raft step by step explains several behaviours you will see in practice: why clusters have 3 or 5 nodes rather than 4, why etcd slows down on slow disks, why a network partition can briefly block writes, and why 'read from the leader' is not automatically linearizable.",
+      "sections": [
+        {
+          "heading": "The problem: replicated state machines",
+          "body": "The goal is a replicated state machine. Every node keeps a log of commands, such as 'set x=5' or 'delete key k'. If every node applies the same commands in the same order, every node ends up in the same state. Consensus guarantees that once an entry at index i is committed, every node will eventually hold that exact entry at index i, and no node will ever hold a different one there.\n\nRaft assumes crash-stop or crash-recover failures and messages that can be delayed, dropped, duplicated, or reordered. It does not handle Byzantine (malicious or lying) nodes. Its safety does not depend on clocks or timing. Its liveness, meaning its ability to make progress, does depend on timing: Raft can always stay correct, but it only makes progress when the network is reasonably stable.\n\nThe core rule is majority quorums. A cluster of N nodes needs floor(N/2)+1 nodes to agree. Any two majorities overlap in at least one node, and that overlapping node carries knowledge forward from one decision to the next. As a result, 3 nodes tolerate 1 failure and 5 nodes tolerate 2. A 4-node cluster also tolerates only 1 failure but needs 3 acknowledgements instead of 2, so it is strictly worse than 3 nodes."
+        },
+        {
+          "heading": "Terms and the three roles",
+          "body": "Each node is in one of three roles: follower, candidate, or leader. Time is divided into terms, which are monotonically increasing integers. Each term begins with an election and has at most one leader. A term number acts as a logical clock. Every RPC carries the sender's term. If a node sees a higher term, it immediately adopts that term and steps down to follower. If a node receives a request carrying a lower term, it rejects it as stale.\n\nRaft uses only two core RPCs. RequestVote is sent by candidates during elections. AppendEntries is sent by the leader to replicate log entries, and an empty AppendEntries doubles as a heartbeat. A third RPC, InstallSnapshot, handles followers that have fallen too far behind.\n\nEach node keeps three pieces of persistent state: currentTerm, votedFor, and the log. A node must write these to stable storage (fsync) before it replies to any RPC. If a node voted in term 7, crashed before persisting the vote, restarted, and then voted again in term 7, two leaders could be elected in the same term. Many 'Raft bugs' found in real systems come down to skipped or reordered fsyncs."
+        },
+        {
+          "heading": "Step 1: Leader election",
+          "body": "Followers expect regular heartbeats from the leader. Each follower has an election timeout chosen at random from a range, such as 150 to 300 ms in the Raft paper. etcd's defaults are a 100 ms heartbeat and a 1000 ms election timeout. If no heartbeat arrives before the timeout, the follower does four things: it increments currentTerm, becomes a candidate, votes for itself, and sends RequestVote to every other node.\n\nA node grants its vote only if all of the following are true: it has not already voted in this term, the candidate's term is at least its own, and the candidate's log is at least as up to date as its own. 'Up to date' means the candidate's last log entry has a higher term, or it has the same last term and an equal or longer log. This check is called the election restriction. It guarantees that any elected leader already holds every committed entry, because a committed entry exists on a majority of nodes, and the candidate needs a vote from at least one of them.\n\nAn election ends in one of three ways. The candidate wins a majority and becomes leader, then sends heartbeats right away. Another node wins, and the candidate sees its AppendEntries with a term at least as high and steps down. Or the vote splits, the timeout fires again, and a new term starts. Randomized timeouts make repeated split votes rare. Tune the timeout so that broadcast time is much smaller than the election timeout, which in turn is much smaller than the mean time between failures. Across regions with 80 ms round-trip times, a 150 ms timeout will produce constant spurious elections."
+        },
+        {
+          "heading": "Step 2: Log replication and the consistency check",
+          "body": "Only the leader accepts client writes. For each write, the leader appends the command to its own log as (index, term, command) and sends AppendEntries to every follower. Each AppendEntries includes prevLogIndex and prevLogTerm, which identify the entry immediately before the new ones. A follower accepts the entries only if its log contains an entry at prevLogIndex with term prevLogTerm. If its log has conflicting entries after that point, it deletes them and appends the leader's entries.\n\nThis check works by induction to produce the Log Matching Property. If two logs contain an entry with the same index and term, the logs are identical up to and including that entry. When a follower rejects an AppendEntries, the leader decrements that follower's nextIndex and retries until the logs match, then overwrites everything after the matching point. Real implementations speed this up by having the follower return the conflicting term and its first index, which skips a whole term per round trip instead of one entry.\n\nThe leader never deletes or overwrites entries in its own log. Followers' logs are made to match the leader's log, never the other way round. Uncommitted entries on a follower that came from a deposed leader can therefore be erased. This is correct behaviour, because those entries were never acknowledged to a client as committed."
+        },
+        {
+          "heading": "Step 3: Commitment, and the subtle rule",
+          "body": "An entry is committed once the leader that created it has replicated it on a majority. The leader then advances commitIndex, applies the entry to its state machine, and replies to the client. Followers learn the new commitIndex from the next AppendEntries and apply the entry too. A write costs one round trip to the fastest majority plus an fsync on each of those nodes. That is typically 1 to 5 ms within a single datacenter. Across regions it is dominated by the round-trip time to the second-closest replica.\n\nThe subtle rule is that a leader may only count replicas to commit entries from its own current term. Entries from earlier terms become committed indirectly, when a later current-term entry after them commits. The Raft paper's Figure 8 shows why. An entry from an old term can reach a majority, then be overwritten by a new leader that was elected without it, because that new leader had a log with a higher last term. Counting replicas alone is not enough. The entry also has to be protected by the election restriction, and that only holds once a current-term entry sits on top of it.\n\nIn practice, a newly elected leader immediately appends a no-op entry in its own term. Once that no-op commits, every earlier entry is committed as well. This also tells the leader where the commit point is, which it needs in order to serve reads safely."
+        },
+        {
+          "heading": "Linearizable reads, membership changes, and snapshots",
+          "body": "Reads are trickier than they look. A leader that has been partitioned away may still believe it is leader and serve stale data. There are three common fixes. (1) Route each read through the log, which is correct but costs a write's latency. (2) ReadIndex: the leader records its commitIndex, confirms it is still leader with one round of heartbeats to a majority, waits until it has applied up to that index, and then serves the read. etcd does this by default. (3) Leader leases: the leader serves reads locally while it holds a lease. This is faster, but it relies on bounded clock drift, which brings back the timing assumptions that Raft otherwise avoids.\n\nMembership changes are dangerous if you switch every node from the old configuration to the new one at once. During the switch, the old and new configurations could each form a separate majority and elect two leaders. Raft offers two safe methods: joint consensus, which requires majorities of both configurations during the transition, and single-server changes, which add or remove one node at a time so that old and new majorities always overlap. Most systems use single-server changes. Many also add a new node as a non-voting learner first, let it catch up, and only then promote it, so that a slow newcomer does not stall commits.\n\nLogs cannot grow forever. Each node periodically snapshots its state machine and discards the log prefix the snapshot covers. A follower that is too far behind receives the snapshot through InstallSnapshot. A large snapshot, such as several GB of state, can saturate the network and delay heartbeats, so production systems throttle snapshot transfers."
+        },
+        {
+          "heading": "Production failure modes and what to do differently",
+          "body": "Slow disks look like network problems. If fsync latency on the write-ahead log (WAL) spikes to around 100 ms on a noisy cloud volume, heartbeats arrive late, followers time out, and the cluster goes through repeated elections. etcd's guidance is a 99th-percentile WAL fsync latency below 10 ms. Put the WAL on dedicated low-latency SSDs and monitor fsync latency and leader-change counts.\n\nDisruptive rejoins: a node cut off by a partition keeps timing out and incrementing its term, for example up to term 50. When the partition heals, its higher term forces the healthy leader to step down, even though the isolated node's stale log means it cannot win the election. Enable PreVote, where a node first asks 'would you vote for me?' without incrementing its term. Enable CheckQuorum as well, which makes a leader step down if it cannot hear from a majority. etcd and most mature libraries support both features.\n\nThroughput limits: every write goes through a single leader, so a single Raft group's throughput is bounded by that leader's disk, CPU, and network. Batching and pipelining AppendEntries help a great deal, often 10x or more. To scale beyond that, you shard the data into many Raft groups (CockroachDB ranges, TiKV regions) and spread their leaders across machines. The trade-off is that transactions spanning shards then need an additional protocol on top of Raft. Raft also does not save you from a bad state machine: if command application is non-deterministic, for example because it reads the wall clock, uses randomness, or iterates over an unordered map, replicas will diverge even though their logs are identical."
+        }
+      ],
+      "diagram": "Roles\n\n            times out,                  receives votes\n            starts election             from a majority\n  +----------+  ------------>  +-----------+  ------------>  +--------+\n  | Follower |                 | Candidate |                 | Leader |\n  +----------+  <------------  +-----------+                 +--------+\n       ^        sees current leader   |  times out again:         |\n       |        or a higher term      +--> new term, re-elect     |\n       +----------------- sees a higher term ---------------------+\n\nLog replication (5 nodes, majority = 3)\n\n  index:      1    2    3    4\n  Leader  S1 [1]  [1]  [2]  [2]   <- term number in each slot\n          S2 [1]  [1]  [2]  [2]   ack\n          S3 [1]  [1]  [2]        ack up to 3\n          S4 [1]  [1]             lagging\n          S5 [1]                  lagging\n\n  Index 3 (term 2) is on S1,S2,S3 = majority -> committed\n  (allowed because term 2 is the leader's current term)",
+      "commonMistakes": [
+        "Believing a 4-node cluster is more fault tolerant than a 3-node cluster. Both tolerate only 1 failure, and 4 nodes need a larger quorum, so writes are slower and there are more machines that can fail.",
+        "Committing an entry from a previous term just because it sits on a majority. A leader may commit only current-term entries by counting replicas. Older entries commit indirectly, which is why a new leader writes a no-op first.",
+        "Assuming every read served by the leader is linearizable. A partitioned former leader can return stale data unless reads go through ReadIndex, the log, or a lease with safe clock bounds.",
+        "Skipping or batching fsync for currentTerm, votedFor, or log entries to gain throughput. This breaks safety: after a crash, a node can vote twice in one term or forget acknowledged entries."
+      ],
+      "interviewQuestions": [
+        "Why does Raft need the election restriction, and what goes wrong without it? Hint: committed entries live on a majority, voters reject candidates with less up-to-date logs, so any winner must already hold every committed entry.",
+        "Your 3-node etcd cluster changes leader every few minutes, and API latency spikes when it does. How do you debug it? Hint: check WAL fsync p99, network round-trip times against the election timeout, CPU starvation, and large snapshots, then consider PreVote and CheckQuorum.",
+        "How would you scale a Raft-based key-value store past what a single leader can handle? Hint: shard the keyspace into many Raft groups, spread leaders across nodes, batch and pipeline writes, and accept that cross-shard transactions need something like 2PC on top."
+      ],
+      "questions": [
+        "What two checks does a node perform before granting its vote in RequestVote, besides comparing terms?",
+        "In AppendEntries, what are prevLogIndex and prevLogTerm for, and what does the leader do when a follower rejects the request?",
+        "Why does a newly elected Raft leader append a no-op entry at the start of its term?"
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "dig into",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/dɪɡ ˈɪntuː/",
+        "syllables": "dig in-to",
+        "meaning": "to look at something closely and in detail to understand it better",
+        "examples": [
+          "I haven't had time to dig into the logs yet, but I'll do it this afternoon.",
+          "She loves digging into old family photos to find out who everyone is."
+        ],
+        "synonyms": [
+          "look into",
+          "investigate",
+          "examine"
+        ],
+        "commonMistake": "Saying 'dig in the problem'. With this meaning, use 'dig into'. 'Dig in' without an object usually means 'start eating' or 'refuse to change your position'.",
+        "etymology": "From the literal act of digging into the ground to find what's underneath.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "stay on top of",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/steɪ ɒn ˈtɒp əv/",
+        "syllables": "stay on top of",
+        "meaning": "to keep control of something by dealing with it regularly so it doesn't pile up or get out of hand",
+        "examples": [
+          "I'm trying to stay on top of code reviews so nobody is waiting on me.",
+          "It's hard to stay on top of emails when you're travelling."
+        ],
+        "synonyms": [
+          "keep up with",
+          "keep on top of",
+          "manage"
+        ],
+        "commonMistake": "Dropping 'of', as in 'stay on top the tickets'. The 'of' is required before the object.",
+        "etymology": "From the image of being above something rather than buried under it.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "shortcut",
+        "level": "basic",
+        "pos": "noun",
+        "ipa": "/ˈʃɔːrtkʌt/",
+        "syllables": "short-cut",
+        "meaning": "a quicker way of doing something, sometimes one that skips steps you should not skip",
+        "examples": [
+          "We took a shortcut on the migration script, and now we need to clean it up.",
+          "There's a shortcut through the park that saves about ten minutes."
+        ],
+        "synonyms": [
+          "quick fix",
+          "faster route",
+          "hack"
+        ],
+        "commonMistake": "Using it only for keyboard shortcuts. In meetings it often means a risky way to save time.",
+        "etymology": "Literally a shorter cut, or path, across land.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "spread thin",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/sprɛd ˈθɪn/",
+        "syllables": "spread thin",
+        "meaning": "having too many tasks or responsibilities to do any of them well",
+        "examples": [
+          "The team is spread thin across three projects, so we can't take on the new feature this sprint.",
+          "I've been spread thin since I started volunteering on weekends."
+        ],
+        "synonyms": [
+          "overstretched",
+          "overcommitted",
+          "stretched too far"
+        ],
+        "commonMistake": "Using it for a person who is simply busy. It means having too many separate commitments, not just a lot of work.",
+        "etymology": "From spreading butter or paint so thinly that it barely covers the surface.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "underwhelming",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˌʌndərˈwɛlmɪŋ/",
+        "syllables": "un-der-whelm-ing",
+        "meaning": "disappointing, or less impressive than you expected",
+        "examples": [
+          "The performance gains from caching were underwhelming, only about 3%.",
+          "The movie had great reviews, but I found it pretty underwhelming."
+        ],
+        "synonyms": [
+          "disappointing",
+          "unimpressive",
+          "lacklustre"
+        ],
+        "commonMistake": "Using it as the opposite of 'overwhelmed' to describe how a person feels. It describes things, not emotional states.",
+        "etymology": "Coined in the mid-20th century as a playful opposite of 'overwhelming'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "inevitably",
+        "level": "intermediate",
+        "pos": "adv",
+        "ipa": "/ɪˈnɛvɪtəbli/",
+        "syllables": "in-ev-i-ta-bly",
+        "meaning": "in a way that cannot be avoided; as you would expect",
+        "examples": [
+          "As the codebase grows, some inconsistency will inevitably creep in.",
+          "Every family trip inevitably starts with someone forgetting their charger."
+        ],
+        "synonyms": [
+          "unavoidably",
+          "invariably",
+          "naturally"
+        ],
+        "commonMistake": "Stressing the wrong syllable. The stress falls on 'NEV': in-EV-i-ta-bly.",
+        "etymology": "From Latin 'inevitabilis', meaning 'unavoidable'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "marginal",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈmɑːrdʒɪnəl/",
+        "syllables": "mar-gi-nal",
+        "meaning": "very small and not very important",
+        "examples": [
+          "The new library gives us a marginal speed-up, so it's not worth the extra dependency.",
+          "There's only a marginal difference between the two phone plans."
+        ],
+        "synonyms": [
+          "slight",
+          "minor",
+          "negligible"
+        ],
+        "commonMistake": "Confusing it with 'marginalized', which means pushed to the edges of society.",
+        "etymology": "From Latin 'margo', meaning 'edge' or 'border'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "buy-in",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈbaɪ ɪn/",
+        "syllables": "buy-in",
+        "meaning": "agreement and active support for a plan from the people affected by it",
+        "examples": [
+          "Before we rewrite the auth service, we need buy-in from the security team.",
+          "Getting buy-in from the kids made the new chore schedule actually work."
+        ],
+        "synonyms": [
+          "support",
+          "backing",
+          "endorsement"
+        ],
+        "commonMistake": "Treating it as a verb ('we need to buy-in the managers'). The noun is 'buy-in'. The verb is 'buy into' ('the managers bought into the plan').",
+        "etymology": "From business usage meaning 'to purchase a stake in', extended to committing to an idea.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "put forward",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/pʊt ˈfɔːrwərd/",
+        "syllables": "put for-ward",
+        "meaning": "to suggest an idea, plan or person so others can consider it",
+        "examples": [
+          "Priya put forward a proposal to split the monolith into two services.",
+          "He put his name forward for the community committee."
+        ],
+        "synonyms": [
+          "propose",
+          "suggest",
+          "submit"
+        ],
+        "commonMistake": "Confusing it with 'bring forward', which means moving a date earlier.",
+        "etymology": "Literally placing something in front of others so they can see it.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "reiterate",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/riˈɪtəreɪt/",
+        "syllables": "re-it-er-ate",
+        "meaning": "to say something again, usually for emphasis or to make it clear",
+        "examples": [
+          "Just to reiterate, nobody should deploy to production on Friday afternoon.",
+          "She reiterated that she was happy to help with the move."
+        ],
+        "synonyms": [
+          "repeat",
+          "restate",
+          "emphasize"
+        ],
+        "commonMistake": "Saying 'reiterate again', which is redundant because 'reiterate' already means 'say again'.",
+        "etymology": "From Latin 're-' (again) and 'iterare' (to repeat).",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "mitigate",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈmɪtɪɡeɪt/",
+        "syllables": "mit-i-gate",
+        "meaning": "to make something bad less serious, severe or harmful",
+        "examples": [
+          "I added rate limiting to mitigate the risk of another traffic spike taking the API down.",
+          "Wearing a mask helps mitigate the spread of a cold."
+        ],
+        "synonyms": [
+          "reduce",
+          "lessen",
+          "alleviate"
+        ],
+        "commonMistake": "Saying 'mitigate against a risk'. The standard form is 'mitigate a risk'. 'Militate against' is a different word meaning 'to work against'.",
+        "etymology": "From Latin 'mitigare', meaning 'to soften', from 'mitis' (mild).",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "course-correct",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈkɔːrs kəˌrɛkt/",
+        "syllables": "course-cor-rect",
+        "meaning": "to change direction after realizing a plan or approach isn't working",
+        "examples": [
+          "Halfway through the project we saw adoption was low, so we course-corrected and simplified the onboarding.",
+          "I was spending too much, so I course-corrected and started a budget."
+        ],
+        "synonyms": [
+          "adjust",
+          "change direction",
+          "realign"
+        ],
+        "commonMistake": "Using it for a complete restart. It means adjusting an existing plan, not abandoning it.",
+        "etymology": "From navigation, where a ship or aircraft corrects its course.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "streamline",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈstriːmlaɪn/",
+        "syllables": "stream-line",
+        "meaning": "to make a process simpler and more efficient by removing unnecessary steps",
+        "examples": [
+          "I streamlined our release process and cut deployment time from an hour to ten minutes.",
+          "We streamlined our morning routine by packing lunches the night before."
+        ],
+        "synonyms": [
+          "simplify",
+          "optimize",
+          "rationalize"
+        ],
+        "commonMistake": "Using it to mean 'make something faster' through extra effort. It means removing waste or complexity.",
+        "etymology": "Originally described the smooth shape of an object that moves easily through water or air.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "justify",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈdʒʌstɪfaɪ/",
+        "syllables": "jus-ti-fy",
+        "meaning": "to give good reasons showing that a decision or action is right or reasonable",
+        "examples": [
+          "I couldn't justify adding Kafka for a workload of a few hundred messages a day.",
+          "It's hard to justify buying a new laptop when mine still works fine."
+        ],
+        "synonyms": [
+          "defend",
+          "warrant",
+          "explain"
+        ],
+        "commonMistake": "Writing 'justify why' with an unnecessary 'why'. Say 'justify the decision' or 'explain why'.",
+        "etymology": "From Latin 'iustificare', meaning 'to make just or right'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "lightweight",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈlaɪtweɪt/",
+        "syllables": "light-weight",
+        "meaning": "simple, with few dependencies or little overhead, and easy to use or run",
+        "examples": [
+          "We chose a lightweight queue instead of a full message broker because our volume is low.",
+          "I prefer a lightweight jacket for spring."
+        ],
+        "synonyms": [
+          "minimal",
+          "lean",
+          "simple"
+        ],
+        "commonMistake": "Using it as an insult in technical contexts. When describing software it is usually positive. Used for a person ('he's a lightweight'), it is negative.",
+        "etymology": "Originally a boxing weight class, later used for anything not heavy.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "overkill",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈoʊvərkɪl/",
+        "syllables": "o-ver-kill",
+        "meaning": "much more than is needed for the situation",
+        "examples": [
+          "Kubernetes is overkill for a single internal tool with five users.",
+          "Bringing three suitcases for a weekend trip is a bit of an overkill."
+        ],
+        "synonyms": [
+          "excessive",
+          "more than necessary",
+          "too much"
+        ],
+        "commonMistake": "Saying 'an overkill'. It is normally used without 'an': 'That's overkill.'",
+        "etymology": "From Cold War military jargon for nuclear capacity beyond what was needed to destroy a target.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "retrofit",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈrɛtroʊfɪt/",
+        "syllables": "ret-ro-fit",
+        "meaning": "to add a new feature or part to something that was not originally designed for it",
+        "examples": [
+          "Retrofitting multi-tenancy into the existing schema took far longer than we expected.",
+          "They retrofitted the old building with solar panels."
+        ],
+        "synonyms": [
+          "add on",
+          "upgrade",
+          "adapt"
+        ],
+        "commonMistake": "Using it for building something new. Retrofitting always means changing something that already exists.",
+        "etymology": "From 'retro-' (backward) and 'fit', first used for upgrading aircraft and ships.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "bootstrap",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈbuːtstræp/",
+        "syllables": "boot-strap",
+        "meaning": "to start something using minimal resources, or to set up the basic initial state that a system needs to run",
+        "examples": [
+          "The script bootstraps a local environment with test data and the required services.",
+          "She bootstrapped her bakery without any investors."
+        ],
+        "synonyms": [
+          "initialize",
+          "set up",
+          "self-fund"
+        ],
+        "commonMistake": "Confusing the startup meaning (self-funding) with the technical meaning (initializing a system). Make sure the context is clear.",
+        "etymology": "From the phrase 'pull yourself up by your bootstraps', which is also the source of computer 'booting'.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      }
+    ],
+    "grammar": {
+      "topic": "Subject-verb agreement with tricky subjects",
+      "minutes": 6,
+      "explanation": "The verb must agree with the real subject, not with the noun closest to it. Key rules: (1) Ignore phrases between the subject and verb (of..., with..., along with..., as well as...). The head noun decides. (2) Indefinite pronouns like each, every, everyone, nobody, either and neither are singular. (3) With 'either...or' and 'neither...nor', the verb agrees with the nearer subject. (4) Collective nouns (team, company, management) usually take a singular verb in American English. (5) 'The number of' is singular, but 'a number of' is plural. (6) Amounts of time, money or distance treated as one unit are singular. (7) In 'there is/there are', the verb agrees with the noun after it. Examples: 'The list of open bugs is getting shorter.' 'Each of the services has its own database.' 'Neither the manager nor the developers were informed.' 'A number of users have reported the issue.' 'Two weeks is enough time for this sprint.'",
+      "commonErrors": [
+        {
+          "wrong": "The results of the test shows a regression.",
+          "right": "The results of the test show a regression.",
+          "why": "The subject is 'results' (plural). 'Of the test' is just a modifier."
+        },
+        {
+          "wrong": "Each of the engineers have access to production.",
+          "right": "Each of the engineers has access to production.",
+          "why": "'Each' is singular, even when it is followed by a plural noun."
+        },
+        {
+          "wrong": "There is many issues in the backlog.",
+          "right": "There are many issues in the backlog.",
+          "why": "In 'there is/are' sentences, the verb agrees with the noun that follows: 'issues' is plural."
+        },
+        {
+          "wrong": "The number of requests are increasing.",
+          "right": "The number of requests is increasing.",
+          "why": "'The number of' refers to one number, so it is singular. 'A number of' would be plural."
+        },
+        {
+          "wrong": "The team lead, along with two developers, are joining the call.",
+          "right": "The team lead, along with two developers, is joining the call.",
+          "why": "Phrases like 'along with' and 'as well as' do not change the subject. The subject is 'the team lead' (singular)."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "The documentation for these APIs ___ (need/needs) to be updated.",
+          "answer": "needs",
+          "explanation": "The subject is 'documentation' (singular). 'For these APIs' is a modifier."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "Neither the tests nor the build ___ (was/were) passing yesterday.",
+          "answer": "was",
+          "explanation": "With 'neither...nor', the verb agrees with the nearer subject, 'the build' (singular)."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "A number of customers ___ (has/have) requested dark mode.",
+          "answer": "have",
+          "explanation": "'A number of' means 'many', so it takes a plural verb."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "Everyone on the backend and frontend teams need to attend the demo.",
+          "answer": "Everyone on the backend and frontend teams needs to attend the demo.",
+          "explanation": "'Everyone' is singular. 'On the backend and frontend teams' does not change the subject."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "Three hours are too long for a code review meeting.",
+          "answer": "Three hours is too long for a code review meeting.",
+          "explanation": "An amount of time treated as a single unit takes a singular verb."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "Here's the logs you asked for.",
+          "answer": "Here are the logs you asked for.",
+          "explanation": "In 'here is/are' sentences, the verb agrees with the noun that follows. 'Logs' is plural, so use 'are'. People often say 'here's' with plurals in casual speech, but it is wrong in careful speech and writing."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "Give a 1-2 minute status update at a daily stand-up. Say what you finished, what you are working on, and any blockers. Include at least two sentences that use 'each of', 'the number of', or 'neither...nor'.",
+        "tips": [
+          "Before each verb, ask yourself: what is the real subject? Ignore the 'of...' phrase in the middle.",
+          "Speak slowly enough to self-correct. A short pause before a verb is better than an agreement error."
+        ],
+        "usefulPhrases": [
+          "Yesterday I wrapped up...",
+          "The number of failing tests has dropped to...",
+          "Neither the API nor the UI changes are blocked at the moment."
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "Explain a production incident to non-technical stakeholders in 1-2 minutes. Describe what happened, how many users were affected, and what the team is doing to prevent it from happening again.",
+        "tips": [
+          "Treat 'the team' and 'management' as singular: 'The team is investigating.'",
+          "Use one simple analogy instead of technical terms like 'race condition' or 'connection pool'."
+        ],
+        "usefulPhrases": [
+          "In simple terms, what happened is...",
+          "A small number of users were affected for about...",
+          "The team is putting safeguards in place so that..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Answer the interview question: 'Tell me about a time your team disagreed on a technical decision.' Speak for 1-2 minutes using the STAR structure (Situation, Task, Action, Result).",
+        "tips": [
+          "Use singular verbs with 'everyone' and 'each': 'Everyone on the team has an opinion.'",
+          "End with a clear, measurable result and one lesson you learned."
+        ],
+        "usefulPhrases": [
+          "Each of us had a valid point, so we...",
+          "Everyone on the team agreed to...",
+          "In the end, the result was..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Explain a tech topic simply: describe what caching is and why it improves performance, as if you were talking to a smart person with no programming background. Use one everyday analogy. Speak for 1-2 minutes.",
+        "tips": [
+          "Start with the analogy (for example, keeping frequently used items on your desk instead of in the storage room), then connect it to software.",
+          "Watch out for agreement after long subjects: 'Data that is used often is kept close by.'"
+        ],
+        "usefulPhrases": [
+          "Think of it like...",
+          "The main idea is that...",
+          "The benefit is that each request doesn't have to..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Describe your typical workday to a new friend in 1-2 minutes: your schedule, the people you work with, and what you enjoy most about your job.",
+        "tips": [
+          "Notice the agreement in 'there is/there are' sentences: 'There are a few meetings every morning.'",
+          "Add one personal detail or opinion to make the answer sound natural, not like a list."
+        ],
+        "usefulPhrases": [
+          "Most of my day is spent on...",
+          "There are usually a couple of meetings in the morning.",
+          "What I enjoy most is..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Talk for 1-2 minutes about a gadget, app or tool you use every day. Explain what it does, why you like it, and one thing you would improve.",
+        "tips": [
+          "Be careful with subjects like 'one of my favorite features': 'One of my favorite features is...' (singular).",
+          "Use contrast words like 'however' or 'the only downside is' to give a balanced opinion."
+        ],
+        "usefulPhrases": [
+          "One of the features I use most is...",
+          "What I really like about it is that...",
+          "The only downside is that..."
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a short Slack message (4-6 sentences) to your team summarizing this week's progress. Use at least three tricky subjects, such as 'each of', 'the number of', 'a number of', 'neither...nor', or 'the team'.",
+        "tip": "After writing, underline each subject and its verb. Check that the verb matches the head noun, not the nearest noun."
+      },
+      {
+        "prompt": "Write a short paragraph (5-7 sentences) for a pull request description explaining what changed and why. Include one sentence that starts with 'There is' or 'There are' and one with 'along with' or 'as well as'.",
+        "tip": "Keep sentences short and active. Remember that 'along with' and 'as well as' do not make a singular subject plural."
+      }
+    ]
+  }
+}

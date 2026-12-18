@@ -356,7 +356,25 @@
     "23695ecd0b",
     "057414f2b5",
     "f258e33b5e",
-    "cb4355d7a4"
+    "cb4355d7a4",
+    "4d924a7bf2",
+    "ac34910a54",
+    "5a24afdabc",
+    "427aecc805",
+    "8500004188",
+    "867f4f31e3",
+    "296ce9d0dc",
+    "fa7ca76813",
+    "883d468a91",
+    "773bfe3304",
+    "30b326073a",
+    "8b76ba3d5b",
+    "1345cb6fc9",
+    "1ac17e5a29",
+    "a7f27c85a8",
+    "05d8df1086",
+    "536cad4750",
+    "826ff95d40"
   ],
   "words": [
     "nuance",
@@ -700,7 +718,25 @@
     "cut over",
     "fail over",
     "backfill",
-    "fine-tune"
+    "fine-tune",
+    "dig into",
+    "stay on top of",
+    "shortcut",
+    "spread thin",
+    "underwhelming",
+    "inevitably",
+    "marginal",
+    "buy-in",
+    "put forward",
+    "reiterate",
+    "mitigate",
+    "course-correct",
+    "streamline",
+    "justify",
+    "lightweight",
+    "overkill",
+    "retrofit",
+    "bootstrap"
   ],
   "seenTitles": [
     {
@@ -2487,6 +2523,96 @@
       "id": "cb4355d7a4",
       "title": "Can you trust Hugging Face downloads as a metric of success?",
       "date": "2026-12-17"
+    },
+    {
+      "id": "4d924a7bf2",
+      "title": "Shed the Load: How Discord Sheds the Right Traffic When Things Go Wrong",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "ac34910a54",
+      "title": "So much crawling goes to waste. We looked at how to make it smarter.",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "5a24afdabc",
+      "title": "A Framework for Anonymizing Unstructured Data",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "427aecc805",
+      "title": "Go vs Rust: What happens under the hood",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "8500004188",
+      "title": "1Password autofill leaked name, email and partial card numbers",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "867f4f31e3",
+      "title": "CVE-2026-128988: PHP shell escaping bypass legacy charsets – command injection",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "296ce9d0dc",
+      "title": "How Modern Apps Manage Passwords, API Keys, and Secrets",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "fa7ca76813",
+      "title": "FanOut and FanIn: Two Shapes of Distribution",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "883d468a91",
+      "title": "Goodbye Electron: Native desktop and web on Rune",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "773bfe3304",
+      "title": "Google suspended our whole GCP project on a suspected Gemini terms violation",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "30b326073a",
+      "title": "A Lean introduction to dependent types",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "8b76ba3d5b",
+      "title": "Magnolia, a free post-quantum CA operated in Europe",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "1345cb6fc9",
+      "title": "What's using all my System Data on iOS?",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "1ac17e5a29",
+      "title": "Lies, Damned Lies, and AI Benchmarks",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "a7f27c85a8",
+      "title": "How we built a data ecosystem for AI agents",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "05d8df1086",
+      "title": "Exploring AI-Assisted Privacy Vulnerability Discovery",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "536cad4750",
+      "title": "Building AI agents with Angie Jones",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "826ff95d40",
+      "title": "Adding segmentation and text-free pointing to vLLM for Molmo 3",
+      "date": "2026-12-18"
     }
   ]
 }
