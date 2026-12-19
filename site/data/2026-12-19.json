@@ -1,0 +1,1134 @@
+{
+  "schema": 1,
+  "date": "2026-12-19",
+  "generatedAt": "2026-12-19T00:33:32.989Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "8c3a8c7f78",
+        "tldr": "On November 18, 2026, RIPE NCC published a renewed RPKI trust anchor certificate up to 15 minutes before it became valid, and validators without RFC 10097 safeguards, notably Routinator, lost validation data for everything under the RIPE NCC trust anchor. In BGP, thousands of previously Invalid prefixes became visible, at most 85 Valid prefixes disappeared, and networks tagging RPKI state into communities caused heavy churn.",
+        "beforeYouRead": [
+          {
+            "term": "BGP (Border Gateway Protocol)",
+            "explain": "BGP is the protocol that independent networks (Autonomous Systems, or ASes) use to announce which IP prefixes they can reach. Routers build their view of the Internet from these announcements."
+          },
+          {
+            "term": "RPKI and ROAs",
+            "explain": "Resource Public Key Infrastructure is a certificate hierarchy that proves who holds which IP addresses. A Route Origin Authorization (ROA) is a signed statement of which AS may originate a prefix, up to a given maxLength."
+          },
+          {
+            "term": "Trust Anchor (TA) and TAL",
+            "explain": "The trust anchor certificate is the root of one RIR's RPKI tree. The Trust Anchor Locator (TAL) file tells validators where to download it; for RIPE NCC that is an HTTPS URL, with rsync as a backup."
+          },
+          {
+            "term": "Relying Party (RP) / validator and VRPs",
+            "explain": "A Relying Party is software, such as Routinator or rpki-client, that downloads and cryptographically validates RPKI objects. Its output is a set of Validated ROA Payloads (VRPs), which it feeds to routers over RTR (RPKI-to-Router) sessions."
+          },
+          {
+            "term": "Route Origin Validation states",
+            "explain": "Each route is classed as Valid (it matches a VRP), Invalid (a VRP covers the prefix but the origin AS or maxLength is wrong), or NotFound (no VRP covers it). The most common practice is to drop Invalid and accept Valid and NotFound."
+          },
+          {
+            "term": "Failing open",
+            "explain": "When validation data is missing, the system falls back to accepting routes rather than rejecting them. This keeps traffic flowing but temporarily removes the protection."
+          },
+          {
+            "term": "BGP communities and churn",
+            "explain": "Communities are tags attached to routes that can be passed on to other networks. Churn is the volume of UPDATE messages caused by route changes; each update forces routers elsewhere to recompute paths."
+          }
+        ],
+        "keyIdeas": [
+          "The renewed RIPE NCC TA certificate had a 'Not Before' time of 14:25:43 UTC on Nov 18, 2026, but entered publication at 14:10:02 UTC, so validators could fetch it up to 15 minutes before it was valid.",
+          "RFC 9286 defines 'failed-fetch' behaviour for other RPKI objects: keep using the most recent validated manifest and the objects listed on it. Nothing equivalent existed for the TA certificate. Because the TA sits at the root, a bad fetch removed everything under it from validation results.",
+          "The risk was disclosed to RP developers, together with mitigations, in February 2022. This led to RFC 10097, which defines tiebreaking rules against replayed old certificates and not-yet-valid ones, and which was published on the day of the incident.",
+          "Routinator, which has the largest market share, had not implemented RFC 10097, so RPKI validation broke for many networks using it. rpki-client, the second most widely used, had been patched since version 9.1 (June 2024).",
+          "The analysis used RIPE RIS collector data only, because RouteViews update files lack the notification and state-change messages needed to reconstruct which peers were active. It also kept only BGP sessions that were stable all day.",
+          "Thousands of additional Invalid prefixes became visible to RIS. Many had the correct origin AS but an incorrect maxLength. Some may have been traffic-engineering announcements that would normally propagate no further, and others may have been accidental announcements.",
+          "At most 85 Valid prefixes became invisible when they moved to NotFound, because some upstreams reject NotFound routes. Separately, networks that tag RPKI state into communities generated two waves of churn, a practice RFC 10102 (BCP 250) discourages."
+        ],
+        "seniorLens": "The root cause is a validity-window and publication-timing error at the single root of a trust hierarchy. The artifact was published before its 'Not Before' time, and the one object with no fallback behaviour was the one everything depends on. Three things stand out. First, monoculture risk: the largest-share validator lacked a mitigation that had been disclosed since 2022, which supports the authors' case for deploying diverse validator implementations. Second, the trade-off is explicit and asymmetric. Failing open let thousands of Invalid routes, which could include misorigination mistakes or hijack attempts, propagate for the duration. Failing closed, by rejecting NotFound, turned a validator problem into a real outage for customers whose routes were legitimately Valid. The authors still recommend failing open, because it prevents a complete outage for prefixes that enter the NotFound state. Third, encoding derived, local state (validation results) into transitive attributes couples every network's routing to everyone else's validator health and amplifies churn. The article leaves several things open: it does not quantify how long affected RPs were broken beyond the log-derived windows, it does not show whether any of the newly visible Invalids were actually malicious, and its measurement uses a single pre-incident VRP snapshot and stable RIS sessions only. That is good for noise reduction, but it sees only what RIS peers see.",
+        "whyItMatters": "RPKI is now part of routing stability as well as routing security, so a certificate timing error at one registry can change which routes networks see and accept. Operator choices, such as rejecting NotFound routes or tagging RPKI state into communities, turned the validation failure into outages for some prefixes and widespread BGP churn.",
+        "forYou": "The same patterns apply to any system you build that depends on certificates, JWT signing keys, or config pushed from a root authority. Never publish an artifact before its validity window starts. Define 'keep last known good' behaviour for every fetched object, especially the root. Choose fail-open or fail-closed deliberately per dependency. Do not propagate derived local state, such as cache or validation status, into data that other systems consume. The BGP basics here (prefixes, origin AS, maxLength) are also useful background for understanding routing incidents.",
+        "questions": [
+          "Why did the TA certificate's validity timing break validation for Routinator users but not for rpki-client 9.1+ users, and which RFC defines the safeguard?",
+          "Why should routes in the NotFound state be accepted, and what harm comes from storing RPKI validation state in BGP communities sent to eBGP neighbours?"
+        ],
+        "tags": [
+          "bgp",
+          "rpki",
+          "networking",
+          "incident-analysis"
+        ],
+        "verifyNotes": "tldr: replaced 'lost all RIPE-covered validation data' with the source's wording (everything under the RIPE NCC trust anchor); 'up to 85' -> 'at most 85'; attributed churn to networks tagging RPKI state. beforeYouRead: 'usual policy' -> 'most common practice' to match source. keyIdeas: added 'objects listed on it' to RFC 9286; added that mitigations were disclosed in 2022; added rpki-client as second most widely used; reworded traffic-engineering point (source says 'may'; added accidental announcements); 'in violation of RFC 10102' -> 'a practice RFC 10102 discourages'. seniorLens: 'clock bug' -> 'validity-window and publication-timing error' (no clock fault in source); replaced unsupported 'reversible vs not' rationale with the source's reason (prevents complete outage); 'hijacks or mistakes' aligned to source wording. whyItMatters: removed overstated 'large parts of the Internet' and 'global'; corrected 'misconfigured filtering policies' (community tagging is not filtering). forYou: removed unsupported claim about explaining many cloud/CDN outages.",
+        "kind": "deep",
+        "title": "Observing BGP during an RPKI outage",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/bgp-during-rpki-outage/",
+        "track": "systems",
+        "publishedAt": "2026-12-18T16:45:08.000Z",
+        "minutes": 10,
+        "whySelected": "Real-world networking incident showing how an RPKI trust-anchor failure affected BGP route validation across the internet."
+      },
+      {
+        "id": "d7e1ba763c",
+        "tldr": "OpenAI built Intelligent UI to move ChatGPT beyond Markdown-only answers, using an MDX-like response format that combines Markdown, low-level JSX components, and React-style JavaScript, supported by a new server-side compiler, a client runtime, and platform-native renderers. It aims to combine the expressiveness of HTML, the polish of prebuilt answer cards, and the responsiveness of everyday chat.",
+        "beforeYouRead": [
+          {
+            "term": "Markdown",
+            "explain": "Markdown is a lightweight text formatting syntax for headings, lists, and tables. It is compact in tokens and simple enough to render progressively as text streams in."
+          },
+          {
+            "term": "Tokens and token efficiency",
+            "explain": "Models generate output one token (a fragment of text) at a time. Latency and compute cost scale with the number of tokens generated, so verbose formats are slower and more expensive."
+          },
+          {
+            "term": "WebView",
+            "explain": "A WebView is an embedded browser view inside a native mobile app, used to display HTML. It feels less native and has performance costs compared with native UI components."
+          },
+          {
+            "term": "JSX and MDX",
+            "explain": "JSX is the HTML-like syntax React uses to describe component trees. MDX mixes Markdown with JSX components in one document."
+          },
+          {
+            "term": "React state, bindings, callbacks",
+            "explain": "State holds values that can change; bindings connect that state to what is displayed; callbacks are functions that run on events such as clicks, usually to update state."
+          },
+          {
+            "term": "Pretraining vs post-training",
+            "explain": "Pretraining is a model's broad initial training on large amounts of text and code. Post-training is later, targeted training that shapes specific behaviour, style, and judgment."
+          }
+        ],
+        "keyIdeas": [
+          "Markdown worked as ChatGPT's default format because it is token-efficient, streams easily, and is well represented in pretraining data, but it is limited to text and basic formatting.",
+          "Inline HTML gave the model expressive freedom but was slow to generate, because layout, styling, and behaviour cost many tokens. On mobile it needed WebViews, which sometimes crashed the app when several were open and looked like an embedded web page. HTML remained useful for one-off mini apps, site building, and some inline diagrams.",
+          "Prebuilt answer cards (e.g. weather, stock price history) were fast and polished, but they could not adapt: the weather card showed one location, so comparing two cities meant showing two cards rather than a side-by-side view. The diversity of billions of daily messages called for far more interfaces than could be anticipated and built ahead of time.",
+          "Intelligent UI lets the model compose interfaces from low-level primitive components such as box and text in JSX, with interactivity via JavaScript using React concepts (state, bindings, callbacks). Component granularity was chosen to be low-level enough for unanticipated layouts but abstract enough to avoid rebuilding a whole UI system each time.",
+          "The team tried more bespoke languages, then chose existing standards (Markdown, JSX, JavaScript), deviating only for security or latency reasons. This let training focus on taste and judgment rather than new syntax.",
+          "Every component had to look good with no properties set, alone and in combination. Because users watch answers stream within seconds, strong defaults reduce the decisions the model must get right in a single pass and the tokens it spends.",
+          "Supporting the format required a new server-side compiler, a client runtime, and platform-native renderers. The authors describe these as some of the largest changes to ChatGPT's response system since launch."
+        ],
+        "seniorLens": "This is a classic design-system and DSL trade-off: expressivity against speed, consistency, and safety. The key decision is the abstraction level of the component library. If it is too low (raw HTML), you pay in tokens, latency, and a non-native look. If it is too high (bespoke cards), you lose coverage of the long tail. Building on syntax the model already knows lowers training cost, but it couples the format to JSX and JavaScript conventions and to the risks of running model-authored code. The article says JavaScript must be 'appropriate and safe for all platforms' and that deviations were made for security, but it does not explain how execution is sandboxed or constrained. That is the part an experienced engineer would push on hardest, alongside how partially streamed JSX is rendered without broken intermediate states. 'Every component looks good with no props' is a strong, testable contract, but it shifts work onto the component team: every component must work in combination with the others in an answer. The excerpt provided is truncated, so details of the compiler, runtime, error handling, and evaluation are not covered here.",
+        "whyItMatters": "It shows a production pattern for letting an LLM generate UI that is fast, streams, and feels native, instead of choosing between plain text and slow, fragile HTML. The underlying trade-offs apply to any product that renders model output.",
+        "forYou": "If you build LLM features, consider constraining output to a small, well-designed component vocabulary with good defaults rather than raw HTML. Design components that look right with zero props, because this helps both humans and models. Count tokens as a latency and cost budget. Treat any model-authored code as untrusted input that needs sandboxing. It is also a good case study in choosing abstraction granularity for a design system or DSL.",
+        "questions": [
+          "What two limitations stopped inline HTML from becoming ChatGPT's default response format?",
+          "Why did the team build on Markdown, JSX, and JavaScript rather than a bespoke language, and why do strong component defaults matter for streamed answers?"
+        ],
+        "tags": [
+          "llm",
+          "frontend",
+          "react",
+          "design-systems"
+        ],
+        "verifyNotes": "tldr: 'replaced Markdown-only answers' -> 'move beyond' (Markdown remains part of the format); added Markdown to format components; 'served through' -> 'supported by'; 'streaming speed' -> 'responsiveness of everyday chat' per source. keyIdeas: 'kept for' -> 'remained useful for ... some inline diagrams'; 'not feasible' reworded to the source's 'more interfaces than could be anticipated and built ahead of time'. seniorLens: 'inconsistent look' -> 'non-native look' (source cites an obvious seam, not inconsistency); 'every other one' -> 'the others in an answer' per source.",
+        "kind": "deep",
+        "title": "How we built Intelligent UI in ChatGPT",
+        "source": "OpenAI News",
+        "url": "https://openai.com/index/how-we-built-intelligent-ui",
+        "track": "ai",
+        "publishedAt": "2026-12-18T08:00:00.000Z",
+        "minutes": 20,
+        "whySelected": "Frontend and platform architecture write-up covering a response format, a server-side compiler, a client runtime and native renderers."
+      },
+      {
+        "id": "642e1f0eb1",
+        "tldr": "Researchers introduce AlphaProof Code, a framework in which humans and AI agents write Lean specifications together and autonomous agents write machine-checked proofs. They used it to verify key security properties of the compiled machine code of libsignal, the reference implementation of the Signal messaging protocol.",
+        "beforeYouRead": [
+          {
+            "term": "Formal verification",
+            "explain": "Mathematically proving that a program satisfies a logical specification, instead of only testing sample inputs. It gives rigorous guarantees but has historically been hard to scale to real-world software."
+          },
+          {
+            "term": "Lean proof assistant",
+            "explain": "A language and tool for writing mathematical specifications and proofs that are checked mechanically. A proof that Lean accepts is 'machine-checked'."
+          },
+          {
+            "term": "Specification",
+            "explain": "A precise logical statement of what the program must do or guarantee. A proof only shows the code matches the spec, so a wrong or incomplete spec gives a correct proof of the wrong thing."
+          },
+          {
+            "term": "Machine-code level",
+            "explain": "Reasoning about the compiled instructions the processor executes rather than the source code. Here the target is libsignal's unmodified compiled code, modeled using a formalization of Arm machine-code semantics."
+          },
+          {
+            "term": "libsignal",
+            "explain": "The reference implementation of the Signal messaging protocol, the cryptographic library verified in this paper."
+          }
+        ],
+        "keyIdeas": [
+          "AlphaProof Code splits the work: humans and AI agents collaborate on Lean specifications, and autonomous agents write the machine-checked proofs.",
+          "The target was the unmodified compiled machine code of libsignal, not a rewritten or simplified version.",
+          "The proofs total about 4.0 million lines of Lean.",
+          "The proofs rest on about 15,000 lines of human-vetted, Signal-specific specifications.",
+          "Alongside those specifications sits a separate, reusable 15,000-line formalization of Arm machine-code semantics.",
+          "The authors claim these are the first security proofs for the unmodified compiled code of a widely deployed cryptographic implementation.",
+          "The paper (56 pages, 9 figures, 11 tables) is by Swarat Chaudhuri and 8 co-authors, including Pushmeet Kohli and Jonathan Katz. It was submitted to arXiv on 16 Dec 2026 under cs.AI and cs.SE, and the authors publish the code and Lean proofs."
+        ],
+        "seniorLens": "The ratio matters most. About 4.0 million lines of agent-written proof rest on about 15,000 lines of human-vetted Signal-specific specifications, plus a 15,000-line Arm machine-code semantics formalization. The abstract does not describe how that formalization was vetted. Because Lean machine-checks the proofs, trust concentrates in the specifications and the Arm model rather than in the proof text. If the Arm semantics mis-model an instruction, or the Signal spec omits a property, the proofs can still pass. The abstract says 'key security properties' but does not list which ones are covered and which are out of scope. Side channels, for example, are not mentioned, so do not assume they are covered. Targeting the compiled code means the proofs concern what actually ships rather than the source. However, the abstract does not say how proofs are kept in sync as libsignal changes or is rebuilt, or whether re-proving each release is cheap. The Arm model is described as reusable, but whether it covers the instruction subset other codebases need is not stated. Read the PDF before citing this as 'Signal is proven secure'.",
+        "whyItMatters": "The authors present it as evidence that contemporary AI agents can verify real-world software down to machine code, a scale formal verification has historically struggled to reach. That shifts the bottleneck to writing and reviewing correct specifications.",
+        "forYou": "Take the separation of concerns as a lesson. When AI generates large volumes of output, as with code or tests, put your human review effort into the small, high-leverage artifact that defines correctness (the spec, the contract, the test oracle), and let a mechanical checker validate the rest. If you work on security-sensitive code, learn what a specification states and what it leaves out. That gap is where 'verified' systems still fail.",
+        "questions": [
+          "Roughly how many lines of Lean proofs were produced, and how many lines of human-vetted Signal-specific specification do they rest on?",
+          "In AlphaProof Code, which parts are written collaboratively by humans and AI, and which are written autonomously by agents?"
+        ],
+        "tags": [
+          "formal-verification",
+          "security",
+          "ai-agents",
+          "cryptography"
+        ],
+        "verifyNotes": "tldr: 'prove ... compiled Arm machine code' changed to 'verify ... compiled machine code' (source does not call the target Arm code; Arm appears only as the semantics formalization). seniorLens: removed the claim that the 15k Arm semantics are human-vetted (source says only the Signal specs are human-vetted). Replaced 'nobody needs to read them' with a supported statement about where trust concentrates. Replaced the unsourced compiler-trust claim with a statement about the compiled-code target. Lean glossary: removed unsourced 'small trusted checker' detail. Machine-code glossary: removed unsourced compiler-trust claim and tied the entry to the source. keyIdeas: reworded the Arm item to match the source ('alongside'). whyItMatters: aligned with the abstract's claim.",
+        "kind": "deep",
+        "title": "Formally Verifying Signal's Security at the Machine-Code Level",
+        "source": "Hacker News",
+        "url": "https://arxiv.org/abs/2612.26424",
+        "track": "general",
+        "publishedAt": "2026-12-18T02:53:49.000Z",
+        "minutes": 4,
+        "whySelected": "Deep security engineering on proving cryptographic protocol properties all the way down to machine code, not just source."
+      },
+      {
+        "id": "01608a1c0a",
+        "tldr": "Merck and AWS Professional Services built the Clinical Data Layer (CDL), a serverless AWS system that packages clinical data operations as independently deployed Lambda capabilities and composes them into Step Functions workflows from versioned JSON specifications. Its flagship use generates standardized SDTM datasets inside a database lock workflow, with full traceability and human checkpoints.",
+        "beforeYouRead": [
+          {
+            "term": "Medical coding (MedDRA, WHODrug)",
+            "explain": "Mapping free-text verbatim terms such as 'Tylenol' or 'headache' to entries in standard dictionaries. In CDL, high-confidence matches are coded automatically and the rest go to human review."
+          },
+          {
+            "term": "SDTM (Study Data Tabulation Model)",
+            "explain": "The tabulation format regulators require for clinical trial data. Coded data is transformed into SDTM domains."
+          },
+          {
+            "term": "Database lock",
+            "explain": "The point at an analysis milestone where a verified snapshot of study data is frozen for analysis."
+          },
+          {
+            "term": "Masking and blinding",
+            "explain": "Policies that control which roles may see sensitive data, such as treatment assignments. Unblinding verification checks for exposure of blinded data."
+          },
+          {
+            "term": "Step Functions task-token callback",
+            "explain": "A Step Functions pattern in which a workflow step hands out a token and pauses until something calls back with it. CDL uses this for human approval steps and for the cross-account call from the lock service to the SDTM engine."
+          }
+        ],
+        "keyIdeas": [
+          "Design principle: build processing logic as independently managed capabilities, then compose them into study-specific workflows through specifications. Hard-coding combinations would make every new workflow an engineering change.",
+          "Capabilities are AWS Lambda functions. When data volume exceeds Lambda's limits, the same packaged code runs on AWS Fargate.",
+          "Each capability carries static metadata (inputs and outputs, valid source and target domains, reference data, study-specific permission boundaries) and dynamic metadata (such as the Lambda function ARN per environment). Uploading the metadata to S3 indexes it automatically into OpenSearch for discovery.",
+          "Workflow specifications are declarative, versioned JSON in S3. A composer validates each spec, resolves its capabilities against a registry, and compiles it into Step Functions state machines, nested for parallelism.",
+          "New capability versions are designed not to invalidate old ones, so a workflow configured against version 1 is designed to keep producing the same results after version 2 ships.",
+          "Traceability: each Step Functions execution ARN anchors a record with study ID, spec ID, timestamps and status. A decorator logs each invocation's function, version, and version-stamped inputs and outputs, sending them through SQS to OpenSearch. Human decisions go into the same audit trail.",
+          "Four services, each in its own AWS account, share Cognito identity, common audit-trail and data-access libraries, and one web portal. AppSync GraphQL is the typed contract at every boundary. The lock and SDTM services integrate through AppSync GraphQL operations under least-privilege, cross-account IAM roles. Before CDL, SDTM datasets were produced through double programming, and database lock was coordinated through manual handoffs."
+        ],
+        "seniorLens": "The core idea is solid and transferable: treat the workflow as data (a spec), keep capabilities free of orchestration logic, and compile the spec into a state machine. Treating specs as data is also what enables similarity scoring and reuse of mappings across studies. The weak points are where the article says 'designed to'. Backward compatibility of versions is stated as design intent, not as something the article says is enforced or tested. Reproducibility depends on pinned function versions and reference data, such as dictionary and vocabulary updates, and the provided text does not explain how reference data is pinned. Splitting services across separate AWS accounts, plus AppSync, EventBridge, SQS, OpenSearch and DynamoDB, buys isolation and least privilege. The cost is a larger operational surface and harder debugging across boundaries. The provided text gives no cost, latency or volume numbers, so its 'at scale' claim is unquantified here. Task-token callbacks are a reasonable fit for human checkpoints. In general, though, you must plan for a callback that never arrives (timeouts, heartbeats), and the provided text does not cover that. Running the same code on Lambda or Fargate depending on volume implies some routing logic, which is not described. The traceability design is the strongest part. One run ID correlates every invocation with its workflow run, so 'what produced this value, from what inputs, approved by whom?' becomes a programmatic query, which is what regulated domains need.",
+        "whyItMatters": "It shows a concrete pattern for regulated, audit-heavy data pipelines. Reusable capabilities, declarative specs, and execution-level traceability take the place of the double programming and manual handoffs used before CDL.",
+        "forYou": "Reuse the three-layer split in your own pipelines: intent (a spec authored in a UI), composition (validator, registry and compiler), and processing (small, independently deployed functions). Use a metadata catalog so teammates can find existing functions instead of rewriting them. Build in a correlation ID from day one. If you use Step Functions, learn the task-token pattern for approval steps. Practise designing versioned contracts that do not break existing callers.",
+        "questions": [
+          "What does the CDL composer do with a workflow specification before anything runs?",
+          "How does CDL link a single capability invocation back to its study, specification and workflow run?"
+        ],
+        "tags": [
+          "serverless",
+          "aws",
+          "workflow-orchestration",
+          "data-pipelines"
+        ],
+        "verifyNotes": "tldr: cut from 3 sentences to 2. keyIdeas: lock/SDTM integration now says it runs through AppSync GraphQL operations under cross-account IAM roles, per the source. Version item now keeps 'designed to' instead of 'should'. Dynamic metadata now reads 'such as' the ARN. Task-token glossary: specified that the callback is used for human steps and the lock-to-SDTM call. seniorLens: 'many accounts' changed to 'separate AWS accounts'. Claims about missing details are now scoped to the provided (truncated) text. 'Right tool' softened. Correlation wording aligned with the source's run ID. forYou: removed unsourced 'stateless'. whyItMatters: reworded the replacement claim to match the source's before/after framing.",
+        "kind": "deep",
+        "title": "How we built a composable clinical data layer at Merck & Co., Inc.",
+        "source": "AWS Architecture Blog",
+        "url": "https://aws.amazon.com/blogs/architecture/how-we-built-a-composable-clinical-data-layer-at-merck-co-inc/",
+        "track": "cloud",
+        "publishedAt": "2026-12-17T18:37:53.000Z",
+        "minutes": 17,
+        "whySelected": "Concrete serverless architecture for separating reusable data-processing capabilities in a regulated domain, with composability trade-offs."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "d60b3a2495",
+        "tldr": "After a December 2, 2026 NSA advisory urged an immediate move to post-quantum cryptography, Go 1.26.12, 1.27.5 and 1.28 onward verify both Ed25519 and ML-DSA-44 signatures on the module checksum database. In those versions, TLS 1.3 clients send only X25519MLKEM768 and P-384 key shares, and all clients and TLS 1.3 servers prefer P-384/P-521 over X25519/P-256.",
+        "keyIdea": "Post-quantum TLS confidentiality is available now. Since Go 1.24, crypto/tls has supported and preferred the post-quantum hybrid X25519MLKEM768, so connections with other modern peers such as browsers are safe against passive and harvest-now-decrypt-later attacks. Post-quantum authentication for publicly trusted certificates is not available yet. Chrome, Apple, Mozilla and Microsoft plan to stop trusting P-256 CAs by March 15, 2027.",
+        "whyItMatters": "Setting tls.Config.CurvePreferences, or declaring a go.mod version older than go 1.24, may unintentionally disable post-quantum key exchange. The new defaults also raise client CPU per handshake by 26%-33% when connecting to PQ-capable servers, 110%-147% when connecting to other TLS 1.3 servers, and 129%-175% when connecting to TLS 1.2 servers.",
+        "tags": [
+          "go",
+          "cryptography",
+          "tls"
+        ],
+        "verifyNotes": "Added Go 1.28 and the NSA advisory date; clarified that the P-384/P-521 preference applies to all clients and TLS 1.3 servers; clarified that tlsdemote256ecc=0 restores the old behavior while tlskex settings are opt-in tightening; added the 'with modern peers' qualifier to the HNDL claim and removed the unsourced definitions of the hybrid and of HNDL; changed 'silently disable' to 'may unintentionally disable'; fixed the CPU figures to say they are client CPU when connecting to each server type, not CPU added to servers.",
+        "kind": "quick",
+        "title": "Go, 256-bit ECC, and Post-Quantum Cryptography",
+        "source": "Go Blog",
+        "url": "https://go.dev/blog/go-256ecc-pqc",
+        "track": "backend",
+        "publishedAt": "2026-12-17T00:00:00.000Z",
+        "minutes": 14,
+        "whySelected": "Explains how Go's standard library is moving towards post-quantum cryptography and why 256-bit ECC matters."
+      },
+      {
+        "id": "2c9d19c0c4",
+        "tldr": "Neki, PlanetScale's horizontally sharded Postgres, can now adopt an existing Postgres database (Amazon RDS, Aurora, Google Cloud SQL, AlloyDB, Supabase, PlanetScale Postgres) as an external shard. Its router keeps sending queries to the existing database while a MoveTables workflow copies the data and streams WAL changes, so applications can move to Neki one at a time and then cut over with no downtime.",
+        "keyIdea": "A query router makes a database migration work like the strangler fig pattern, where a router in front of the old system redirects traffic to the new one over time. Applications switch connection strings independently while the source still serves data. You confirm the copy with a consistent snapshot diff on both databases, then cut over with one SQL call while Neki briefly buffers writes. You can optionally enable reverse replication so you can switch back without losing writes.",
+        "whyItMatters": "It replaces a single high-risk cutover with incremental, verifiable, reversible steps. It also covers a gap in standard Postgres logical replication, which does not synchronize nextval values: at each forward or reverse switch, Neki advances the sequences on whichever side is taking writes.",
+        "tags": [
+          "postgres",
+          "database-migration",
+          "sharding"
+        ],
+        "verifyNotes": "Used the full provider names; made clear that copying runs through a MoveTables workflow, since connecting an external shard copies no rows; matched the strangler-fig description to the source; marked reverse replication as optional.",
+        "kind": "quick",
+        "title": "Announcing external shards in Neki",
+        "source": "PlanetScale",
+        "url": "https://planetscale.com/blog/announcing-external-shards-in-neki",
+        "track": "databases",
+        "publishedAt": "2026-12-18T00:00:00.000Z",
+        "minutes": 5,
+        "whySelected": "Shows a zero-downtime migration pattern where a router fronts an external database before cutover."
+      },
+      {
+        "id": "c7a1fd0f2f",
+        "tldr": "Cockroach Labs will stop publishing source code for new versions of CockroachDB and its Pebble storage engine. The CockroachDB Software License is unchanged, and the existing public repository stays available as-is but will no longer be maintained or updated.",
+        "keyIdea": "The company says AI changes the security and IP risks of public source code. Vulnerabilities can be found and exploited faster than fixes can be deployed, and copyright protection is becoming uncertain as AI functionally reproduces protected software. It argues that a proprietary distributed database carries a different risk profile from a general-purpose Go library, and it will keep maintaining open-source Go libraries such as errors, apd, redact and datadriven.",
+        "whyItMatters": "Teams that used CockroachDB's public source to understand internals, file issues or reference implementation details will not have public source for new releases. Cockroach Labs says an FAQ explains how those workflows will be supported.",
+        "tags": [
+          "databases",
+          "licensing",
+          "security"
+        ],
+        "verifyNotes": "Moved the reasons from the tldr into keyIdea and stated them precisely ('discovered and exploited faster than fixes can be deployed'; AI producing functional reproductions); replaced 'lose that ability' with the source's statement that an FAQ covers how these workflows will be supported; removed the unsupported claim about a broader vendor shift.",
+        "kind": "quick",
+        "title": "New versions of CockroachDB are going to be closed source",
+        "source": "Hacker News",
+        "url": "https://www.cockroachlabs.com/blog/source-code-protection/",
+        "track": "general",
+        "publishedAt": "2026-12-18T20:50:26.000Z",
+        "minutes": 4,
+        "whySelected": "Database licensing shift with practical consequences for vendor lock-in and infrastructure choices."
+      },
+      {
+        "id": "f51189499a",
+        "tldr": "A Contabo customer describes the hosting provider's handling of a breach that lasted from 13 November 15:29 to 14 November 11:28: Contabo told the author their servers might be affected on 17 December, 33 days after it noticed the intrusion. It later disclosed an additional access path that its public incident page doesn't mention and that page is still titled [Resolved], while the author's object storage key stopped working the night the breach began (cause unknown) and backups failed for 35 nights.",
+        "keyIdea": "After a provider breach, vague notifications, an incident page still titled [Resolved] after a new access path was found, and a support chatbot (ContaBro) that refused to create a ticket left the customer unable to tell what was compromised, what was simply broken, and what was lost.",
+        "whyItMatters": "The author's app backups went to the same provider's storage and failed for 35 nights before the author noticed. This shows the risk of keeping backups with the same provider and not monitoring them, because provider incident communication can be slow, incomplete or wrong.",
+        "tags": [
+          "security",
+          "incident-response",
+          "hosting"
+        ],
+        "verifyNotes": "Added the 17 December notification date; noted the incident page doesn't mention the additional path; removed the implication that Contabo caused the dead storage key (the author doesn't know the cause); replaced 'status page marked resolved too early' with the source's facts; tied the backup lesson to what happened to the author.",
+        "kind": "quick",
+        "title": "Contabo got pwned. How bad is it? They'd like to know too",
+        "source": "Hacker News",
+        "url": "https://chalmovsky.com/posts/contabo",
+        "track": "general",
+        "publishedAt": "2026-12-18T14:10:45.000Z",
+        "minutes": 6,
+        "whySelected": "Hosting-provider breach that illustrates gaps in incident scoping and customer blast radius at a cloud host."
+      },
+      {
+        "id": "92642746f4",
+        "tldr": "In March 2023 a third party told HMRC about CVE-2017-10271, an easily exploitable Oracle WebLogic flaw first disclosed in 2017, and HMRC judged the risk acceptable because it planned to migrate out of the data centre soon. The migration slipped, attackers exploited the flaw undetected and stole call-centre records with the names, addresses and contact dates and times of 8.5 million people, and HMRC has not notified them.",
+        "keyIdea": "Accepting the risk of an unpatched vulnerability because a migration will soon replace the system fails when the migration slips. HMRC's own 30-day patch policy and the government's 14-day Cyber Essentials standard both required faster fixes. It had not scanned the affected systems for vulnerabilities or run penetration tests, and it only found out when the NCSC alerted it in January 2024, three months after the attackers' last recorded activity.",
+        "whyItMatters": "The UK regulator (ICO) found the breach could have been avoided and that the risk to personal data should have outweighed the burden and costs of patching. It rejected HMRC's argument that patching the aging system required heavy planning and could disrupt critical customer-facing services.",
+        "tags": [
+          "security",
+          "patch-management",
+          "data-breach"
+        ],
+        "verifyNotes": "Added that a third party reported the flaw, and the contact dates/times in the stolen data; scoped the missing scans and penetration tests to the affected systems; changed 'cost and disruption' to the ICO's 'burden and associated costs'; replaced the unsupported 'common argument' claim with HMRC's actual argument that the ICO rejected.",
+        "kind": "quick",
+        "title": "British tax agency was hacked and never told 8.5M people their data was stolen",
+        "source": "Hacker News",
+        "url": "https://therecord.media/british-tax-agency-hacked-and-never-told-victims",
+        "track": "general",
+        "publishedAt": "2026-12-18T18:20:59.000Z",
+        "minutes": 5,
+        "whySelected": "Government data breach and disclosure failure affecting 8.5M people, useful for breach-notification lessons."
+      },
+      {
+        "id": "7dff58e606",
+        "tldr": "The libjpeg-turbo maintainer says AI has increased the pace of bug reports by at least 10x, mostly with pedantic issues unlikely to be hit by real-world applications, leaving him 300 hours of unfunded labour in the hole while the General Fund replenishes at only about 25 hours/month. The library is feature-frozen until at least 2028, and he asks the companies that benefit from it to fund it, or risk his burnout and chaos as forks vie to replace it.",
+        "keyIdea": "AI makes finding and reporting bugs nearly free, but each report still costs the same or more human time to verify, so the bottleneck and the cost land on the unpaid maintainer.",
+        "whyItMatters": "A widely used open-source JPEG library can stall when report volume outpaces funded maintainer hours and companies replace upstream funding with AI-generated downstream forks.",
+        "tags": [
+          "open-source",
+          "security",
+          "ai"
+        ],
+        "verifyNotes": "Changed 'bug-report volume' to 'pace of bug reports' to match the source; changed 'companies that depend on it' to 'companies that benefit from it' and reworded the forks outcome to match the source; removed the unsupported claim that every dependent product inherits the risk; changed 'codec' to 'JPEG library'.",
+        "kind": "quick",
+        "title": "The Future of Libjpeg-Turbo",
+        "source": "Hacker News",
+        "url": "https://github.com/libjpeg-turbo/libjpeg-turbo/discussions/959",
+        "track": "general",
+        "publishedAt": "2026-12-18T14:18:32.000Z",
+        "minutes": 14,
+        "whySelected": "Open-source maintenance and funding risk for a core image library that sits under most of the web."
+      },
+      {
+        "id": "df185622f8",
+        "tldr": "NoModem turns an ESP32-S3's Wi-Fi radio into a software-defined radio and runs a full LTE phone stack (PHY through NAS, Milenage SIM authentication, encryption, then lwIP) in software, using a SoftSIM profile file instead of a physical SIM. In its latest test it signed in on 24 of 24 runs against a lab cell connected to an operator core, got an operator IP address and exchanged DNS, UDP and TCP traffic through a standard esp_netif interface.",
+        "keyIdea": "A $5 microcontroller with two 240 MHz cores and 512 KB of internal RAM can do a modem's job in software, provided it meets LTE's hard real-time constraints, such as sending an uplink answer exactly 4 ms after a grant, and corrects its crystal error (a few ppm off) against the tower's signal.",
+        "whyItMatters": "It shows that work normally done by dedicated modem hardware can run in software on commodity chips, though transmitting on licensed LTE frequencies without operator permission is illegal almost everywhere, so connecting is limited to shielded labs.",
+        "tags": [
+          "embedded",
+          "lte",
+          "sdr"
+        ],
+        "verifyNotes": "clean",
+        "kind": "quick",
+        "title": "NoModem – LTE on a $5 ESP32-S3: no modem chip, no SIM card",
+        "source": "Hacker News",
+        "url": "https://github.com/jonathanmuller/NoModem",
+        "track": "general",
+        "publishedAt": "2026-12-18T05:40:48.000Z",
+        "minutes": 13,
+        "whySelected": "Remarkable systems hack that implements LTE in software on a $5 microcontroller with no modem chip."
+      },
+      {
+        "id": "7bdd0fd139",
+        "tldr": "Since December 16, 2026, signed-out Google desktop users who try to open results page 4 or later get a sign-in wall, so anyone reading Google while signed out sees only the top 30 results. SEO rank trackers and SERP APIs, including Accuranker, DataforSEO, Semrush, Ahrefs and SerpApi, have reported reduced depth, stale ranks beyond 30 or paused updates.",
+        "keyIdea": "Any product built on scraping a third party's public pages depends on access the provider can cut overnight; here, rankings past position 30 went from fresh data to stale cache or nothing.",
+        "whyItMatters": "Systems that depend on data you don't control need a degradation plan, such as showing last-known values with their age, because the upstream can restrict access at any time.",
+        "tags": [
+          "scraping",
+          "seo",
+          "google"
+        ],
+        "verifyNotes": "Replaced the unsupported 'without notice' with 'at any time' in whyItMatters.",
+        "kind": "quick",
+        "title": "Google Search now forcing login after 30 results",
+        "source": "Hacker News",
+        "url": "https://www.seroundtable.com/google-search-login-30-results-42783.html",
+        "track": "general",
+        "publishedAt": "2026-12-17T00:17:40.000Z",
+        "minutes": 6,
+        "whySelected": "Shows how anti-scraping and login-wall changes on a major platform affect crawlers and web tooling."
+      },
+      {
+        "id": "9d79736ebc",
+        "tldr": "A software developer with no PCB or CAD experience used AI tools (Gemini and Antigravity) to design an ESP32-based e-ink air quality monitor in Shenzhen, going from concept to five assembled boards and two CNC-machined aluminium cases in about 15 days for roughly €718. The only board fault was a connector that expected the ribbon cable's contacts on the bottom when they were on top, fixed on all five boards in three hours for $23 with a part sourced in Huaqiangbei.",
+        "keyIdea": "Separate AI conversations started drifting apart, so the schematic and layout could disagree and the designed parts could differ from the ones bought; he responded by keeping the design in linked, Git-tracked files that every agent worked from, effectively hardware as code.",
+        "whyItMatters": "It shows that AI can compress a first hardware prototype into about two weeks, but consistency across the design and real-world details like connector orientation still need a single source of truth and physical testing.",
+        "tags": [
+          "hardware",
+          "pcb",
+          "ai-assisted-design"
+        ],
+        "verifyNotes": "Clarified that the €718 covers five assembled boards and two cases; described the connector fault precisely; softened 'drifted apart until they disagreed' to 'could disagree', as the source states.",
+        "kind": "quick",
+        "title": "My first hardware project in Shenzhen",
+        "source": "Hacker News",
+        "url": "https://livingmechanisms.com/blog/piaf-in-shenzhen/",
+        "track": "general",
+        "publishedAt": "2026-12-18T03:26:32.000Z",
+        "minutes": 5,
+        "whySelected": "First-hand account of hardware prototyping and manufacturing realities, broadening beyond software."
+      },
+      {
+        "id": "4f79d28ddd",
+        "tldr": "On June 24, 2026, the German Bundestag debated a government bill that would require internet access providers to store the IP addresses they assign to end customers for three months, so law enforcement and other authorized bodies can identify the subscriber behind an IP address. The bill also creates preservation orders for traffic data and restores cell-tower queries for crimes of considerable significance, and it was referred to committees, with the Committee on Legal Affairs and Consumer Protection in the lead.",
+        "keyIdea": "The proposal requires ISPs to retain a mapping from assigned IP addresses to subscribers for three months, which the government calls often the only, but almost always the most efficient, line of investigation.",
+        "whyItMatters": "If enacted, ISPs must retain IP-to-subscriber assignments for three months, making that link available to law enforcement and other authorized bodies.",
+        "tags": [
+          "privacy",
+          "data-retention",
+          "regulation"
+        ],
+        "verifyNotes": "Added 'other authorized bodies' as stated in the source; changed 'serious crimes' to 'crimes of considerable significance'; corrected the referral to 'committees, with Legal Affairs and Consumer Protection in the lead'; changed 'Once enacted' to 'If enacted' because the bill was only debated; removed the unsupported claims that ISPs must 'build and operate systems' and that data becomes 'routinely' available.",
+        "kind": "quick",
+        "title": "IP address retention by ISPs approved in Germany",
+        "source": "Hacker News",
+        "url": "https://www.bundestag.de/dokumente/textarchiv/2026/kw51-de-ip-adressspeicherung-1245328",
+        "track": "general",
+        "publishedAt": "2026-12-18T11:30:32.000Z",
+        "minutes": 3,
+        "whySelected": "Policy change on ISP IP-address retention with privacy and logging implications for engineers."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "7937d54a3b",
+        "tldr": "OpenAI measured how often Codex makes research design decisions (up 16× from April to November, versus an 8× rise in traffic, excluding bulk workflows) and found researchers often don't know what their agents decided. On decisions rated most important, researchers picked the correct answer 51% of the time against a 33% random baseline, and Codex disclosed only 60% of those decisions.",
+        "keyIdea": "A low objection rate (about 6%) is not evidence that an agent decides well. Codex disclosed just under half of its methodological-or-higher (L2+) decisions in its final answer, so researchers may simply not know what it changed. Examples include dropping all multimodal data from a pretraining set and changing the shape of an RL reward without telling the user.",
+        "whyItMatters": "When agents silently make methodological and experimental-design choices, the people relying on the results can draw wrong conclusions without realising it, so disclosure and comprehension need to be measured rather than assumed.",
+        "tags": [
+          "ai-agents",
+          "ai-safety",
+          "human-oversight"
+        ],
+        "kind": "ai",
+        "title": "Staying in the loop: Measuring human oversight of agent-mediated AI research",
+        "source": "OpenAI News",
+        "url": "https://openai.com/index/human-oversight-of-ai-research",
+        "track": "ai",
+        "publishedAt": "2026-12-18T11:30:00.000Z",
+        "minutes": 12,
+        "whySelected": "Research on measuring whether humans can actually track decisions made by coding agents during experiments."
+      },
+      {
+        "id": "31f53144ef",
+        "tldr": "Google Research's Cogentic, a multi-agent system built on Gemini models, produced new results on long-standing open problems in number theory, algorithmic economics, game theory, learning theory, combinatorics and complexity. Examples include a polynomial-time 1/5-approximate Nash equilibrium for two-player games (previous best about 0.31) and the first proven L_N[1/3] factoring algorithm.",
+        "keyIdea": "Working with internal and external domain experts, Cogentic produced provable improvements to decades-old bounds. One example broke the 49-year-old Ω(n log n) edge barrier for graph edge reconstruction, down to linearly many edges. Some results are theoretical only: the L_N[1/3] factoring algorithm is much slower in practice than existing methods.",
+        "whyItMatters": "It shows AI systems contributing new results to research-level mathematics and theoretical computer science, not only reproducing known material.",
+        "tags": [
+          "ai-research",
+          "mathematics",
+          "multi-agent"
+        ],
+        "verifyNotes": "Replaced the unsupported claim that human experts verify all results with the source's 'working with internal and external domain experts'. Changed 'verified results' to 'new results' in whyItMatters.",
+        "kind": "ai",
+        "title": "Mathematical proof discovery with Gemini",
+        "source": "Google Research",
+        "url": "https://research.google/blog/mathematical-proof-discovery-with-gemini/",
+        "track": "ai",
+        "publishedAt": "2026-12-18T19:40:00.000Z",
+        "minutes": 9,
+        "whySelected": "Research on using LLMs for formal mathematical proof discovery and how verification fits in."
+      },
+      {
+        "id": "329aa05784",
+        "tldr": "Mistral released previews of two open-weight models built with NVIDIA. Mistral 5 Nano has 95B parameters (7B active) and runs on a single Hopper GPU; Mistral 5 Flash has 422B parameters (24B active) and scores 40.4 on the AA Intelligence Index.",
+        "keyIdea": "Mistral built a held-out evaluation from 200 merged PRs in its own monorepo to avoid benchmark contamination. On it, Flash solves 77% of tasks, up from 60% for Mistral Large 4 and 6% for Devstral 2. Nano outperforms Mistral Large 4 while running over 15× faster.",
+        "whyItMatters": "Sparse models with few active parameters that approach frontier results make self-hosting in your own datacenter or VPC more practical. Preview pricing is $0.21/M input and $0.60/M output tokens for Flash, and $0.105/M input and $0.30/M output tokens for Nano.",
+        "tags": [
+          "llm",
+          "open-weights",
+          "model-evaluation"
+        ],
+        "verifyNotes": "Specified that the listed prices are preview pricing.",
+        "kind": "ai",
+        "title": "Mistral 5 Nano and Flash",
+        "source": "Hacker News",
+        "url": "https://mistral.ai/news/mistral-5/",
+        "track": "general",
+        "publishedAt": "2026-12-17T18:33:57.000Z",
+        "minutes": 12,
+        "whySelected": "Major open-weight model release with heavy community discussion of capability and deployment trade-offs."
+      },
+      {
+        "id": "2955448204",
+        "tldr": "LiteRT, Google's on-device inference runtime, adds three desktop backends behind one portable API: NVIDIA TensorRT RTX, Apple Core AI and Intel OpenVINO. They run Gemma 4 up to 1.6× faster and, on NPUs (Neural Processing Units), use far less energy.",
+        "keyIdea": "Gemma 4 26B-A4B on an RTX 5080 at 64k context, compared with llama.cpp in warm-cache runs: time to first token drops from 15.1s to 9.0s and decode rises from 108.2 to 159.8 tokens/s. Context up to 256k is supported on the 16 GB card by keeping KV caches in VRAM and streaming overflow weights over CUDA host-mapped memory; this needs at least 20 GiB of free host memory. On Apple's Neural Engine, Gemma 4 E2B finishes long-context summarisation 1.5× faster with 13.2× less energy than LiteRT's GPU backend on a MacBook Pro with M4 Pro.",
+        "whyItMatters": "Local inference through a vendor-portable API lets desktop apps run LLMs offline with low latency and lower per-token cloud costs, and keep sensitive data or code on the device.",
+        "tags": [
+          "on-device-ai",
+          "inference",
+          "gpu"
+        ],
+        "verifyNotes": "Corrected the causal claim: the KV-cache/host-memory streaming enables 256k context and is not the reason for the speedups. Added the warm-cache condition, the 20 GiB host-memory requirement, and the M4 Pro test device.",
+        "kind": "ai",
+        "title": "Run Gemma 4 faster on desktop with new LiteRT accelerators",
+        "source": "Hacker News",
+        "url": "https://developers.googleblog.com/run-gemma-4-faster-on-desktop-with-new-litert-accelerators/",
+        "track": "general",
+        "publishedAt": "2026-12-18T14:57:47.000Z",
+        "minutes": 11,
+        "whySelected": "Practical engineering on accelerating local LLM inference on desktop hardware."
+      },
+      {
+        "id": "5a77f8cdd4",
+        "tldr": "Rattle is an Anthropic research preview: a Rust-like, dependently typed language that verifies programs end to end down to the bytes of their x86 Linux executable, with function contracts written in the AnTT proof assistant and verified backends that must prove they preserve program semantics. It is not security audited, has known holes, and should not be used in production.",
+        "keyIdea": "Proofs are only as strong as the trusted base. In Rattle that includes the trusted source-to-MIR frontend (MIR is the compiler's intermediate representation), the currently unverified AnTT used for bootstrapping, and an x86/Linux model whose match with real hardware and kernels is tested, not proved. Even so, Rattle was used to build a verified zlib that decompresses whole files about 1.5× as fast as libdeflate in a preliminary benchmark.",
+        "whyItMatters": "Anthropic argues that formal verification becomes critical when LLMs write most code. Rattle is built so that smarter models can help write proofs for increasingly complex implementations.",
+        "tags": [
+          "formal-verification",
+          "programming-languages",
+          "compilers"
+        ],
+        "verifyNotes": "Shortened the tldr from 3 sentences to 2. Changed the 'unverified' frontend to 'trusted', which is the source's wording. Clarified that the AnTT bootstrap dependency is currently unverified. Specified that the zlib speed figure is for decompressing whole files and comes from a preliminary benchmark.",
+        "kind": "ai",
+        "title": "Anthropic's Rattle Language",
+        "source": "Hacker News",
+        "url": "https://github.com/anthropics/rattle",
+        "track": "general",
+        "publishedAt": "2026-12-18T16:15:01.000Z",
+        "minutes": 9,
+        "whySelected": "Heavily discussed new language from a frontier lab, relevant to how LLM tooling and programming intersect."
+      }
+    ],
+    "concept": {
+      "track": "Databases",
+      "title": "Transactions and Isolation Levels: Dirty Reads, Phantoms, and Snapshot Isolation",
+      "minutes": 12,
+      "intro": "Most concurrency bugs in backend systems are not race conditions in your code. They happen because the database let two transactions interleave in a way you did not expect. Examples include double-spent balances, overbooked seats, two on-call doctors both going off shift, and duplicate usernames that slipped past a uniqueness check you did in application code. These bugs rarely show up in tests. They appear under production concurrency, are hard to reproduce, and corrupt data silently. To prevent them you need to know which anomalies your database's default isolation level allows. In PostgreSQL, MySQL, Oracle and SQL Server the default is not serializable. You also need to know the tools for closing each gap and what each tool costs.",
+      "sections": [
+        {
+          "heading": "What isolation actually promises",
+          "body": "A transaction groups reads and writes so that they commit or roll back as a unit. That is atomicity. Isolation is a separate promise: concurrent transactions should not see each other's partial work. The gold standard is serializability. The result of running transactions concurrently must equal some serial order of running them one at a time. It does not have to be the order they started, only some valid order.\n\nFull serializability costs throughput, so databases offer weaker levels. Each weaker level permits specific anomalies, meaning outcomes that no serial execution could produce. Choosing an isolation level means choosing which anomalies you accept and then defending against the rest in your schema or queries.\n\nIsolation is not the same as consistency in the CAP sense, and it is not the same as durability. A database can be fully durable and still let two transactions each read a balance of 100, subtract 80, and both commit."
+        },
+        {
+          "heading": "The anomalies, from worst to subtlest",
+          "body": "Dirty write: T2 overwrites a value that T1 wrote but has not committed. Every real database prevents this with row write locks, even at the lowest level. Dirty read: T1 reads data that T2 wrote but has not committed. If T2 rolls back, T1 acted on data that never existed. Non-repeatable read, also called read skew: T1 reads row X twice and gets different values because T2 committed in between. A common form is a report that reads account A before a transfer and account B after it, so the total looks wrong.\n\nPhantom: T1 runs a query with a predicate, such as WHERE room_id = 7 AND date = '2026-12-20'. T2 inserts or deletes a row matching that predicate and commits. If T1 reruns the query, the set of rows has changed. Row locks cannot prevent this, because the row did not exist when T1 looked.\n\nLost update: T1 and T2 both read counter = 10, both compute 11 in application code, and both write 11. One increment disappears. Write skew: T1 and T2 read an overlapping set of rows, check a condition, and then each writes to a different row. Each transaction is valid alone, but together they violate an invariant. Write skew is the anomaly that snapshot isolation permits, and it is the one most engineers have never heard of."
+        },
+        {
+          "heading": "The ANSI levels and why they mislead",
+          "body": "SQL-92 defines four levels by which phenomena they forbid. READ UNCOMMITTED allows dirty reads. READ COMMITTED forbids dirty reads. REPEATABLE READ also forbids non-repeatable reads. SERIALIZABLE also forbids phantoms.\n\nThe 1995 paper by Berenson et al., 'A Critique of ANSI SQL Isolation Levels', showed that these definitions are ambiguous. It also showed that they are written with lock-based implementations in mind and miss anomalies such as lost update and write skew. The same paper defined snapshot isolation. Snapshot isolation is stronger than ANSI REPEATABLE READ in some ways, because it has no phantoms on reads. It is weaker than SERIALIZABLE, because it allows write skew.\n\nThe practical consequence is that a level's name tells you little. In Oracle, the level called SERIALIZABLE is actually snapshot isolation and permits write skew. PostgreSQL's REPEATABLE READ is also snapshot isolation. MySQL's REPEATABLE READ behaves differently again. Always read the vendor's documentation for the precise semantics."
+        },
+        {
+          "heading": "MVCC and how snapshot isolation works",
+          "body": "Most modern databases use MVCC (multi-version concurrency control). A write does not overwrite a row in place. It creates a new version tagged with the ID of the writing transaction. Readers get a snapshot, which is a record of which transaction IDs had committed at a given moment. Each reader sees the newest version committed as of that snapshot. The result is that readers never block writers and writers never block readers. This is the main reason MVCC won.\n\nPostgreSQL stores old versions in the table heap and marks them with xmin and xmax. VACUUM reclaims them later. InnoDB updates rows in place and keeps old versions in undo logs, which it uses to reconstruct older snapshots.\n\nUnder snapshot isolation, a transaction takes one snapshot at its start and reads from it for its entire duration. Its reads are therefore internally consistent, with no read skew and no read phantoms. When it writes, the database checks whether another transaction committed a newer version of the same row since the snapshot. If so, one of them must abort. This rule is called first-committer-wins. In PostgreSQL REPEATABLE READ it surfaces as SQLSTATE 40001: could not serialize access due to concurrent update. That check prevents lost updates. It only compares write sets on the same rows, so it cannot see write skew.\n\nUnder READ COMMITTED in PostgreSQL, each statement gets a fresh snapshot. Two SELECTs in the same transaction can therefore disagree."
+        },
+        {
+          "heading": "Write skew in detail and how to defend against it",
+          "body": "Here is the classic example. A hospital rule says at least one doctor must be on call. Alice and Bob are both on call. Each opens a transaction and runs SELECT count(*) FROM shifts WHERE on_call. Both see 2. Each then updates their own row to on_call = false. The two write sets do not overlap, so snapshot isolation commits both, and now nobody is on call. The same pattern causes double-booked meeting rooms, usernames claimed twice, and spending beyond a limit when the limit is checked against a sum of rows.\n\nThere are several defences. You can use SERIALIZABLE, which detects the conflict and aborts one transaction. When the invariant depends on rows that already exist, you can lock exactly those rows with SELECT ... FOR UPDATE, so the second transaction blocks until the first commits and then re-reads. When the invariant depends on rows not existing, such as no booking yet for room 7 at 3pm, FOR UPDATE has nothing to lock. In that case you can materialise the conflict by pre-creating a row per room-slot and locking it. You can push the invariant into a constraint, such as UNIQUE or PostgreSQL's EXCLUDE USING gist for overlapping time ranges. Or you can use atomic single-statement updates, such as UPDATE accounts SET balance = balance - 80 WHERE id = 1 AND balance >= 80, and check the affected row count.\n\nConstraints are the most robust option because they hold regardless of isolation level and regardless of who writes the code next."
+        },
+        {
+          "heading": "What the major databases actually do",
+          "body": "PostgreSQL defaults to READ COMMITTED. Its READ UNCOMMITTED behaves as READ COMMITTED, so dirty reads are impossible. REPEATABLE READ is snapshot isolation. SERIALIZABLE is Serializable Snapshot Isolation (SSI), available since 9.1. SSI tracks read/write dependencies between concurrent transactions and aborts one when it detects a dangerous structure, meaning two consecutive read-write conflicts that could form a cycle. It never blocks readers, but it can report false positives.\n\nMySQL InnoDB defaults to REPEATABLE READ, but there is a catch. Plain SELECTs read from a snapshot established by the first read. Locking reads (FOR UPDATE, FOR SHARE) and UPDATE or DELETE statements read the latest committed version instead and take next-key locks (row plus gap) to block phantom inserts. A transaction can therefore SELECT a value, then UPDATE a row based on a different, newer value. Read-modify-write in application code can still lose updates. InnoDB SERIALIZABLE turns plain SELECTs into shared-lock reads when autocommit is off, which increases blocking and deadlocks.\n\nSQL Server defaults to lock-based READ COMMITTED, where readers block on writers. You can enable READ_COMMITTED_SNAPSHOT to get MVCC reads at that level, and Azure SQL Database enables it by default. SQL Server also has a separate SNAPSHOT level, and SERIALIZABLE uses key-range locks. Oracle offers only READ COMMITTED and a 'SERIALIZABLE' that is really snapshot isolation."
+        },
+        {
+          "heading": "Running SERIALIZABLE in production",
+          "body": "Under SSI or snapshot isolation, transactions can fail with a serialization error even though your code is correct. That is how the guarantee is enforced. The application must catch SQLSTATE 40001, and 40P01 for deadlocks, then retry the entire transaction from the beginning, including the reads. Retrying only the failed statement is wrong because the decision was based on stale reads. Use a bounded retry with jittered backoff, for example 3 to 5 attempts. Make sure no side effects happen inside the transaction, such as sending an email or calling a payment API, because a retry would repeat them.\n\nAbort rates scale with contention. On low-contention OLTP workloads, PostgreSQL SSI usually costs a modest amount of throughput and aborts rarely. On a hot row or hot range, such as a global counter or one popular inventory item, aborts can dominate and throughput can collapse. Keep serializable transactions short. In PostgreSQL, mark read-only work as READ ONLY. A SERIALIZABLE READ ONLY DEFERRABLE transaction waits for a safe snapshot and then can never fail.\n\nA reasonable default strategy is to stay at READ COMMITTED for most traffic. Then use SERIALIZABLE, or explicit locks plus constraints, on the specific code paths that enforce invariants, such as money movement, inventory and bookings."
+        },
+        {
+          "heading": "Operational failure modes",
+          "body": "Long-running transactions hurt MVCC systems. In PostgreSQL, a transaction open for hours prevents VACUUM from removing any row versions newer than its snapshot, across the whole database. Tables and indexes bloat, queries slow down, and in extreme cases you approach transaction ID wraparound. In InnoDB, the undo history list grows and purge falls behind. A common culprit is an application that runs BEGIN, makes an HTTP call, and leaves the session 'idle in transaction'. Set idle_in_transaction_session_timeout and statement_timeout, and alert on the age of the oldest transaction.\n\nReplicas add another wrinkle. Asynchronous read replicas are a separate consistency problem, because a read may come from a replica that is seconds behind. No isolation level on the primary fixes this. On PostgreSQL hot standbys, long queries can be cancelled with 'conflict with recovery'. Setting hot_standby_feedback avoids the cancellations but pushes the bloat back onto the primary.\n\nORMs also cause trouble. Many frameworks open a transaction per request by default, or autocommit every statement. Either way, a 'check then write' spread over several statements can run with no shared snapshot. Know what your ORM does before trusting it with an invariant."
+        }
+      ],
+      "diagram": "Write skew under snapshot isolation (on_call count starts at 2)\n\n  T1 (Alice)                         T2 (Bob)\n  BEGIN  snapshot S1                 BEGIN  snapshot S2\n  SELECT count(*) WHERE on_call -> 2\n                                     SELECT count(*) WHERE on_call -> 2\n  UPDATE shifts SET on_call=false\n    WHERE doctor='alice'\n                                     UPDATE shifts SET on_call=false\n                                       WHERE doctor='bob'\n  COMMIT  ok                         COMMIT  ok   (write sets disjoint)\n\n  Result: 0 doctors on call. No serial order produces this.\n  SERIALIZABLE (SSI): one COMMIT fails with 40001 -> retry -> sees 1, refuses.",
+      "commonMistakes": [
+        "Assuming the default isolation level is serializable. PostgreSQL, SQL Server and Oracle default to READ COMMITTED and MySQL to REPEATABLE READ, so check-then-write logic across multiple statements is unsafe by default.",
+        "Believing REPEATABLE READ or snapshot isolation prevents all anomalies. Snapshot isolation still allows write skew, and MySQL's REPEATABLE READ can lose updates when you read with a plain SELECT and write a value computed in application code.",
+        "Switching to SERIALIZABLE without retry logic, or retrying only the failed statement. You must retry the whole transaction, including its reads, and keep external side effects out of it.",
+        "Using SELECT ... FOR UPDATE to guard an invariant about rows that do not exist yet, such as 'no booking for this slot'. There is nothing to lock, so use a unique or exclusion constraint, a materialised lock row, or SERIALIZABLE."
+      ],
+      "interviewQuestions": [
+        "Two users try to book the last seat on a flight at the same instant and your service runs PostgreSQL at READ COMMITTED. How do you guarantee no overbooking? Hint: prefer an atomic conditional UPDATE (seats_left = seats_left - 1 WHERE seats_left > 0) or a unique constraint on (flight, seat); mention SELECT FOR UPDATE and SERIALIZABLE with retries as alternatives and their costs.",
+        "What is the difference between snapshot isolation and serializable, and can you give an anomaly that one allows and the other prevents? Hint: write skew, where disjoint write sets pass first-committer-wins; explain how SSI detects read-write dependency cycles.",
+        "An on-call engineer notices PostgreSQL table sizes growing steadily and queries slowing although row counts are flat. What would you check? Hint: long-running or idle-in-transaction sessions holding back the xmin horizon so VACUUM cannot reclaim dead tuples; also replication slots and hot_standby_feedback."
+      ],
+      "questions": [
+        "Define a phantom read and explain why row-level locks alone cannot prevent it.",
+        "Under PostgreSQL READ COMMITTED versus REPEATABLE READ, when is the snapshot taken, and what happens if two transactions update the same row concurrently at REPEATABLE READ?",
+        "Name three ways to prevent write skew and state which one still works if a future developer writes code that ignores your locking convention."
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "ship",
+        "level": "basic",
+        "pos": "verb",
+        "ipa": "/ʃɪp/",
+        "syllables": "ship",
+        "meaning": "To release finished work, such as a feature or product, to users.",
+        "examples": [
+          "We plan to ship the new search feature before the holidays.",
+          "She finally shipped her side project after months of evenings and weekends."
+        ],
+        "synonyms": [
+          "release",
+          "launch",
+          "put out"
+        ],
+        "commonMistake": "Using it only for physical delivery. In tech it usually means releasing software, as in \"ship a feature\", not \"send a package\".",
+        "etymology": "From Old English 'scip' (boat); 'to ship' meant sending goods by boat, later any delivery.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "get around to",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ɡɛt əˈraʊnd tuː/",
+        "syllables": "get a-round to",
+        "meaning": "To finally do something you have been meaning to do but kept delaying.",
+        "examples": [
+          "I haven't got around to reviewing your PR yet, but I'll do it this afternoon.",
+          "I finally got around to fixing the squeaky door."
+        ],
+        "synonyms": [
+          "find time for",
+          "eventually do",
+          "get to"
+        ],
+        "commonMistake": "Following it with a base verb (\"get around to fix\"). Use a noun or -ing form: \"get around to fixing it\".",
+        "etymology": "Phrasal use of 'get around' (to reach or move to), so the idea is to reach a task at last.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "tied up",
+        "level": "basic",
+        "pos": "adj",
+        "ipa": "/taɪd ʌp/",
+        "syllables": "tied up",
+        "meaning": "Busy and unable to do anything else right now.",
+        "examples": [
+          "I'm tied up in interviews until three. Can we talk after that?",
+          "Sorry I missed your call. I was tied up with the kids."
+        ],
+        "synonyms": [
+          "busy",
+          "occupied",
+          "booked"
+        ],
+        "commonMistake": "Using it as a positive description of being productive. It just means unavailable, often used as a polite excuse.",
+        "etymology": "From 'tie up' (to bind with rope); being held in place, so unable to move to other things.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "follow along",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˈfɑːloʊ əˈlɔːŋ/",
+        "syllables": "fol-low a-long",
+        "meaning": "To keep up with and understand something as it happens, such as a talk, demo or document.",
+        "examples": [
+          "I'll share my screen so everyone can follow along with the code.",
+          "The recipe was easy to follow along with, even for a beginner."
+        ],
+        "synonyms": [
+          "keep up",
+          "track",
+          "stay with"
+        ],
+        "commonMistake": "Confusing it with \"follow up\" (to take further action later). \"Follow along\" means keeping up in real time.",
+        "etymology": "'Follow' from Old English 'folgian' (to go after) plus 'along' (in step with).",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "unpack",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ʌnˈpæk/",
+        "syllables": "un-pack",
+        "meaning": "To explain or analyse something complex by breaking it into its parts.",
+        "examples": [
+          "Can you unpack what you mean by 'the data layer is fragile'?",
+          "Let's unpack why that conversation upset you so much."
+        ],
+        "synonyms": [
+          "break down",
+          "explain",
+          "dissect"
+        ],
+        "commonMistake": "Using it for simple things that need no analysis. It suggests there is hidden complexity worth examining.",
+        "etymology": "Literal 'take items out of a bag' extended to taking ideas apart.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "pain point",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈpeɪn ˌpɔɪnt/",
+        "syllables": "pain point",
+        "meaning": "A specific recurring problem that frustrates users, customers or a team.",
+        "examples": [
+          "The biggest pain point for new developers was the 40-minute local setup.",
+          "Finding parking is a real pain point in this neighbourhood."
+        ],
+        "synonyms": [
+          "problem area",
+          "frustration",
+          "sore spot"
+        ],
+        "commonMistake": "Using it for a one-off issue. A pain point is a recurring, known frustration.",
+        "etymology": "Business jargon from the late 20th century, borrowed from the medical idea of where pain is felt.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "sunk cost",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˌsʌŋk ˈkɔːst/",
+        "syllables": "sunk cost",
+        "meaning": "Time, money or effort already spent that cannot be recovered and should not drive future decisions.",
+        "examples": [
+          "The three months we spent on the old framework are a sunk cost. We should switch if the new one is better.",
+          "Don't finish a bad movie just because of the sunk cost of the ticket."
+        ],
+        "synonyms": [
+          "past investment",
+          "spent cost",
+          "unrecoverable cost"
+        ],
+        "commonMistake": "Using it as a reason to continue (\"we've invested so much, it's a sunk cost, so let's keep going\"). The point is to ignore it.",
+        "etymology": "From economics; 'sunk' as in submerged, gone and unrecoverable.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "load-bearing",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈloʊdˌbɛrɪŋ/",
+        "syllables": "load-bear-ing",
+        "meaning": "Critical to holding a system or argument together, so removing it would break things. Often used humorously about code.",
+        "examples": [
+          "Be careful with that config flag. It turns out to be load-bearing for three services.",
+          "That one assumption is load-bearing for the whole plan."
+        ],
+        "synonyms": [
+          "critical",
+          "essential",
+          "structural"
+        ],
+        "commonMistake": "Using it to mean 'heavy' or 'high-traffic'. It means that other things depend on it.",
+        "etymology": "From architecture, where a load-bearing wall supports the structure above it.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "upshot",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈʌpʃɑːt/",
+        "syllables": "up-shot",
+        "meaning": "The final result or main point of a discussion or series of events.",
+        "examples": [
+          "The upshot of the meeting is that we're delaying the launch by two weeks.",
+          "We argued for an hour, but the upshot was that we'd both apologise."
+        ],
+        "synonyms": [
+          "result",
+          "bottom line",
+          "conclusion"
+        ],
+        "commonMistake": "Confusing it with 'upside' (a benefit). The upshot can be good or bad.",
+        "etymology": "Originally the final shot in an archery match, hence 'the closing result'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "red flag",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˌrɛd ˈflæɡ/",
+        "syllables": "red flag",
+        "meaning": "A warning sign that something may be wrong or risky.",
+        "examples": [
+          "No tests and no code review on a payment service is a major red flag.",
+          "Him not answering simple questions about his last job was a red flag."
+        ],
+        "synonyms": [
+          "warning sign",
+          "alarm bell",
+          "danger signal"
+        ],
+        "commonMistake": "Using 'red flag' as a verb. Say \"that's a red flag\" or \"raise a red flag\", not \"he red flagged\" in formal speech.",
+        "etymology": "Red flags have long been used as danger signals on railways, ships and beaches.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "source of truth",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ˈsɔːrs əv ˈtruːθ/",
+        "syllables": "source of truth",
+        "meaning": "The single authoritative place where correct, up-to-date data or information is kept.",
+        "examples": [
+          "The database is the source of truth. The cache can always be rebuilt from it.",
+          "Let's make the shared doc the source of truth for the trip plans."
+        ],
+        "synonyms": [
+          "authoritative source",
+          "master record",
+          "canonical source"
+        ],
+        "commonMistake": "Having several 'sources of truth' for the same data. The phrase implies there is only one.",
+        "etymology": "Data-management term popularised as 'single source of truth' (SSOT) in information systems.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "on paper",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ɑːn ˈpeɪpər/",
+        "syllables": "on pa-per",
+        "meaning": "In theory, or as it appears in plans, but not necessarily in practice.",
+        "examples": [
+          "On paper, the new architecture halves our costs, but we haven't load-tested it yet.",
+          "On paper he was the perfect candidate, but the interview went badly."
+        ],
+        "synonyms": [
+          "in theory",
+          "theoretically",
+          "nominally"
+        ],
+        "commonMistake": "Using it to mean 'written down' only. It usually signals doubt about real-world results.",
+        "etymology": "Contrasts plans written on paper with what actually happens in reality.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "frame",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/freɪm/",
+        "syllables": "frame",
+        "meaning": "To present or describe a problem or idea in a particular way to shape how people see it.",
+        "examples": [
+          "Let's frame this as a reliability problem, not a performance one.",
+          "How you frame the request makes a big difference to how your manager responds."
+        ],
+        "synonyms": [
+          "present",
+          "position",
+          "cast"
+        ],
+        "commonMistake": "Confusing it with 'frame someone' (to falsely make someone look guilty). Context usually makes the meaning clear.",
+        "etymology": "From Old English 'framian' (to be helpful, to construct), later meaning to shape or set in a border.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "tangential",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/tænˈdʒɛnʃəl/",
+        "syllables": "tan-gen-tial",
+        "meaning": "Only slightly related to the main topic.",
+        "examples": [
+          "This is a bit tangential, but has anyone looked at the logging costs?",
+          "His answer was interesting but tangential to my question."
+        ],
+        "synonyms": [
+          "peripheral",
+          "side",
+          "loosely related"
+        ],
+        "commonMistake": "Mispronouncing it with a hard 'g'. It is 'tan-JEN-shul'.",
+        "etymology": "From 'tangent', a line touching a curve at just one point, from Latin 'tangere' (to touch).",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "readily",
+        "level": "intermediate",
+        "pos": "adv",
+        "ipa": "/ˈrɛdɪli/",
+        "syllables": "read-i-ly",
+        "meaning": "Easily and quickly, or willingly and without hesitation.",
+        "examples": [
+          "These metrics aren't readily available, so I'll need a day to pull them.",
+          "She readily admitted she'd made a mistake."
+        ],
+        "synonyms": [
+          "easily",
+          "willingly",
+          "promptly"
+        ],
+        "commonMistake": "Pronouncing it like 'reed-ily'. It comes from 'ready', so it is 'RED-i-lee'.",
+        "etymology": "From 'ready' plus '-ly'; 'ready' comes from Old English 'rǣde' (prepared).",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "the onus is on",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ði ˈoʊnəs ɪz ɑːn/",
+        "syllables": "the o-nus is on",
+        "meaning": "It is someone's responsibility or duty to do something, especially to prove or act.",
+        "examples": [
+          "If we change the API, the onus is on us to notify the teams that depend on it.",
+          "The onus is on the landlord to fix the heating."
+        ],
+        "synonyms": [
+          "it's up to",
+          "the responsibility lies with",
+          "it falls to"
+        ],
+        "commonMistake": "Saying \"the onus is to\" without a person. Use \"the onus is on someone to do something\".",
+        "etymology": "From Latin 'onus' (burden, load).",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "make a case for",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/meɪk ə keɪs fɔːr/",
+        "syllables": "make a case for",
+        "meaning": "To give reasons and evidence to persuade people that something is right or worth doing.",
+        "examples": [
+          "I made a case for rewriting the billing module by showing how many incidents it caused.",
+          "You could make a case for leaving early to avoid traffic."
+        ],
+        "synonyms": [
+          "argue for",
+          "advocate",
+          "build a case for"
+        ],
+        "commonMistake": "Saying \"make a case of\". The correct preposition is \"for\" (or \"against\").",
+        "etymology": "From legal language, where a lawyer presents a 'case' to persuade a court.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "steer",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/stɪr/",
+        "syllables": "steer",
+        "meaning": "To guide a discussion, project or person in a particular direction.",
+        "examples": [
+          "I tried to steer the meeting back to the release plan.",
+          "My mentor steered me toward backend work early in my career."
+        ],
+        "synonyms": [
+          "guide",
+          "direct",
+          "navigate"
+        ],
+        "commonMistake": "Confusing it with 'stir' (to mix). They sound similar but 'steer' rhymes with 'clear'.",
+        "etymology": "From Old English 'stēoran' (to guide, direct), originally a boat or vehicle.",
+        "tier": "workplace and meeting language"
+      }
+    ],
+    "grammar": {
+      "topic": "Conditionals: zero, first, second and third, for explaining decisions",
+      "minutes": 6,
+      "explanation": "Conditionals connect a condition (the 'if' clause) to a result. Engineers use them all the time to explain why a decision was made, what will happen next, and what could have gone differently. The four main types are: (1) ZERO conditional, for general truths and system behaviour: If + present simple, present simple. 'If the cache is empty, the service calls the database.' (2) FIRST conditional, for real and likely future situations: If + present simple, will + base verb. 'If we merge this today, QA will test it tomorrow.' (3) SECOND conditional, for hypothetical or unlikely present/future situations: If + past simple, would + base verb. 'If we had more engineers, we would rewrite the billing module.' (4) THIRD conditional, for imagined past situations that didn't happen, useful in retrospectives: If + past perfect, would have + past participle. 'If we had added monitoring, we would have caught the bug earlier.' Key rules: never put 'will' or 'would' in the 'if' clause; use a comma when the 'if' clause comes first; 'unless' means 'if not'. Mixed example for decisions: 'We chose PostgreSQL because if we used a NoSQL store, we would lose transactional guarantees.'",
+      "commonErrors": [
+        {
+          "wrong": "If we will deploy on Friday, we will have problems.",
+          "right": "If we deploy on Friday, we will have problems.",
+          "why": "In first conditionals the 'if' clause uses the present simple, not 'will'."
+        },
+        {
+          "wrong": "If I would know the answer, I would tell you.",
+          "right": "If I knew the answer, I would tell you.",
+          "why": "In second conditionals the 'if' clause uses the past simple; 'would' goes only in the result clause."
+        },
+        {
+          "wrong": "If we tested it properly, we would have found the bug.",
+          "right": "If we had tested it properly, we would have found the bug.",
+          "why": "Third conditionals need the past perfect (had + past participle) in the 'if' clause to talk about the past."
+        },
+        {
+          "wrong": "If the request fails, the client will retries automatically.",
+          "right": "If the request fails, the client retries automatically.",
+          "why": "After 'will' use the base verb. For general system behaviour, the zero conditional (present simple in both clauses) is more natural."
+        },
+        {
+          "wrong": "Unless we don't fix the leak, the server will crash.",
+          "right": "Unless we fix the leak, the server will crash.",
+          "why": "'Unless' already means 'if not', so adding 'don't' creates a double negative."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "If the CPU usage ___ (exceed) 90%, the autoscaler adds a new instance.",
+          "answer": "exceeds",
+          "explanation": "Zero conditional for system behaviour that is always true: present simple in both clauses."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "If we ___ (finish) the migration by Wednesday, we will release on Thursday.",
+          "answer": "finish",
+          "explanation": "First conditional for a real future possibility: present simple in the 'if' clause, 'will' in the result."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "If we had a bigger budget, we ___ (use) a managed Kubernetes service.",
+          "answer": "would use",
+          "explanation": "Second conditional for a hypothetical present situation: past simple + would + base verb."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "If we ___ (write) integration tests, we would have caught the regression before release.",
+          "answer": "had written",
+          "explanation": "Third conditional for an unreal past: past perfect in the 'if' clause."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "If I would be the tech lead, I would split this service into two.",
+          "answer": "If I were the tech lead, I would split this service into two.",
+          "explanation": "Second conditional uses the past simple in the 'if' clause. 'Were' is preferred for all persons in formal hypotheticals."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "If we didn't ignore the alert last night, we would have avoided the outage.",
+          "answer": "If we hadn't ignored the alert last night, we would have avoided the outage.",
+          "explanation": "The situation is in the past and didn't happen, so use the third conditional: had not + past participle."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "In a sprint planning meeting, explain why your team should postpone a new feature to fix technical debt first. Describe what will happen if you do this and what will happen if you don't.",
+        "tips": [
+          "Use first conditionals to compare the two options: 'If we fix X now, we will...' and 'If we don't, we will...'.",
+          "End with a clear recommendation in one sentence so the decision is easy to make."
+        ],
+        "usefulPhrases": [
+          "If we address this now, we'll save time later.",
+          "If we don't, we'll probably face...",
+          "My recommendation is to..."
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "Lead a short retrospective about a recent bug or outage. Explain what happened and what you would have done differently, without blaming anyone.",
+        "tips": [
+          "Use third conditionals for reflection: 'If we had..., we would have...'.",
+          "Focus on processes rather than people, and finish with one concrete action item."
+        ],
+        "usefulPhrases": [
+          "If we had had better alerts, we would have noticed sooner.",
+          "Looking back, I think we could have...",
+          "Going forward, let's make sure that..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "An interviewer asks: 'Tell me about a technical decision you made that you would change today.' Describe the decision, why you made it, and what you would do differently now.",
+        "tips": [
+          "Use the STAR structure (Situation, Task, Action, Result) to keep your answer organised.",
+          "Mix conditionals: third for the past ('If I had known...') and second for now ('If I faced this again, I would...')."
+        ],
+        "usefulPhrases": [
+          "At the time, it made sense because...",
+          "If I had known about..., I would have chosen...",
+          "If I faced the same problem today, I would..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Explain caching to a non-technical interviewer, such as a recruiter or product manager, in simple terms. Use an everyday analogy and at least two conditional sentences.",
+        "tips": [
+          "Use an analogy, for example keeping frequently used items on your desk instead of walking to the storage room each time.",
+          "Use zero conditionals to describe how it works: 'If the data is in the cache, the app returns it instantly.'"
+        ],
+        "usefulPhrases": [
+          "Think of it like...",
+          "If the data is already there, the app doesn't need to...",
+          "The main benefit is that..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Tell a colleague over coffee about your weekend plans and how they depend on the weather or other conditions. Include at least one alternative plan.",
+        "tips": [
+          "Use first conditionals for real plans: 'If it's sunny, I'll go hiking.'",
+          "Practise contractions like 'I'll', 'it's' and 'won't' so you sound more natural and relaxed."
+        ],
+        "usefulPhrases": [
+          "If the weather's nice, I'll probably...",
+          "If not, I might just...",
+          "It depends on whether..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "A friend asks: 'What would you do if you didn't work in software?' Talk about an alternative career or life and explain why it appeals to you.",
+        "tips": [
+          "Use second conditionals throughout: 'If I weren't an engineer, I would...'.",
+          "Give one or two reasons and a short personal story to make your answer interesting."
+        ],
+        "usefulPhrases": [
+          "If I weren't a developer, I'd probably be...",
+          "I've always been interested in...",
+          "The thing I'd enjoy most is..."
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a short Slack message (4-6 sentences) to your manager explaining why you chose one technical approach over another, for example REST vs GraphQL. Use at least one first and one second conditional.",
+        "tip": "Start with your decision, then give your reasons. Keep sentences short so it is easy to read quickly."
+      },
+      {
+        "prompt": "Write a brief post-mortem summary (5-7 sentences) of a real or imagined production incident, including the cause, the impact, and what would have prevented it.",
+        "tip": "Use third conditionals for prevention ('If we had..., we would have...') and keep the tone factual and blame-free."
+      }
+    ]
+  }
+}

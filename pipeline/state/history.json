@@ -374,7 +374,26 @@
     "a7f27c85a8",
     "05d8df1086",
     "536cad4750",
-    "826ff95d40"
+    "826ff95d40",
+    "8c3a8c7f78",
+    "d7e1ba763c",
+    "642e1f0eb1",
+    "01608a1c0a",
+    "d60b3a2495",
+    "2c9d19c0c4",
+    "c7a1fd0f2f",
+    "f51189499a",
+    "92642746f4",
+    "7dff58e606",
+    "df185622f8",
+    "7bdd0fd139",
+    "9d79736ebc",
+    "4f79d28ddd",
+    "7937d54a3b",
+    "31f53144ef",
+    "329aa05784",
+    "2955448204",
+    "5a77f8cdd4"
   ],
   "words": [
     "nuance",
@@ -736,7 +755,25 @@
     "lightweight",
     "overkill",
     "retrofit",
-    "bootstrap"
+    "bootstrap",
+    "ship",
+    "get around to",
+    "tied up",
+    "follow along",
+    "unpack",
+    "pain point",
+    "sunk cost",
+    "load-bearing",
+    "upshot",
+    "red flag",
+    "source of truth",
+    "on paper",
+    "frame",
+    "tangential",
+    "readily",
+    "the onus is on",
+    "make a case for",
+    "steer"
   ],
   "seenTitles": [
     {
@@ -2613,6 +2650,101 @@
       "id": "826ff95d40",
       "title": "Adding segmentation and text-free pointing to vLLM for Molmo 3",
       "date": "2026-12-18"
+    },
+    {
+      "id": "8c3a8c7f78",
+      "title": "Observing BGP during an RPKI outage",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "d7e1ba763c",
+      "title": "How we built Intelligent UI in ChatGPT",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "642e1f0eb1",
+      "title": "Formally Verifying Signal's Security at the Machine-Code Level",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "01608a1c0a",
+      "title": "How we built a composable clinical data layer at Merck & Co., Inc.",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "d60b3a2495",
+      "title": "Go, 256-bit ECC, and Post-Quantum Cryptography",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "2c9d19c0c4",
+      "title": "Announcing external shards in Neki",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "c7a1fd0f2f",
+      "title": "New versions of CockroachDB are going to be closed source",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "f51189499a",
+      "title": "Contabo got pwned. How bad is it? They'd like to know too",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "92642746f4",
+      "title": "British tax agency was hacked and never told 8.5M people their data was stolen",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "7dff58e606",
+      "title": "The Future of Libjpeg-Turbo",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "df185622f8",
+      "title": "NoModem – LTE on a $5 ESP32-S3: no modem chip, no SIM card",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "7bdd0fd139",
+      "title": "Google Search now forcing login after 30 results",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "9d79736ebc",
+      "title": "My first hardware project in Shenzhen",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "4f79d28ddd",
+      "title": "IP address retention by ISPs approved in Germany",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "7937d54a3b",
+      "title": "Staying in the loop: Measuring human oversight of agent-mediated AI research",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "31f53144ef",
+      "title": "Mathematical proof discovery with Gemini",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "329aa05784",
+      "title": "Mistral 5 Nano and Flash",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "2955448204",
+      "title": "Run Gemma 4 faster on desktop with new LiteRT accelerators",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "5a77f8cdd4",
+      "title": "Anthropic's Rattle Language",
+      "date": "2026-12-19"
     }
   ]
 }
