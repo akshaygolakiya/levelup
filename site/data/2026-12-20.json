@@ -1,0 +1,1121 @@
+{
+  "schema": 1,
+  "date": "2026-12-20",
+  "generatedAt": "2026-12-20T00:33:29.999Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "553b4a6b40",
+        "tldr": "Netflix gives each title a four-token Semantic ID (SID) learned from its content and trains an LLM to generate those IDs as recommendations, which helps with new titles that have little viewing history. In offline tests on Qwen3-8B, token-by-token (autoregressive) generation gave better quality and 62% lower training cost than parallel multi-token prediction (MTP), while MTP served about 75% more requests per second.",
+        "beforeYouRead": [
+          {
+            "term": "Cold start",
+            "explain": "The problem of recommending items, or serving users, that have little or no interaction history. Models that rely only on collaborative signals such as 'people who watched X watched Y' have nothing to work with."
+          },
+          {
+            "term": "Semantic ID (SID)",
+            "explain": "A short sequence of learned codes derived from an item's content (for example, its embedding) instead of an arbitrary lookup key. Similar items can share prefixes, so the ID itself carries meaning a model can use."
+          },
+          {
+            "term": "Autoregressive generation and beam search",
+            "explain": "Autoregressive generation produces one token at a time, with each token conditioned on the ones before it. Beam search keeps several partial sequences at each step instead of only the single best one, so the model can explore several candidates."
+          },
+          {
+            "term": "Multi-token prediction (MTP)",
+            "explain": "Separate output layers predict several tokens in parallel from the same context. This is faster to serve, but each prediction cannot see the other predicted tokens, so individually plausible choices may form a poor complete sequence."
+          },
+          {
+            "term": "Constrained decoding",
+            "explain": "At each generation step, the model may only pick tokens that keep the output a valid sequence. Here, that means a SID belonging to a title in the eligible catalog for that request."
+          },
+          {
+            "term": "nMRR (normalized mean reciprocal rank)",
+            "explain": "A ranking metric that rewards placing relevant items near the top of the results list."
+          }
+        ],
+        "keyIdeas": [
+          "Each title gets a four-token SID learned from content representations. Early tokens capture broad similarity and later tokens refine it, so a new release can share a prefix with titles the model already knows.",
+          "SID tokens are added to the LLM vocabulary. One model is trained on recommendation examples, content questions generated from title metadata, and general instructions, with titles referenced by both name and SID. The standard text-generation output layer replaces a previous catalog-sized ranking layer (an auxiliary retrieval head).",
+          "On Qwen3-8B, autoregressive generation beat an improved MTP (MTP plus a training objective that ranks the correct title using the complete SID's score), with relative gains of 2.0% on overall ranking, 7.3% on discovery and 2.0% on content QA accuracy, at 62% lower training cost.",
+          "MTP served about 75% more requests per second, and the autoregressive model scored 0.8% lower on new-title ranking. A smaller model favoured autoregressive generation on every reported quality metric. MTP remains useful when throughput is the priority or when an application needs scores for every catalog title.",
+          "Autoregressive retrieval uses constrained decoding so outputs always resolve to an eligible title. It also reuses the member-history computation across beam-search candidates to cut repeated work.",
+          "Compared with the earlier non-SID model on the same Qwen3-8B backbone, the full SID system (after initial fine-tuning, before RL) improved new-title accuracy by 77.3%. However, it performed worse than that baseline on instruction-following and general-knowledge benchmarks, and an additional reinforcement learning stage was needed to improve instruction following (IFEval +12.8%).",
+          "With the full set of model and systems changes (including packing variable-length examples, reducing memory use over the large vocabulary and better distributing training state across GPUs), training was about 2.8x faster and 73% cheaper than the non-SID baseline."
+        ],
+        "seniorLens": "All results are offline and reported as relative percentages, with no absolute nMRR values in the post. A 2.0% relative gain could be small in absolute terms, and online experiments are listed as future work. The decision is a quality-versus-throughput trade-off. MTP predicts all codes in parallel and serves about 75% more requests per second, while autoregressive generation with beam search proceeds token by token. The post's text gives a throughput comparison but no latency figures. Watch the regression: after fine-tuning with the expanded SID vocabulary, the model fell below the non-SID baseline on instruction-following and general-knowledge benchmarks, and recovering instruction following took a separate RL stage. A 'shared model' therefore carries hidden costs. The authors also note that sharing did not make the tasks help each other, because content-QA training left ranking nearly unchanged. The SID scheme is itself a dependency: titles with unfamiliar SID patterns may need extra prompt content or a model update, so catalog changes remain an ongoing evaluation concern. The headline 2.8x/73% training improvement mixes model changes and systems changes, so you cannot attribute it to SIDs alone. Constrained decoding relies on knowing the eligible catalog for each request at serving time.",
+        "whyItMatters": "This shows a concrete way to fold retrieval into a generative LLM while addressing cold start, with measured offline trade-offs instead of bare claims. It also shows that the right decoding strategy depends on whether you optimise for quality, training cost or serving throughput.",
+        "forYou": "If you build search or recommendations, the core pattern is content-derived hierarchical IDs plus constrained generation over a valid set, and it applies beyond media catalogs. More broadly, copy the evaluation discipline. Measure task quality, general capability and serving cost separately, and check whether fine-tuning a model for a new task degrades its existing abilities before you ship it.",
+        "questions": [
+          "Why does a Semantic ID help with cold-start recommendations, and how do shared prefixes contribute?",
+          "What were the trade-offs between autoregressive SID generation and multi-token prediction on Qwen3-8B, in quality, training cost and throughput?"
+        ],
+        "tags": [
+          "recommender-systems",
+          "llm",
+          "machine-learning",
+          "netflix"
+        ],
+        "verifyNotes": "tldr: scoped the comparison to Qwen3-8B and named MTP explicitly; changed 'no viewing history' to 'little viewing history'. MTP definition: replaced 'heads' with the source's 'separate output layers' and added the poor-complete-SID risk. nMRR: removed the unsupported position-1-vs-10 example. Constrained decoding: specified the per-request eligible catalog. Key ideas: marked gains as relative; described the MTP ranking objective accurately; restated the 0.8% result as the source does (autoregressive 0.8% lower, not MTP 0.8% better); added MTP's use cases; noted the 77.3% figure is before RL; removed the claim that MMLU specifically regressed, since the source speaks of benchmark categories; corrected the attribution of 2.8x/73% to the full model and systems changes. Senior lens: removed the unsupported causal claim about beam width; stated the regression as following fine-tuning with the expanded vocabulary rather than being caused by it; 'catalog drift' changed to the source's 'catalog changes'.",
+        "kind": "deep",
+        "title": "Generative Recommendation at Netflix with Semantic IDs",
+        "source": "Netflix Tech Blog",
+        "url": "https://netflixtechblog.com/generative-recommendation-at-netflix-with-semantic-ids-8626c8d802f4?source=rss----2615bd06b42e---4",
+        "track": "systems",
+        "publishedAt": "2026-12-19T11:16:31.000Z",
+        "minutes": 8,
+        "whySelected": "Netflix engineering write-up on generative recommendation with semantic IDs, covering large-scale ML system architecture and trade-offs."
+      },
+      {
+        "id": "0ac61fc5b7",
+        "tldr": "After newly disclosed weaknesses in classical cryptography prompted urgent post-quantum (PQ) migration guidance, Windows, Chrome, Edge and Apple announced they will reject P-256 CA keys in certificate chains on February 23 and March 15, 2027. Cloudflare is reissuing over a hundred million managed certificates onto P-384 chains by January 15, 2027, and is offering and adding tools to enforce PQ protection on both visitor and origin connections.",
+        "beforeYouRead": [
+          {
+            "term": "TLS handshake vs record layer",
+            "explain": "The handshake uses public-key cryptography, which is where PQ encryption and PQ certificates come in. The record layer then carries traffic with symmetric cryptography, which the article says is already PQ and does not need to change."
+          },
+          {
+            "term": "PQ encryption vs PQ certificates",
+            "explain": "PQ encryption (key agreement) protects the confidentiality of the data. PQ certificates and signatures prove who is on each end and prevent impersonation. A full migration needs both."
+          },
+          {
+            "term": "Certificate chain, CA key and leaf certificate",
+            "explain": "A site's leaf certificate is signed by a certificate authority (CA), whose key is trusted through a chain up to a root in the browser or OS trust store. The browser deadlines target CA keys in the chain, not leaf keys."
+          },
+          {
+            "term": "X25519MLKEM768",
+            "explain": "A hybrid key agreement combining classical X25519 with ML-KEM-768. It is the only recommended algorithm for PQ encryption in TLS 1.3, and PQ encryption is not available in TLS 1.2 or below."
+          },
+          {
+            "term": "Downgrade attack",
+            "explain": "An attacker interferes with negotiation to force both sides onto a weaker algorithm. TLS 1.3 prevents this during the ClientHello, so clients that support PQ encryption are not pushed onto non-PQ key exchange."
+          },
+          {
+            "term": "ML-DSA",
+            "explain": "A post-quantum signature algorithm used to sign certificates. Because no public root store trusts PQ certificates yet, Cloudflare plans to use a private ML-DSA CA for Cloudflare Tunnel, with the trust anchor packaged in the cloudflared agent."
+          }
+        ],
+        "keyIdeas": [
+          "Deadlines: Windows distrusts P-256 CA certificates on February 23, 2027, and Chrome, Edge and Apple reject certificates whose chain contains a P-256 CA key on March 15, 2027. Cloudflare will reissue all affected managed certificates by January 15, 2027. Customers who upload their own certificates must reissue P-256-CA chains, or move to a Cloudflare-managed certificate, before February 23, 2027.",
+          "The interim fix is P-384 CA keys. The article states these are not post-quantum but have longer key lengths, which add security margin until browsers trust PQ CAs. Cloudflare is working with browser vendors to launch a PQ certificate system for the public web in early 2027. Cloudflare is also moving leaf keys to P-384, even though browsers only require it for CA keys.",
+          "P-384 ECDSA signing is substantially more expensive than P-256, so Cloudflare wrote x86-64 and Arm64 assembly optimisations for BoringSSL (faster field arithmetic, constant-time inversion). In BoringSSL's benchmarks these made P-384 signing 14x faster than BoringSSL's generic implementation. The work has been submitted upstream and is under review.",
+          "Over 70% of browser-generated traffic to Cloudflare uses PQ encryption, compared with more than 30% of Cloudflare-to-origin traffic. On the origin connection, the origin server determines whether PQ can be negotiated, and most origin-bound traffic does not yet support it.",
+          "Automatic key exchange scans origins about once a month. When it finds X25519MLKEM768 support, Cloudflare sends that key share in the initial ClientHello with no extra round trip, already protecting more than 45 billion origin connections a day. OpenSSL 3.5+ enables it by default, and you can verify with 'openssl s_client -connect origin.example.com:443 -groups X25519MLKEM768 -brief'. An on-demand scanner is planned, with availability to be announced by March 2027.",
+          "The 'Post-quantum hybrid' compliance requirement makes Cloudflare offer nothing but PQ encryption on TLS 1.3 origin connections. A TLS 1.3 origin that does not support it gets a 525 error, as does any Worker fetch() on that zone, so test before enabling.",
+          "Coming soon: a strict 'TLS 1.3 + PQ or no connection' rule for all plans, including free, before the end of December 2026, and the negotiated key exchange group exposed in Rulesets and Workers (week of December 13, 2026) for per-path policies such as /login. Separately, PQ certificates in Cloudflare Tunnel are planned via a configuration flag in January 2027 and on by default in February."
+        ],
+        "seniorLens": "The key subtlety is that the urgent deadline (P-256 to P-384) is not itself a PQ migration. The article says P-384's longer keys add security margin until browsers trust PQ CAs, so expect a second change once the PQ certificate system for the public web launches (planned for early 2027). Anyone who uploads custom certificates owns this deadline directly, while Cloudflare-managed users are covered. The CPU cost of P-384 is real, and the 14x figure is relative to BoringSSL's generic P-384 implementation, not to P-256, so it does not tell you the net cost against the old setup. On the origin side, a PQ-capable origin server is not enough: everything that terminates TLS in front of it (load balancers, WAF appliances, middleboxes) must also support it. The monthly scan means a delay between upgrading and getting PQ until the on-demand scanner arrives, unless you force it. Forcing it with compliance mode turns a classical fallback into hard 525 failures for TLS 1.3 origins that lack support. Before setting minimum TLS 1.3 or the PQ-only rule, measure who you would cut off (Logpush ClientSSLProtocol plus ClientRequestUserAgent). Per-path policies with Workers or WAF rules let you log, challenge or show a banner instead of blocking outright. With Tunnel, the hop from cloudflared to the origin is still not PQ, so install cloudflared close to or on the origin.",
+        "whyItMatters": "Sites whose certificate chains still use P-256 CA keys after the February and March 2027 deadlines will be blocked by browsers, and origin-connection encryption is only PQ if everything terminating TLS in the path supports it. This is an operational deadline, not a theoretical one.",
+        "forYou": "Audit now. Find any self-managed certificates with P-256 CA chains, confirm TLS 1.3 is enabled, and run the openssl s_client test against your origins and any TLS-terminating devices in front of them. Check that your TLS library is OpenSSL 3.5+ or another PQ-capable library. Use logs to measure legacy TLS clients before tightening minimums, and consider per-route policies with Workers or WAF rules for sensitive paths like /login.",
+        "questions": [
+          "Why is moving CA keys from P-256 to P-384 described as an interim step, and what are the Windows and Chrome distrust dates?",
+          "What happens to a TLS 1.3 origin that does not support X25519MLKEM768 once the 'Post-quantum hybrid' compliance requirement is enabled, and how should you test before turning it on?"
+        ],
+        "tags": [
+          "security",
+          "cryptography",
+          "tls",
+          "cloudflare"
+        ],
+        "verifyNotes": "tldr: gave exact dates and named the browsers; changed 'adding tools' to 'offering and adding tools', since origin compliance mode already exists. ML-DSA: made future tense and specific to Tunnel ('plans to', 'packaged in cloudflared'). Key ideas: added the option to move to a Cloudflare-managed certificate; described the PQ certificate system as planned; noted the BoringSSL work is under review; reworded the awkward 'only more than 30%' and the oversimplified causal claim; added the planned on-demand scanner; noted the strict rule is available on all plans. Senior lens: removed 'margin against the newly disclosed weaknesses', which the source does not support; removed unsupported mentions of certificate pinning and chain inspection; specified that the 14x comparison is against the generic P-384 implementation; scoped 525 failures to TLS 1.3 origins; replaced 'co-locate' with the source's 'close to or on the origin'. whyItMatters: tied blocking to P-256 CA chains and removed the unsupported Windows blocking claim.",
+        "kind": "deep",
+        "title": "Ahead of the deadline: How Cloudflare is upgrading your domain's cryptography",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/pq-your-domain/",
+        "track": "systems",
+        "publishedAt": "2026-12-11T15:59:41.000Z",
+        "minutes": 17,
+        "whySelected": "Explains how Cloudflare is migrating domain certificates to post-quantum cryptography ahead of browsers rejecting P-256 CA keys."
+      },
+      {
+        "id": "9a9c5e2388",
+        "tldr": "Chaos experiments that pass once only prove resilience at that moment, because frequent changes to code and config cause 'resilience drift'. The article shows how to run fault experiments on a schedule on Google Cloud, using Cloud Workflows as an automated circuit breaker that checks SLOs before, during and after each fault.",
+        "beforeYouRead": [
+          {
+            "term": "Chaos engineering",
+            "explain": "Deliberately injecting controlled failures, such as isolating VMs or adding latency, to test whether a system still meets its reliability targets. Each experiment has four parts: steady state, hypothesis, action (the fault) and probes (the measurements)."
+          },
+          {
+            "term": "SLI / SLO / error budget",
+            "explain": "An SLI (Service Level Indicator) is a measured metric such as error rate. An SLO (Service Level Objective) is the target for that metric. The error budget is how much failure the SLO allows before you are out of compliance."
+          },
+          {
+            "term": "Circuit breaker",
+            "explain": "An automatic mechanism that stops an operation when a health signal crosses a threshold. Here it stops the fault experiment when SLO metrics degrade."
+          },
+          {
+            "term": "PromQL",
+            "explain": "The query language for Prometheus metrics. Cloud Monitoring exposes a Prometheus-compatible HTTP API (/api/v1/query) that accepts PromQL queries."
+          },
+          {
+            "term": "Managed Instance Group (MIG)",
+            "explain": "A Google Cloud group of identical VMs managed as a unit, with autohealing and autoscaling. A regional MIG spreads its instances across multiple zones."
+          },
+          {
+            "term": "Fail closed",
+            "explain": "When the system is unsure, for example because telemetry is missing, it picks the safe outcome. Here that means not starting the experiment, or rolling it back."
+          }
+        ],
+        "keyIdeas": [
+          "Resilience drift: frequent deploys, connection pool changes, load balancer routing edits and new microservice dependencies erode fault tolerance, so a chaos test passed in Q1 only proves resilience in Q1.",
+          "Four native services form the loop without dedicated chaos runners. Cloud Scheduler triggers runs on a cron cadence. Cloud Fault Injection Testing (FIT) executes faults from a reusable ExperimentTemplate. Cloud Monitoring is queried through its Prometheus HTTP API. Cloud Workflows orchestrates the run and acts as the circuit breaker.",
+          "FIT fault types named in the article: gceFailCompute isolates Compute Engine VMs and MIGs across a zone, l7LbHttpFault injects HTTP latency and 503 aborts into a Layer 7 Application Load Balancer, and cloudSqlFailover triggers a regional Cloud SQL HA failover.",
+          "Five-stage lifecycle modelled on the Chaos Toolkit steady-state hypothesis:\n1. steady_state_before: fail closed if the service already breaches its SLO or telemetry is unavailable.\n2. start_experiment: call FIT :start.\n3. polling_loop: PromQL probes at an adaptive interval sized to stay within Workflows step limits. The breaker trips if the metric crosses the threshold or telemetry fails on consecutive checks.\n4. rollback_experiment / stop_experiment: call :stop and prepare a fresh PREPARED experiment for the next run.\n5. steady_state_after: confirm recovery after a brief cooldown.",
+          "Scenario 1 (compute): every Monday at 02:00 UTC, run a 10-minute gceFailCompute test. It isolates a zone's VMs via firewall rules and pauses MIG autohealing and autoscaling. The test aborts if compute_googleapis_com:instance_cpu_utilization on surviving zones exceeds 80%.",
+          "Scenario 2 (load balancer): after each weekly release, inject 3.5 s latency or 503 aborts on 50% of requests. The test aborts if the user-facing 5xx ratio, computed from loadbalancing_googleapis_com:https_request_count with response_code_class=\"500\" against total traffic, exceeds 5%.",
+          "Least-privilege service account: roles/workflows.invoker, roles/faulttesting.operator, roles/monitoring.viewer and roles/logging.logWriter. Read-only PromQL querying removes the need to create or delete alerting policies at runtime. FIT Exclusion Windows block runs during peak hours, holiday freezes and major launches."
+        ],
+        "seniorLens": "Several details deserve a closer look before relying on this setup.\n\n- **API maturity.** The FIT API in the sample is v1alpha. Building recurring production automation on an alpha API carries stability risk.\n- **Gaps in the sample code.** steady_state_after stores post_recovery_resp but never evaluates it, so a failed recovery would not be flagged unless you add that check. The fixed 30-second wait_for_reversion is shorter than the 60-second metric ingestion windows the article itself mentions, so the final check could read stale data. The 'consecutive telemetry failures' rule from the prose is not in the code either: one empty result trips the rollback, which is safe but may cause noisy aborts. The shown code also does not include the step that prepares a fresh PREPARED experiment.\n- **The orchestrator as a failure point.** If the Workflow execution itself fails or is cancelled after :start, nothing shown calls :stop. You would want to know whether FIT faults have a bounded duration of their own, and you should test that path.\n- **Testing realism.** Pausing autohealing and autoscaling during gceFailCompute keeps the test clean, but it is less realistic: in a real zonal outage the control plane would act. A threshold on CPU alone can also miss latency regressions.\n- **Threshold choice.** Tying abort thresholds to SLO SLIs is right, but a 5% 5xx guardrail can still burn meaningful error budget per run. Set the threshold against your remaining budget, not just the SLO.\n- **Rollout.** The advice to start in pre-production with an already-validated hypothesis is the sensible path.",
+        "whyItMatters": "Reliability properties decay as systems change, so a one-off Game Day gives false confidence. Scheduled, guarded experiments catch regressions such as capacity loss or misconfigured timeouts before a real incident does.",
+        "forYou": "Pick one failure assumption in your own stack, for example 'if the database fails over, the API keeps error rate under X%'. Express it as a hypothesis with a measurable SLI. The same pre-check, inject, probe, stop and post-check pattern works with any orchestrator and metrics API. Writing the PromQL error-ratio query and wiring a fail-closed check are transferable skills even outside Google Cloud.",
+        "questions": [
+          "What are the five stages of the scheduled chaos workflow, and what does the workflow do if telemetry returns an empty result before or during the experiment?",
+          "In the Application Load Balancer scenario, what faults are injected, at what rate, and what metric and threshold trigger the circuit breaker?"
+        ],
+        "tags": [
+          "chaos-engineering",
+          "sre",
+          "google-cloud",
+          "reliability"
+        ],
+        "verifyNotes": "Changed 'killing VMs' to 'isolating VMs' (source describes isolation). Added the consecutive-telemetry-failure trip condition to stage 3. Clarified gceFailCompute scope, the 5xx ratio being against total traffic, and 'major launches'. Noted that the sample code omits the PREPARED re-creation step.",
+        "kind": "deep",
+        "title": "Put chaos on a schedule: Automating fault experiments with Cloud Workflows",
+        "source": "Google Cloud SRE/DevOps",
+        "url": "https://cloud.google.com/blog/products/devops-sre/automate-fault-experiments-with-cloud-workflows/",
+        "track": "cloud",
+        "publishedAt": "2026-12-17T17:00:00.000Z",
+        "minutes": 12,
+        "whySelected": "Practical SRE guide to scheduling automated chaos experiments with Cloud Workflows."
+      },
+      {
+        "id": "4a96f2ab21",
+        "tldr": "ATor is a live dashboard that classifies Anna's Archive torrents by seeder count (dead, critical, endangered, healthy) so volunteers can find under-seeded torrents. Its Seed Generator picks the most critical torrents that fit the disk space a volunteer offers.",
+        "beforeYouRead": [
+          {
+            "term": "Torrent swarm",
+            "explain": "All peers sharing a given torrent. Seeders hold the complete file and upload it. Leechers are still downloading."
+          },
+          {
+            "term": "Magnet link",
+            "explain": "A link that identifies a torrent by its content hash, so a client such as qBittorrent, Transmission or Deluge can find peers without a .torrent file."
+          },
+          {
+            "term": "Scrape",
+            "explain": "Querying trackers for a torrent's current seeder and leecher counts without joining the swarm."
+          }
+        ],
+        "keyIdeas": [
+          "Danger levels by seeder count: Dead (0), Critical (1–2), Endangered (3–5), Healthy (>5). Totals are shown both by torrent count and by terabytes.",
+          "The Seed Generator takes available space in GB or TB and offers these strategies: Mixed rescue (recommended), Most endangered first, Anna's seeding formula, Smallest first (seed more files), Biggest rescue first, plus a Skip dead option.",
+          "Anna's Archive seeding formula, cited from Anna's Archive's torrent page: (seeders + 0.1 × leechers) × size_fraction + random(0, 2).",
+          "Superseded ('Obsolete') torrents are shown for information only and excluded from the seed suggestion algorithm.",
+          "The table tracks status, seeders, change, trend, leechers, swarm, baseline, size, Anna score, source, name and magnet. It can filter content-only or metadata-only torrents and export magnets or CSV.",
+          "Data comes from Anna's Archive's combined torrent catalog, with a Dec 10 2026 baseline and rolling updates. Anyone can refresh it by cloning the repo, running python3 scrape_swarm.py and submitting a PR with the updated JSON."
+        ],
+        "seniorLens": "The tool is hosted on GitHub Pages and invites contributors to refresh the data by submitting PRs from a scrape script. That keeps it cheap to host. However, if freshness depends on those PRs, 'live' is only as current as the last merged scrape. The source mentions 'rolling updates' but does not say how often data is refreshed, whether any refresh is automated, or how scrape errors are handled.\n\nScraped seeder counts are a proxy for real availability, and the page does not discuss that gap. For example, an unreachable tracker could plausibly make a torrent look 'dead' when it is not.\n\nThe random(0, 2) term is not explained. One plausible effect is that it stops every volunteer from being steered to the same torrent. Without such jitter, a deterministic ranking would make everyone pile onto the top entries.\n\nThe default 'Mixed rescue' strategy is recommended but not defined. You would want to read the code before trusting its prioritisation.",
+        "whyItMatters": "Distributed archives survive only while each piece has seeders, and a dashboard turns a vague 'please seed' into a prioritised, capacity-aware task.",
+        "forYou": "This is a compact example of a useful pattern: a scraper script writes JSON, and a frontend served from GitHub Pages renders it with filters, sorting and exports. Contributors can refresh the data via pull requests, which suggests a dedicated backend may not be needed. The Seed Generator is also a hands-on knapsack-style selection problem: choose items by priority under a size budget, with several ranking strategies you could implement and compare.",
+        "questions": [
+          "What seeder-count ranges define the Dead, Critical, Endangered and Healthy levels in ATor?",
+          "What is Anna's Archive seeding formula as quoted by ATor, and which torrents are excluded from the seed suggestion algorithm?"
+        ],
+        "tags": [
+          "torrents",
+          "data-preservation",
+          "dashboards",
+          "open-source"
+        ],
+        "verifyNotes": "Changed 'most at-risk' to the source's 'most critical'. Added the formula's cited origin, the 'seed more files' label and the missing status/name/magnet columns. Hedged the unsupported claims that data is refreshed only by PRs and that no backend exists. Framed the unreachable-tracker point as speculation.",
+        "kind": "deep",
+        "title": "Anna's Archive Torrent Swarm Triage",
+        "source": "Hacker News",
+        "url": "https://project-elyx.github.io/ATor/",
+        "track": "general",
+        "publishedAt": "2026-12-18T18:06:01.000Z",
+        "minutes": 2,
+        "whySelected": "Large-scale torrent swarm health analysis, interesting distributed-systems data work."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "6c234fb9f8",
+        "tldr": "PlanetScale's Insights Agent now has a branch tuning run that uses the last seven days of query and performance data from Insights, plus CPU and memory metrics and the current parameter configuration, to suggest resource and parameter changes, each shown with evidence, a risk level, any cost implications and whether a restart is needed. Nothing is applied without human approval, and accepted changes queue as normal branch changes in the dashboard.",
+        "keyIdea": "Right-sizing a database means checking causes in order: fix slow queries first when they are the better candidates, prefer parameter fixes over resizes, and be willing to scale down. In PlanetScale's synthetic tests, a 4-connection pool raised to 64 removed queuing at the same cost; a Postgres work_mem (memory each sort or join may use) of 256MB was lowered to 32MB to help protect the database from consuming all its memory; and a database pinned at 100% CPU, with no bad queries to blame, was resized from M-20 to M-40, after which peak CPU was 54%.",
+        "whyItMatters": "Database resources are often estimated once at creation, parameters left at defaults or changed in a hurry during an incident and never revisited, so they can cost too much or perform badly. Because the run sees only seven days of data, it can miss events outside that window or over-weight a recurring spike such as a monthly traffic peak.",
+        "tags": [
+          "databases",
+          "performance",
+          "postgres"
+        ],
+        "verifyNotes": "Merged tldr from 3 sentences into 2; reworded 'rule out bad queries first' to match the source ('slow queries that are better candidates to fix first'); used the source's wording on work_mem protection; removed 'only' before the CPU resize example; split whyItMatters into two clearer sentences.",
+        "kind": "quick",
+        "title": "Size and tune your database with Insights Agent",
+        "source": "PlanetScale",
+        "url": "https://planetscale.com/blog/insights-agent-branch-tuning",
+        "track": "databases",
+        "publishedAt": "2026-12-15T00:00:00.000Z",
+        "minutes": 4,
+        "whySelected": "Practical look at automated database sizing and tuning, and what expertise it tries to replace."
+      },
+      {
+        "id": "046d01c054",
+        "tldr": "Stripe Vault stores payment card credentials for transactions processed on Stripe or on another processor. It supports network tokens for the largest networks, such as Visa and Mastercard, keeps cards up to date automatically, can forward stored credentials to third-party processors, and lets agent developers provision agentic tokens and single-use cryptograms so an agent can pay without handling the raw card number.",
+        "keyIdea": "Keeping sensitive card credentials in Stripe, a PCI Level 1 service provider, reduces your PCI burden. Each card is updated once in one place instead of in every processor's vault, and agents pay by passing an agentic token and cryptogram to the seller, which lets the card network recognize the purchase as agent-initiated.",
+        "whyItMatters": "Handling raw card numbers yourself widens your security exposure and compliance overhead. Stripe can also transfer eligible saved card data to another PCI DSS Level 1 provider, so using Vault does not lock you into Stripe processing.",
+        "tags": [
+          "payments",
+          "security",
+          "ai-agents"
+        ],
+        "verifyNotes": "Clarified network-token support to 'largest networks, such as Visa and Mastercard'; replaced 'handing out tokens reduces your PCI burden' with the source's claim (keeping credentials in Stripe reduces PCI burden); clarified the agent payment flow (token and cryptogram passed to the seller).",
+        "kind": "quick",
+        "title": "Store and protect payment credentials with Stripe Vault",
+        "source": "Stripe Engineering",
+        "url": "https://stripe.com/blog/introducing-stripe-vault",
+        "track": "backend",
+        "publishedAt": "2026-12-18T00:00:00.000Z",
+        "minutes": 3,
+        "whySelected": "Shows how Stripe scopes PCI burden by vaulting card credentials, a core backend payments pattern."
+      },
+      {
+        "id": "ecc163d679",
+        "tldr": "A 1Password developer ran a malicious coding exercise from a fake LinkedIn recruiter on a personal computer. The attacker then used an existing SSH connection to reach the developer's corporate Linux machine, which lacked the full suite of mandatory security tools, stole a GitHub token and private source code, and exploited release controls to run code in production for 24 minutes, taking customer names, email addresses, account metadata and tokens used in some account recovery and invitation emails.",
+        "keyIdea": "The breach succeeded through a chain of gaps: an existing SSH connection let the attacker move from a personal device to a corporate one, the corporate Linux machine lacked the full suite of mandatory security tools, the release process let code be tagged for deployment without the review required for merges, and workflows on unreviewed branches could read repository-level secrets.",
+        "whyItMatters": "One compromised developer machine can reach production unless every device meets endpoint security requirements and release paths enforce the same checks as code review. 1Password is retiring corporate Linux devices, now technically blocks inbound remote connections, has tightened release controls and restricted access to publishing credentials, and found no evidence that encrypted vaults were accessed or downloaded.",
+        "tags": [
+          "security",
+          "supply-chain",
+          "ci-cd"
+        ],
+        "verifyNotes": "Replaced vague 'under-protected' and 'lacked the mandatory security tools' with 'lacked the full suite of mandatory security tools'; added theft of private source code; made the stolen-token description precise; rewrote the muddled claim that endpoint controls must enforce code-review checks; added 'or downloaded' to the vault finding.",
+        "kind": "quick",
+        "title": "1Password to stop using Linux devices after fake job interview led to breach",
+        "source": "Hacker News",
+        "url": "https://www.theregister.com/security/2026/12/18/1password-to-ditch-corporate-linux-devices-after-bogus-job-interview-led-to-breach/5317662",
+        "track": "general",
+        "publishedAt": "2026-12-19T15:15:45.000Z",
+        "minutes": 3,
+        "whySelected": "Real breach chain from a fake job interview, with consequences for endpoint policy at a security company."
+      },
+      {
+        "id": "73873f474f",
+        "tldr": "CodeQL is a static analysis tool built into GitHub Code Scanning that parses source code into a database of facts and runs queries against that database to find vulnerable patterns. Its advanced setup adds an editable Actions workflow where you choose triggers, languages and build modes, paths to ignore, and extra query suites or custom query packs.",
+        "keyIdea": "The default query suite contains selected queries with the lowest false-positive rates. security-extended adds more security queries that may have higher false-positive rates, and security-and-quality adds code-quality queries on top. You can also add external packs, such as the GitHub Security Lab or Trail of Bits queries, or write custom queries to catch bug classes specific to your codebase.",
+        "whyItMatters": "The default setup is enough in most cases, but the advanced setup lets you accept more false positives in exchange for wider coverage and target vulnerability patterns specific to your project.",
+        "tags": [
+          "security",
+          "static-analysis",
+          "ci-cd"
+        ],
+        "verifyNotes": "Separated external packs from custom queries, since the source ties catching codebase-specific bug classes to custom queries; added 'selected' to the default-suite description; noted CodeQL is built into Code Scanning.",
+        "kind": "quick",
+        "title": "Adding custom CodeQL queries to Code Scanning",
+        "source": "GitHub Engineering",
+        "url": "https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/",
+        "track": "systems",
+        "publishedAt": "2026-12-18T16:00:00.000Z",
+        "minutes": 12,
+        "whySelected": "Hands-on guide to extending static analysis with custom CodeQL queries in CI."
+      },
+      {
+        "id": "5d22090922",
+        "tldr": "A blind programmer describes their Windows setup: the NVDA screen reader with the Eloquence speech synthesizer at about 910 words a minute, punctuation reading set to \"some\" plus braces, and a tone whose pitch depends on each line's indentation. When the author pictures code, it appears in six-dot braille that mixes codes: Nemeth digits and operators, Unified English Braille (UEB) parentheses, brackets and braces, and mostly English Braille, American Edition (EBAE) otherwise.",
+        "keyIdea": "Indentation carries structure the author wants to hear on almost every line, so it is encoded as pitch, while familiar punctuation is filled in from context and checked character by character only when needed.",
+        "whyItMatters": "It shows concretely how code structure reaches a blind developer through audio, which helps when thinking about how formatting affects readability for people who do not read code visually.",
+        "tags": [
+          "accessibility",
+          "developer-tools"
+        ],
+        "verifyNotes": "Removed gendered pronouns the source does not support; specified that the NVDA setup is on Windows; changed 'EBAE for the rest' to 'mostly EBAE otherwise' and added six-dot braille; listed UEB parentheses, brackets and braces; tied the indentation claim to the author's stated preference.",
+        "kind": "quick",
+        "title": "What code looks like when you're blind",
+        "source": "Hacker News",
+        "url": "https://quin.fyi/posts/what-code-looks-like.html",
+        "track": "general",
+        "publishedAt": "2026-12-19T14:10:05.000Z",
+        "minutes": 7,
+        "whySelected": "Accessibility perspective on how blind developers read and write code, which informs better tooling and UI."
+      },
+      {
+        "id": "07848cdbf7",
+        "tldr": "Dropbox's AI Protected adds an invisible watermark to a copy of an image, adapted from MistV2 (an updated version of the open-source Mist), so that some AI models find it harder to learn the creator's style during fine-tuning. It searches for small, bounded per-pixel RGB changes that give the model a misleading signal during fine-tuning, and uses LoRA to simulate fine-tuning cheaply during that search.",
+        "keyIdea": "The watermark is a bounded adversarial example: a cap on how much each pixel's red, green and blue values may change keeps it invisible, and a search inside that cap picks which changes disrupt fine-tuning by tracing an adversarial loss from a diffusion model's noise prediction (on a VAE representation of the image) back to the pixels. Clear skies, white backgrounds, large single-colour areas, flat near-black or near-white areas and subtle gradients leave less room before the changes become visible.",
+        "whyItMatters": "It shows the core trade-off in adversarial image protection, perceptual invisibility against disruption strength, and how to make the search tractable by simulating fine-tuning with LoRA instead of running full training jobs.",
+        "tags": [
+          "machine-learning",
+          "adversarial-examples",
+          "diffusion-models"
+        ],
+        "verifyNotes": "Clarified that Mist, not MistV2 specifically, is described as open-source; said the misleading signal applies during fine-tuning; described the loss path more precisely (noise prediction on the VAE representation, traced back to pixels); limited near-black and near-white areas to flat ones and added clear skies, white backgrounds and single-colour areas.",
+        "kind": "quick",
+        "title": "How AI Protected helps creators share their work with an invisible watermark",
+        "source": "Dropbox Tech",
+        "url": "https://dropbox.tech/machine-learning/how-ai-protected-helps-creators-share-work-invisible-watermark",
+        "track": "systems",
+        "publishedAt": "2026-12-17T17:00:00.000Z",
+        "minutes": 8,
+        "whySelected": "Product-level use of invisible watermarking for image provenance, with trade-offs worth understanding."
+      },
+      {
+        "id": "3ee5eb51f0",
+        "tldr": "Nitrokey 3 firmware v2.0 is the version with which the Nitrokey 3A Mini received FIDO2 Authenticator Level 2 certification, which the vendor says makes it the first open-source security key with L2. The release adds CTAP 2.3, a minimum PIN length setting, Always UV, AES-256-GCM passkey storage (replacing ChaCha8), and OpenPGP and PIV fixes.",
+        "keyIdea": "For L2, a FIDO-accredited lab verifies that the key is protected against simple, scalable attacks, which requires the whole authenticator to run in a FIDO-approved isolated environment that a compromised host OS cannot manipulate. An existing Nitrokey 3A Mini only becomes a true L2-certified device after an optional factory reset that switches it to the new passkey storage format, and services requiring L2 will only accept it once the certification is listed in the MDS database.",
+        "whyItMatters": "Government agencies and companies increasingly require certified keys for public services and corporate logins, a requirement that until now was met almost exclusively by proprietary products from major manufacturers.",
+        "tags": [
+          "security",
+          "fido2",
+          "authentication"
+        ],
+        "verifyNotes": "Stated that the lab verifies protection against simple, scalable attacks and that the isolated environment is how this is achieved; narrowed 'existing devices' to the Nitrokey 3A Mini; specified services that require L2; added public services and corporate logins, and proprietary products from major manufacturers.",
+        "kind": "quick",
+        "title": "Nitrokey is now FIDO Level 2 certified",
+        "source": "Lobsters",
+        "url": "https://www.nitrokey.com/blog/2026/nitrokey-3-firmware-v20",
+        "track": "general",
+        "publishedAt": "2026-12-19T21:14:39.000Z",
+        "minutes": 3,
+        "whySelected": "Open-hardware security key reaching FIDO Level 2, relevant to authentication hardware trust."
+      },
+      {
+        "id": "2bff1e2047",
+        "tldr": "3dfx, which the author credits with the first commercially successful 3D gaming accelerators, failed after paying $141 million in December 1998 to buy card maker STB Systems and moving into producing its own graphics cards. Poor integration and quality-control problems at STB's Juarez plant pushed some computer makers to Nvidia-based cards, and in December 2000, when creditors started bankruptcy proceedings, 3dfx agreed to sell its assets to Nvidia.",
+        "keyIdea": "By making its own cards, 3dfx left other card makers little choice but to buy Nvidia chips, so Nvidia's chips only had to be competitive, and Nvidia avoided supply chain risk beyond its own chips. The author concludes that, in this case, sticking to one line of business beat vertical integration.",
+        "whyItMatters": "It is a concrete case of vertical integration adding execution risk and pushing the ecosystem toward a competitor that stayed a pure chip supplier.",
+        "tags": [
+          "tech-history",
+          "gpu",
+          "business-strategy"
+        ],
+        "verifyNotes": "Attributed the 'first commercially successful' claim to the author; replaced the vague 'hurt sales' with the stated effect (some computer makers switched to Nvidia-based cards); changed 'sold' to 'agreed to sell'; softened 'turned every other card maker into Nvidia's customer' to 'left little choice'; attributed the conclusion to the author.",
+        "kind": "quick",
+        "title": "What Happened to 3dfx",
+        "source": "Hacker News",
+        "url": "https://dfarq.homeip.net/why-3dfx-failed-in-the-year-2000/",
+        "track": "general",
+        "publishedAt": "2026-12-16T14:28:00.000Z",
+        "minutes": 6,
+        "whySelected": "Hardware industry history with lessons on strategy, vertical integration and GPU evolution."
+      },
+      {
+        "id": "617b105302",
+        "tldr": "The author has kept an iPhone 8 working despite about a hundred drops and criticises a consumer culture that replaces things that still work. They now plan to upgrade only for security reasons, after reading that Apple will stop releasing updates for phones made before a certain year.",
+        "keyIdea": "Hardware that still works can still become unsafe to use: the end of security updates, not physical failure, is what forces the replacement.",
+        "whyItMatters": "How long vendors support software sets a device's real lifespan, with consequences for both security and waste.",
+        "tags": [
+          "consumerism",
+          "mobile",
+          "security-updates"
+        ],
+        "verifyNotes": "Made the Apple update claim more precise ('phones made before a certain year', as the author read it) and split the tldr into two sentences; otherwise clean.",
+        "kind": "quick",
+        "title": "The wastefulness of tech",
+        "source": "Hacker News",
+        "url": "https://tadaima.bearblog.dev/buy-buy-buy-consume-consume-consume/",
+        "track": "general",
+        "publishedAt": "2026-12-19T13:30:02.000Z",
+        "minutes": 3,
+        "whySelected": "Widely discussed critique of resource waste in software, good for engineering judgement."
+      },
+      {
+        "id": "0c8873f392",
+        "tldr": "New photos of a 1979 internal IBM training binder on system design, problem identification and iterative design let the author and others reconstruct more of the slides around the famous 'a computer can never be held accountable' line. The photos also settle a long-standing guess: the missing word in 'A mandate without accountability is an [...] form of suicide' is 'ELEGANT', not 'INSTANT'.",
+        "keyIdea": "The 'Computer Mandate' slide says a computer has whatever authority its social environment grants it, the responsibility to perform as pre-directed by the programmer whenever instructed, and no accountability whatsoever. Another slide says that, in the iterative world, the project never ends because the system models the organisation, and the organisation never stops changing and growing.",
+        "whyItMatters": "It gives source context for a principle now widely cited in AI debates: delegating decisions to systems that cannot be held accountable.",
+        "tags": [
+          "ai-ethics",
+          "system-design",
+          "tech-history"
+        ],
+        "verifyNotes": "Changed 'misreading' to 'guess' and quoted the Penalties line the word belongs to; corrected 'perform as directed' to 'as pre-directed by the programmer whenever instructed'; changed 'companion slide' to 'another slide' and restated its wording more closely.",
+        "kind": "quick",
+        "title": "The Missing IBM Slides",
+        "source": "Hacker News",
+        "url": "https://mylesmarino.com/posts/ibm",
+        "track": "general",
+        "publishedAt": "2026-12-16T14:06:04.000Z",
+        "minutes": 2,
+        "whySelected": "Computing history piece with a strong technical discussion behind it."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "2c0895affe",
+        "tldr": "A roundup of short notes: ten open LLM architecture releases in October 2026, a shift from full to hybrid or no-full-attention designs, and OpenAI data showing pre-training is not plateauing. In the second half of 2026, no models in the LLM Architecture Gallery use full attention throughout; they split 50/50 between hybrids and models with no full attention at all.",
+        "keyIdea": "Architectures are dropping full attention to make long contexts cheaper. Sparse attention cuts compute by attending only to selected tokens or blocks, and it can still retrieve information from distant positions. Recurrent layers such as Gated DeltaNet keep a fixed-size state that saves memory but makes exact retrieval harder, so they are usually mixed with sparse or full attention.",
+        "whyItMatters": "Cheaper long context makes architectures better suited to long documents and conversations, large code bases and agent workloads with many tool calls. Separately, the roundup argues that pre-training still matters: it gives the model knowledge, post-training (SFT and RLVR) lets the model access that knowledge, and the harness lets it apply that knowledge.",
+        "tags": [
+          "llm-architecture",
+          "attention",
+          "pretraining"
+        ],
+        "verifyNotes": "Changed 'By the second half' to 'In the second half' and named the LLM Architecture Gallery as the source. Added that sparse attention can still retrieve distant information. Changed 'directly enables' to 'makes architectures better suited to' and added conversations. Removed the unsupported claim that cheaper long context explains why pre-training, post-training and the harness matter, and stated that point separately.",
+        "kind": "ai",
+        "title": "Looped Transformers, Qwen4 on the DGX Spark, and the Open-Weight Gap",
+        "source": "Sebastian Raschka",
+        "url": "https://magazine.sebastianraschka.com/p/roundup-looped-transformers-qwen4",
+        "track": "ai",
+        "publishedAt": "2026-12-19T12:51:30.000Z",
+        "minutes": 32,
+        "whySelected": "Research roundup on looped transformers, local inference on DGX Spark, and the open-weight gap."
+      },
+      {
+        "id": "b060433a3b",
+        "tldr": "Databricks open-sourced Unity Ontology, a governed context layer for enterprise data formerly called Genie Ontology, as an initial implementation on a branch of Unity Catalog OSS. Any agent can reach it via MCP, and Databricks also raised $4 billion in strategic funding at a $236B valuation, which it says will be used to advance Genie and Unity Ontology.",
+        "keyIdea": "Unity Ontology is a self-updating knowledge base that ranks information with OntoRank. Like PageRank, OntoRank ranks information partly by how much it is referenced and used. It also accounts for organizational context such as the hierarchy, so knowledge derived from a person's work can be treated as authoritative because of their position in the organization.",
+        "whyItMatters": "As frontier models become more interchangeable, businesses will want to customize the context layer as well as the harness. Managing business data, and how well agents reason over it, is becoming a key differentiator in enterprise AI.",
+        "tags": [
+          "enterprise-ai",
+          "context-layer",
+          "agents"
+        ],
+        "verifyNotes": "Added 'strategic' funding and attributed the use of funds to Databricks. Specified that ranking is 'in part' based on references and use. Corrected the authority claim: authority comes from a person's position in the organization, not from 'authoritative people'. Removed 'respecting permissions' as a general differentiator, since it is Wong's claim about Genie specifically. Added the article's point about customizing the context layer.",
+        "kind": "ai",
+        "title": "The Battle for the Context Layer: Why Databricks Open-Sourced Unity Ontology",
+        "source": "Latent Space",
+        "url": "https://latent.space/p/databricks-unity-ontology/",
+        "track": "ai",
+        "publishedAt": "2026-12-18T17:59:00.000Z",
+        "minutes": 6,
+        "whySelected": "Explains the context-layer architecture behind enterprise agents and why Databricks open-sourced it."
+      },
+      {
+        "id": "e86c773126",
+        "tldr": "On the 6,189-clip SADA test set, NVIDIA Nemotron 3.5 Transcribe's WER fell from 56.55% to 45.27% (11.28 points) when the instruction was written in Arabic rather than English. Most of the gain (9.24 points) came from 1,900 clips where the English prompt produced mainly non-Arabic script, such as Tamil, despite explicitly asking for Arabic script.",
+        "keyIdea": "In an instruction-following ASR model, the prompt is part of the transcription configuration. A two-by-two test on the same clips showed that prompt language and wording both matter, and that they interact: switching to an Arabic prompt lowered WER by 10.47 points with the original English wording but by only 5.90 points with the original Arabic wording.",
+        "whyItMatters": "If you deploy instruction-following speech models, test the prompt language and wording on your own fixed test set. Here the prompt alone changed WER by more than 11 points, and the results apply only to these prompts and this test set.",
+        "tags": [
+          "asr",
+          "prompting",
+          "evaluation"
+        ],
+        "verifyNotes": "Added the specific figures (11.28-point drop, 9.24 points from 1,900 clips) and 'mainly' for non-Arabic output. Made the interaction example specify which wording produced each effect. Changed 'more than 10 points' to 'more than 11 points' and added the source's caveat that results are specific to these prompts and this test set.",
+        "kind": "ai",
+        "title": "Arabic ASR with NVIDIA Nemotron 3.5 Transcribe: Why the Prompt Language Matters",
+        "source": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/nvidia/nemotron-transcribe-arabic-prompts",
+        "track": "ai",
+        "publishedAt": "2026-12-18T05:00:13.000Z",
+        "minutes": 16,
+        "whySelected": "Concrete ASR finding that prompt language changes Arabic transcription quality, a practical lesson for multilingual systems."
+      },
+      {
+        "id": "8f6c1dc47e",
+        "tldr": "Google Research's Model Specializer is an experimental autonomous agent research system that lets domain experts adapt LLMs on their own data through automated data checks, prompt optimization and fine-tuning. In simulated evaluations it finished end-to-end workflows in about five conversational turns and under 1.5 hours on average.",
+        "keyIdea": "The agent guards against methodological pitfalls so that tuning gains are valid. For example, on Civil Comments, where under 0.2% of comments are toxic, it rejected raw accuracy in favour of macro-F1. On other datasets it grouped data splits by patient or by document to prevent data leakage. It also keeps the untuned baseline whenever tuning does not help.",
+        "whyItMatters": "Domain experts who prototype models alone risk errors such as data leakage and misleading metrics. Across five core tasks, Model Specializer improved performance in 76% of runs, with average gains over untuned baselines of +11.7 points on open-weight models and +7.5 points on API-based models.",
+        "tags": [
+          "fine-tuning",
+          "ml-methodology",
+          "agents"
+        ],
+        "verifyNotes": "Added 'research system' to match the source. Replaced the unsupported claim that 'much of the gain comes from' safeguards with the source's point that safeguards make the gains valid. Changed 'common ways domain experts fail' to 'risk'. Corrected the attribution of the 76% figure: it describes the whole system on five core tasks, not the safeguards alone. Added that gains are measured against untuned baselines.",
+        "kind": "ai",
+        "title": "Beyond the bottleneck: Rapid AI prototyping with Model Specializer",
+        "source": "Google Research",
+        "url": "https://research.google/blog/beyond-the-bottleneck-rapid-ai-prototyping-with-model-specializer/",
+        "track": "ai",
+        "publishedAt": "2026-12-18T16:53:57.000Z",
+        "minutes": 16,
+        "whySelected": "Google Research approach to rapid model specialisation for domain prototyping."
+      },
+      {
+        "id": "64dacc5681",
+        "tldr": "Starting with its next Opus model, Anthropic will visibly block Claude from helping with LLM pretraining data, tokenizers, architectures, optimizers and scaling at all model sizes, with automatic fallback to an earlier model in its apps and opt-in fallback for API developers. Since Claude Fable 5.2, it has also changed training to slow how quickly new models improve at LLM research and development, including pretraining methods, architectures and kernels.",
+        "keyIdea": "Compute multipliers are algorithmic improvements that cut the compute needed to reach a given capability. They compound (three halvings divide compute by eight). Unlike chips, they are ideas that spread easily through papers, leaks, shared code or job changes, and they cannot be recalled once shared. Models are getting better at finding them.",
+        "whyItMatters": "Engineers doing LLM training work on Claude should expect visible blocks, including some false positives, with fallback to earlier models. Most RL and kernel work will not be blocked on the next Opus model, and non-LLM ML work such as recommendation systems or fraud prevention tools is not targeted.",
+        "tags": [
+          "ai-safety",
+          "llm-research",
+          "policy"
+        ],
+        "verifyNotes": "Added 'at all model sizes'. Corrected the timing of the training changes (in place since Claude Fable 5.2) and the scope (LLM research and development). Replaced 'spread instantly' with how the source says they spread. Changed 'fraud detection' to 'fraud prevention tools'. Added that most RL and kernel work will not be blocked on the next Opus model.",
+        "kind": "ai",
+        "title": "Expanding our safeguards on AI research",
+        "source": "Hacker News",
+        "url": "https://www.anthropic.com/news/expanding-safeguards-ai-research",
+        "track": "general",
+        "publishedAt": "2026-12-19T01:45:19.000Z",
+        "minutes": 9,
+        "whySelected": "Primary source for Anthropic's new research safeguards policy, the most-debated AI governance change this week."
+      }
+    ],
+    "concept": {
+      "track": "System Design",
+      "title": "Message Queues and Kafka: Partitions, Offsets, and Delivery Guarantees",
+      "minutes": 13,
+      "intro": "Most systems past a certain size stop making every service call every other service synchronously. Orders, payments, notifications, search indexing, analytics, and change-data-capture pipelines usually communicate through a message broker, and Kafka is the default choice for high-throughput event streams. The design decisions you make here are hard to undo later: partition count, message keys, commit strategy, and acks settings. They decide whether you get ordering, whether you lose data during a broker failure, whether you process a payment twice, and whether you can scale consumers at all. Senior engineers are expected to reason about these failure modes precisely, not just say 'we'll put it on a queue'.",
+      "sections": [
+        {
+          "heading": "Why a broker at all, and queue vs log",
+          "body": "A broker decouples producers from consumers in three ways. In time, the consumer can be down while the producer keeps writing. In rate, it absorbs bursts: if checkout spikes to 20k events/s and the email service handles 2k/s, the backlog sits in the broker instead of causing timeouts. In topology, new consumers can subscribe without the producer changing. The costs are extra latency (typically single-digit to tens of milliseconds), eventual consistency, and an operational component that is now on your critical path.\n\nThere are two broad models. A traditional queue (RabbitMQ, SQS) delivers a message to one consumer and deletes it once acknowledged. Per-message acks, redelivery, and dead-letter queues are built in. A log (Kafka, Kinesis, Pulsar's storage model) is an append-only, ordered file. Messages are not deleted when read. They are retained by time or size, and each consumer tracks its own position. This lets many independent consumers read the same data, and you can replay history after a bug fix. You pay for it with coarser-grained acknowledgement, because you commit a position, not individual messages.\n\nRule of thumb: use a queue for task distribution where each job is independent and needs individual retry. Use a log when you need ordering, high throughput (hundreds of MB/s per cluster is routine), multiple consumers, or replay."
+        },
+        {
+          "heading": "Topics and partitions: the unit of ordering and parallelism",
+          "body": "A Kafka topic is split into partitions. Each partition is an independent, ordered, append-only log stored on a broker, with copies replicated to other brokers. Kafka guarantees ordering only within a partition. There is no global order across a topic.\n\nThe producer chooses the partition. With a key, the default partitioner hashes it (murmur2) modulo the partition count, so every event for order-123 lands in the same partition and stays in order. Without a key, records are spread across partitions in batches (the sticky partitioner), which is good for throughput but gives no ordering. Choose the key to match the entity whose events must stay ordered: account ID, order ID, or device ID.\n\nPartitions are also the ceiling on consumer parallelism. Within a consumer group, each partition is assigned to at most one consumer. A topic with 12 partitions can use at most 12 active consumers in one group, and a 13th sits idle. Two traps follow. First, a hot key (one celebrity user producing 40% of traffic) overloads a single partition no matter how many you have. Second, adding partitions later changes hash(key) mod N, so new events for an existing key may land in a different partition than its old events, which breaks per-key ordering across the change. Pick a partition count with headroom up front, for example 2-3x your expected peak consumer count. Avoid going wildly high, because every partition costs file handles, memory, replication traffic, and longer leader elections."
+        },
+        {
+          "heading": "Offsets and consumer groups",
+          "body": "Every record in a partition has an offset, a monotonically increasing 64-bit integer: 0, 1, 2, and so on. A consumer group is a set of consumers sharing a group.id. Kafka spreads the partitions among the members and stores each group's committed offset per partition in an internal topic, __consumer_offsets. The committed offset means 'the next record I want to read', not 'the last record I processed'.\n\nConsumer lag is the log-end offset minus the committed offset, summed over partitions. Lag is the single most important consumer health metric. Alert on lag that keeps growing, not on an absolute number.\n\nWhen consumers join, leave, crash, or fail to call poll() within max.poll.interval.ms (default 5 minutes), the group rebalances and partitions move between members. Under the classic eager protocol, every consumer stopped processing during a rebalance. Cooperative incremental rebalancing reduced this pain, and the newer broker-coordinated consumer protocol (KIP-848, generally available in Kafka 4.0) reduced it further. A slow handler, such as one that calls a flaky API with a 30-second timeout on a 500-record batch, can exceed the poll interval. That causes repeated rebalances and duplicate processing, a classic production incident.\n\nRetention is independent of consumption. The default is 7 days. If a consumer is down longer than retention, the data it had not read is gone. auto.offset.reset (earliest or latest) then decides where it restarts, so choose that setting deliberately."
+        },
+        {
+          "heading": "Durability on the producer side: replication, acks, ISR",
+          "body": "Each partition has one leader and N-1 followers (replication.factor, typically 3). Followers that are caught up form the in-sync replica set (ISR). The producer's acks setting decides when a write counts as successful. With acks=0 the producer does not wait for any response. With acks=1 it waits for the leader only, so data is lost if the leader dies before followers copy the record. With acks=all it waits for every replica currently in the ISR.\n\nacks=all alone is not enough. If the ISR shrinks to just the leader, acks=all is satisfied by one copy. Pair it with min.insync.replicas=2 on the topic or broker. Writes are then rejected (NotEnoughReplicas) rather than accepted with a single copy. The standard durable setup is RF=3, min.insync.replicas=2, acks=all. It tolerates one broker down while still accepting writes, and two down while preventing silent loss. Also keep unclean.leader.election.enable=false (the default), so an out-of-sync replica can never become leader and truncate acknowledged data.\n\nSince Kafka 3.0, producer defaults are acks=all and enable.idempotence=true. Older clients and some wrapper libraries still default to acks=1, so check what your client actually sends. The latency cost of acks=all is usually a few milliseconds within one region. Throughput depends mostly on batching (linger.ms, batch.size) and compression, not on the acks setting."
+        },
+        {
+          "heading": "Delivery semantics: at-most-once, at-least-once, exactly-once",
+          "body": "On the consumer side, the semantics come from the order in which you process records and commit offsets. Commit before processing and you get at-most-once: a crash after the commit loses those records. Process before committing and you get at-least-once: a crash after processing but before the commit means those records are redelivered. The default enable.auto.commit=true commits every 5 seconds in the background during poll(). This gives roughly at-least-once, but it can drift toward at-most-once if you hand records off to other threads and poll again before they finish. Most production systems disable auto-commit and commit after processing each batch.\n\nOn the producer side, retries after a timeout can write duplicates, because the broker may have stored the first attempt. The idempotent producer fixes this with a producer ID and per-partition sequence numbers, so the broker discards the duplicates. This covers a single producer session only. It does not deduplicate across application restarts or across different producers.\n\nKafka's exactly-once semantics (EOS) uses transactions. A consume-transform-produce application writes its output records and its consumer offsets in one atomic transaction, and downstream consumers use isolation.level=read_committed. Kafka Streams provides this with processing.guarantee=exactly_once_v2. The key limit is that EOS applies only from Kafka to Kafka. Once you write to Postgres, call Stripe, or send an email, you are back to at-least-once delivery. In that case you get effectively-once results through idempotent consumers: a unique event ID with a processed_events table or an upsert in the same database transaction as the side effect, or an idempotency key passed to the external API."
+        },
+        {
+          "heading": "Failure modes you will actually see",
+          "body": "Poison message: a record that always throws an exception blocks its partition forever, because you cannot commit past it and every record behind it waits. Kafka has no built-in dead-letter queue for plain consumers. Catch the error, retry with a bound, then publish the record to a DLQ topic (orders.dlq) with error metadata, and commit past it. Some teams add retry topics with delays (orders.retry.1m, orders.retry.10m). Note that diverting one record out of a keyed stream breaks ordering for that key.\n\nDuplicate side effects after a rebalance: consumer A processes a batch, stalls in a GC pause, loses its partitions, and consumer B reprocesses the same records. Idempotent handlers are the only real fix.\n\nOrdering broken by retries: with idempotence disabled and max.in.flight.requests.per.connection above 1, a failed batch that is retried can land after a later batch. Idempotence keeps order with up to 5 in-flight requests. Consumers break ordering too when they fan records from one partition out to a thread pool. Parallelise by key, not by record.\n\nLag spiral: consumers fall behind, retention expires unread data, and auto.offset.reset=latest silently skips it. Monitor lag in time as well as in offsets, for example 'oldest unprocessed record is 40 minutes old'."
+        },
+        {
+          "heading": "What I would do differently, and current state",
+          "body": "Decide keys and partition count during design review, not at launch. They are the hardest things to change later. Changing them usually means a new topic and a migration with dual writes.\n\nDefault every consumer to at-least-once with an idempotent handler, and treat exactly-once as an optimisation that applies only within Kafka. Put an event ID and schema version in every message, and use a schema registry (Avro or Protobuf) from day one. Most real Kafka outages are compatibility breaks between producers and consumers, not broker crashes.\n\nDo not use Kafka as a job queue just because it is already deployed. Per-message retry, delayed delivery, and priority are awkward on a log. SQS or RabbitMQ is often the better tool for that. Kafka 4.x adds share groups (KIP-932), which give queue-like per-record acknowledgement on top of Kafka, but check their maturity in your version before relying on them.\n\nOperationally, Kafka 4.0 removed ZooKeeper entirely. Clusters run in KRaft mode, so a new deployment has only Kafka to operate. Managed services (Confluent Cloud, Amazon MSK, Aiven) are usually worth the cost unless you have a dedicated platform team."
+        }
+      ],
+      "diagram": "Producer (key=order-42) --hash(key) % 3--> Partition 1\n\nTopic: orders  (RF=3, min.insync.replicas=2)\n  P0: [0][1][2][3][4][5]          leader: broker1\n  P1: [0][1][2][3]                leader: broker2\n  P2: [0][1][2][3][4][5][6][7]    leader: broker3\n                     ^       ^\n             committed=4   log-end=8  -> lag = 4\n\nConsumer group 'billing'          Consumer group 'analytics'\n  C1 <- P0, P1                      C1 <- P0, P1, P2\n  C2 <- P2                          (own offsets, reads same data)\n  C3 (idle if only 2 partitions remained)",
+      "commonMistakes": [
+        "Assuming Kafka orders messages across a whole topic. Ordering holds only within a partition, so events for one entity must share a key.",
+        "Using acks=all without min.insync.replicas=2. If the ISR shrinks to the leader alone, 'all' means a single copy and a broker failure loses acknowledged data.",
+        "Believing exactly-once semantics covers database writes or external API calls. It covers only Kafka-to-Kafka. Side effects need idempotent handlers keyed on an event ID.",
+        "Increasing the partition count on a keyed topic in production without a plan. Key-to-partition mapping changes and per-key ordering breaks across the change."
+      ],
+      "interviewQuestions": [
+        "Design the event pipeline for payments so that a customer is never charged twice even if consumers crash or rebalance. Hint: at-least-once delivery plus an idempotency key stored in the same DB transaction, or passed to the payment provider.",
+        "Your consumer lag on one topic grows steadily, but only 1 of 24 partitions is affected. What is happening and how do you fix it? Hint: a hot key or a poison message. Check the key distribution, add salting or a DLQ, and remember that adding consumers will not help.",
+        "How would you choose the partition count and replication settings for a new topic expecting 50 MB/s of writes? Hint: measure per-partition throughput per consumer, add 2-3x headroom for parallelism, and use RF=3, min.insync.replicas=2, acks=all."
+      ],
+      "questions": [
+        "What is the maximum number of active consumers in a single consumer group reading a topic with 8 partitions, and why?",
+        "Does a committed offset of 100 mean record 100 was processed or is the next to read, and what happens to records a consumer has not read once retention expires?",
+        "Which producer and broker settings together give durable writes that survive one broker failure without silent data loss?"
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "look into",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/lʊk ˈɪntuː/",
+        "syllables": "look in-to",
+        "meaning": "To investigate or check something to understand it better or find a solution.",
+        "examples": [
+          "I haven't seen that error before, but I'll look into it after the meeting.",
+          "We should look into cheaper flights before booking anything."
+        ],
+        "synonyms": [
+          "investigate",
+          "examine",
+          "check out"
+        ],
+        "commonMistake": "Saying \"look in it\" or \"look at into it\"; the phrase is \"look into something.\"",
+        "etymology": "From Old English 'lōcian' (to see) + 'into'.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "swap",
+        "level": "basic",
+        "pos": "verb/noun",
+        "ipa": "/swɒp/",
+        "syllables": "swap",
+        "meaning": "To exchange one thing for another, or to replace something with something else.",
+        "examples": [
+          "We swapped the old logging library for a faster one and saw an immediate improvement.",
+          "Can we swap seats so you can see the screen?"
+        ],
+        "synonyms": [
+          "exchange",
+          "switch",
+          "trade"
+        ],
+        "commonMistake": "Writing \"swap with\" when you mean \"swap for\": you swap A for B, but you swap places with a person.",
+        "etymology": "Middle English 'swappen', to strike, from striking hands to seal a deal.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "shift",
+        "level": "basic",
+        "pos": "verb/noun",
+        "ipa": "/ʃɪft/",
+        "syllables": "shift",
+        "meaning": "To move or change something, such as a time, priority or position.",
+        "examples": [
+          "Can we shift tomorrow's stand-up to 10 a.m.? I have a conflict.",
+          "There's been a shift in how people pay for things online."
+        ],
+        "synonyms": [
+          "move",
+          "change",
+          "adjust"
+        ],
+        "commonMistake": "Using \"shift\" for a big, complete change; it usually suggests a moderate move or adjustment.",
+        "etymology": "Old English 'sciftan', to arrange or divide.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "back up",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/bæk ˈʌp/",
+        "syllables": "back up",
+        "meaning": "To support a person or claim, often with evidence. It can also mean to make a copy of data.",
+        "examples": [
+          "Can you back up that claim with some metrics before we present it to leadership?",
+          "Thanks for backing me up in the meeting earlier."
+        ],
+        "synonyms": [
+          "support",
+          "support with evidence",
+          "stand behind"
+        ],
+        "commonMistake": "Mixing up the verb \"back up\" (two words) with the noun or adjective \"backup\" (one word): \"Back up your files\" vs. \"Keep a backup.\"",
+        "etymology": "From 'back' (support from behind) + 'up'; the data sense dates from 1960s computing.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "address",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/əˈdres/",
+        "syllables": "ad-dress",
+        "meaning": "To deal with a problem, question or concern directly.",
+        "examples": [
+          "This patch addresses the memory leak we saw in production last week.",
+          "She addressed everyone's concerns before asking for a decision."
+        ],
+        "synonyms": [
+          "deal with",
+          "handle",
+          "resolve"
+        ],
+        "commonMistake": "Saying \"address to the issue\"; the verb takes a direct object: \"address the issue.\"",
+        "etymology": "Old French 'adresser', to direct or guide straight.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "pull together",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/pʊl təˈɡeðə/",
+        "syllables": "pull to-geth-er",
+        "meaning": "To gather information or people and organize them into one thing, often quickly. It can also mean to cooperate as a group.",
+        "examples": [
+          "I'll pull together a short doc summarizing the options by Friday.",
+          "The team really pulled together during the launch week."
+        ],
+        "synonyms": [
+          "put together",
+          "compile",
+          "assemble"
+        ],
+        "commonMistake": "Confusing it with \"pull yourself together,\" which means to calm down and regain control of your emotions.",
+        "etymology": "Old English 'pullian' (to pluck) + 'together'; the image is drawing scattered things into one place.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "friction",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈfrɪkʃən/",
+        "syllables": "fric-tion",
+        "meaning": "Something that makes a process slower or harder, or tension and disagreement between people.",
+        "examples": [
+          "The extra sign-up step adds friction, so fewer users complete onboarding.",
+          "There was some friction between the two teams over who owned the service."
+        ],
+        "synonyms": [
+          "resistance",
+          "tension",
+          "difficulty"
+        ],
+        "commonMistake": "Using it as a countable noun (\"a friction\") in the process sense; say \"some friction\" or \"a lot of friction.\"",
+        "etymology": "Latin 'frictio', from 'fricare', to rub.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "headcount",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈhedkaʊnt/",
+        "syllables": "head-count",
+        "meaning": "The number of people employed in a team or company, often used when discussing hiring budgets.",
+        "examples": [
+          "We don't have the headcount to support a second on-call rotation this quarter.",
+          "Management approved headcount for two more engineers."
+        ],
+        "synonyms": [
+          "staffing",
+          "number of employees",
+          "team size"
+        ],
+        "commonMistake": "Saying \"headcounts\" for a single team; it is usually uncountable: \"We need more headcount.\"",
+        "etymology": "Literally counting heads, an old way of counting people.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "proof of concept",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˌpruːf əv ˈkɒnsept/",
+        "syllables": "proof of con-cept",
+        "meaning": "A small, early version of an idea built to show that it can work.",
+        "examples": [
+          "Before we commit to the new database, let's build a proof of concept with real traffic.",
+          "Her proof of concept convinced the team to fund the project."
+        ],
+        "synonyms": [
+          "prototype",
+          "pilot",
+          "spike"
+        ],
+        "commonMistake": "Treating a proof of concept as production-ready; it is meant to prove feasibility, not to be shipped as is.",
+        "etymology": "From 'proof' (evidence) + 'concept' (idea); common in engineering since the 1960s.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "concurrently",
+        "level": "intermediate",
+        "pos": "adv",
+        "ipa": "/kənˈkʌrəntli/",
+        "syllables": "con-cur-rent-ly",
+        "meaning": "At the same time.",
+        "examples": [
+          "The worker processes these requests concurrently, so total time drops significantly.",
+          "She was concurrently managing two projects and mentoring a new hire."
+        ],
+        "synonyms": [
+          "simultaneously",
+          "at the same time",
+          "in parallel"
+        ],
+        "commonMistake": "In technical talk, treating \"concurrently\" and \"in parallel\" as identical; concurrent tasks overlap in time but don't necessarily run at the exact same instant.",
+        "etymology": "Latin 'concurrere', to run together.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "encapsulate",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ɪnˈkæpsjʊleɪt/",
+        "syllables": "en-cap-su-late",
+        "meaning": "To hide internal details behind a simple interface, or to express the key idea of something briefly.",
+        "examples": [
+          "We encapsulated the retry logic in one client so other services don't need to know about it.",
+          "That quote really encapsulates our team's philosophy."
+        ],
+        "synonyms": [
+          "contain",
+          "wrap",
+          "sum up"
+        ],
+        "commonMistake": "Using it just to mean \"include\"; it implies enclosing or neatly summarizing, not simply adding.",
+        "etymology": "Latin 'capsula', small box, so literally to put in a small box.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "scrutinize",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈskruːtɪnaɪz/",
+        "syllables": "scru-ti-nize",
+        "meaning": "To examine something very carefully and critically.",
+        "examples": [
+          "Security will scrutinize any change that touches the authentication flow.",
+          "Interviewers often scrutinize the trade-offs you made, not just the final design."
+        ],
+        "synonyms": [
+          "examine",
+          "inspect",
+          "analyze closely"
+        ],
+        "commonMistake": "Adding \"on\" or \"over\" (\"scrutinize on the code\"); it takes a direct object: \"scrutinize the code.\"",
+        "etymology": "Latin 'scrutinium', a search, from 'scruta', rags or trash that people searched through.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "ramifications",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˌræmɪfɪˈkeɪʃənz/",
+        "syllables": "ram-i-fi-ca-tions",
+        "meaning": "The complex results or effects of a decision or action, often ones that aren't obvious at first.",
+        "examples": [
+          "Before changing the API contract, we need to think through the ramifications for mobile clients.",
+          "He didn't fully understand the ramifications of signing the contract."
+        ],
+        "synonyms": [
+          "consequences",
+          "implications",
+          "effects"
+        ],
+        "commonMistake": "Using the singular \"ramification\" in casual speech; the plural is far more common.",
+        "etymology": "Latin 'ramus', branch, so the effects branch out.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "uptake",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈʌpteɪk/",
+        "syllables": "up-take",
+        "meaning": "The rate at which people start using or accepting something new.",
+        "examples": [
+          "Uptake of the new SDK has been slow, so we're improving the docs.",
+          "There was strong uptake of the vaccine among older adults."
+        ],
+        "synonyms": [
+          "adoption",
+          "usage",
+          "take-up"
+        ],
+        "commonMistake": "Confusing it with \"upkeep,\" which means maintenance.",
+        "etymology": "From 'up' + 'take', meaning to take something up or adopt it.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "first-hand",
+        "level": "intermediate",
+        "pos": "adj/adv",
+        "ipa": "/ˌfɜːstˈhænd/",
+        "syllables": "first-hand",
+        "meaning": "Experienced or learned directly yourself, not from other people.",
+        "examples": [
+          "I saw first-hand how poor alerting slowed down incident response, so I redesigned it.",
+          "She has first-hand experience of living abroad."
+        ],
+        "synonyms": [
+          "direct",
+          "personal",
+          "from experience"
+        ],
+        "commonMistake": "Saying \"from first hand\"; just say \"first-hand\" or \"at first hand.\"",
+        "etymology": "From the idea of receiving something straight from the first person's hand.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "fallout",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈfɔːlaʊt/",
+        "syllables": "fall-out",
+        "meaning": "The bad results or reactions that follow an event or decision.",
+        "examples": [
+          "I handled the fallout from the failed migration, including customer communication.",
+          "The political fallout from the scandal lasted for months."
+        ],
+        "synonyms": [
+          "aftermath",
+          "repercussions",
+          "consequences"
+        ],
+        "commonMistake": "Confusing the noun \"fallout\" with the phrasal verb \"fall out\" (to argue and stop being friends).",
+        "etymology": "Originally radioactive dust falling after a nuclear explosion, from the 1950s.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "self-starter",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˌselfˈstɑːtə/",
+        "syllables": "self-start-er",
+        "meaning": "A person who begins work and solves problems on their own, without needing to be told.",
+        "examples": [
+          "We're looking for a self-starter who can own a feature from design to release.",
+          "She's a real self-starter who taught herself Spanish."
+        ],
+        "synonyms": [
+          "go-getter",
+          "independent worker",
+          "initiative-taker"
+        ],
+        "commonMistake": "Calling yourself a self-starter without giving an example; in interviews, back it up with a concrete story.",
+        "etymology": "Originally an automatic starter on early cars, later applied to people.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "lag behind",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/læɡ bɪˈhaɪnd/",
+        "syllables": "lag be-hind",
+        "meaning": "To move or develop more slowly than others or than expected.",
+        "examples": [
+          "Our test coverage lags behind the rest of the codebase, which makes refactoring risky.",
+          "He lagged behind the group on the hike."
+        ],
+        "synonyms": [
+          "fall behind",
+          "trail",
+          "be slower than"
+        ],
+        "commonMistake": "Adding \"to\" (\"lag behind to others\"); say \"lag behind others.\"",
+        "etymology": "'Lag' possibly from a dialect word meaning to hang back or be last.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      }
+    ],
+    "grammar": {
+      "topic": "Polite and diplomatic English for meetings: softening, disagreeing, pushing back",
+      "minutes": 6,
+      "explanation": "In English-speaking workplaces, direct statements can sound rude or aggressive even when you only mean to be clear. Native speakers 'soften' their language so they can disagree without causing conflict. Key rules: (1) Use modal verbs to reduce certainty: 'might', 'could', 'would', 'may' instead of 'is' or 'will'. (2) Turn statements into questions: 'Could we...?', 'Would it make sense to...?', 'Have we considered...?'. (3) Acknowledge first, then disagree, using 'I see your point, but...' or 'That's a good idea; however...'. (4) Use softeners and qualifiers: 'I'm not sure', 'slightly', 'a bit', 'perhaps', 'I wonder if'. (5) Speak about yourself (I-statements) rather than blaming (you-statements): 'I'm concerned that...' instead of 'You're wrong'. (6) Use the past continuous for extra politeness: 'I was wondering if...', 'I was thinking we could...'. Examples: 'I see where you're coming from, but I'm a bit concerned about the deadline.' / 'Would it make sense to run a load test before we release?' / 'I might be wrong, but I think this approach could cause performance issues.' / 'I was wondering if we could push the release to next week.' / 'That's a fair point. Have we considered using a cache instead?'",
+      "commonErrors": [
+        {
+          "wrong": "You are wrong. This design will not scale.",
+          "right": "I'm not sure this design will scale. Could we look at the expected load together?",
+          "why": "'You are wrong' sounds like a personal attack. Expressing uncertainty and inviting a discussion keeps the focus on the problem, not the person."
+        },
+        {
+          "wrong": "I don't agree with you totally.",
+          "right": "I don't completely agree with you. / I'm not entirely convinced.",
+          "why": "Word order: the adverb usually comes before the adjective or verb ('completely agree'). 'Not entirely convinced' also sounds softer and more natural."
+        },
+        {
+          "wrong": "We must do it my way.",
+          "right": "I'd suggest we try this approach, because it reduces the risk of downtime.",
+          "why": "'Must' combined with 'my way' sounds controlling. 'I'd suggest' plus a reason sounds collaborative and persuasive."
+        },
+        {
+          "wrong": "I was wondering if you can review my PR.",
+          "right": "I was wondering if you could review my PR.",
+          "why": "After the polite past form 'I was wondering if', use 'could' instead of 'can' so the tenses match and the request sounds more polite."
+        },
+        {
+          "wrong": "Please do this until Friday.",
+          "right": "Would it be possible to have this done by Friday?",
+          "why": "'Until' describes a continuing action, while 'by' marks a deadline. Turning the request into a question also makes it softer."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "I see your point, ___ I'm a bit worried about the migration risk.",
+          "answer": "but",
+          "explanation": "Acknowledge the other person's idea first, then introduce your concern with 'but'."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "___ it make sense to add monitoring before we launch?",
+          "answer": "Would",
+          "explanation": "'Would it make sense to...?' is a polite way to suggest an idea as a question."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "Your estimate is wrong, it needs more time.",
+          "answer": "I might be wrong, but I think this estimate could be a bit optimistic. Should we add some buffer?",
+          "explanation": "Speak from your own view ('I think'), soften with 'might' and 'a bit', and finish with a constructive question."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "I was ___ if we could move the demo to Thursday.",
+          "answer": "wondering",
+          "explanation": "'I was wondering if...' uses the past continuous to make a request sound very polite."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "No, we cannot add this feature in this sprint.",
+          "answer": "I'm afraid we may not be able to fit this feature into this sprint. Could we prioritise it for the next one?",
+          "explanation": "'I'm afraid' softens bad news, 'may not be able to' reduces directness, and offering an alternative shows you want to help."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "I don't agree totally with this proposal.",
+          "answer": "I don't totally agree with this proposal. / I'm not entirely convinced by this proposal.",
+          "explanation": "The adverb comes before the verb ('totally agree'). 'Not entirely convinced' is a softer alternative."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "Your manager suggests releasing a new feature this Friday, but you think it needs more testing. Respond politely for 1-2 minutes: acknowledge the goal, explain your concern with one concrete risk, and propose an alternative date or plan.",
+        "tips": [
+          "Start by agreeing with the goal before you disagree with the plan, for example: 'I agree it's important to ship quickly.'",
+          "Give one specific, technical reason (for example, untested edge cases or missing rollback steps) rather than a vague feeling."
+        ],
+        "usefulPhrases": [
+          "I completely understand the urgency, but...",
+          "My main concern is that...",
+          "Would it be possible to aim for Tuesday instead?"
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "In a design review, a teammate proposes using a microservices architecture for a small internal tool. You think a monolith is simpler. Spend 1-2 minutes disagreeing diplomatically and inviting discussion.",
+        "tips": [
+          "Use questions to challenge the idea gently: 'Have we considered...?' sounds better than 'That's a bad idea.'",
+          "Mention the trade-offs fairly, including at least one advantage of your teammate's proposal."
+        ],
+        "usefulPhrases": [
+          "That's an interesting idea; I'm just wondering about...",
+          "Have we considered the operational overhead?",
+          "I might be missing something, but..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "The interviewer asks: 'Tell me about a time you disagreed with a colleague or manager.' Answer in 1-2 minutes using the STAR structure (Situation, Task, Action, Result), and show how you disagreed respectfully.",
+        "tips": [
+          "Focus on how you communicated (listening, asking questions, using data), not on proving that the other person was wrong.",
+          "End with a positive result or lesson, such as a better solution or a stronger working relationship."
+        ],
+        "usefulPhrases": [
+          "I respectfully raised my concern that...",
+          "We agreed to look at the data together...",
+          "In the end, we found a compromise where..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "The interviewer asks you to explain what an API is to a non-technical HR person. Explain it simply in 1-2 minutes using an everyday analogy, then politely check that your explanation was clear.",
+        "tips": [
+          "Use a simple analogy (for example, a waiter taking your order to the kitchen and bringing back food) and avoid jargon.",
+          "Check understanding politely at the end instead of assuming, for example: 'Does that make sense, or would another example help?'"
+        ],
+        "usefulPhrases": [
+          "Put simply, an API is...",
+          "A good way to think about it is...",
+          "Would it help if I gave another example?"
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "A friend or colleague asks you to help them move house this weekend, but you already have plans. Decline politely for 1-2 minutes, explain briefly, and offer a different way to help.",
+        "tips": [
+          "Soften the 'no' with 'I'm afraid' or 'I'd love to, but...' and keep your reason short and honest.",
+          "Offer an alternative (another day, lending a car, bringing food) so the refusal still feels friendly."
+        ],
+        "usefulPhrases": [
+          "I'd really love to help, but I'm afraid...",
+          "Unfortunately, I've already got plans on Saturday.",
+          "Would it help if I came by on Sunday evening instead?"
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "At a café, you receive the wrong order and you're in a hurry. Spend 1-2 minutes politely explaining the problem to the staff and asking for a fix without sounding annoyed. Then explain to a friend why you prefer polite complaints.",
+        "tips": [
+          "Begin with a soft opener like 'Sorry to bother you' or 'Excuse me, I think there might be a small mistake.'",
+          "Use 'I think' and 'might' so the problem sounds like an honest mistake, not someone's fault."
+        ],
+        "usefulPhrases": [
+          "Sorry to bother you, but I think there might be a mix-up.",
+          "I actually ordered a flat white, not a latte.",
+          "Would it be possible to change it? I'm in a bit of a hurry."
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a short Slack message (60-80 words) to your tech lead pushing back on a request to add two new features before Friday's release. Explain the risk and propose a realistic alternative.",
+        "tip": "Follow this structure: acknowledge the request, explain the concern with one fact, then suggest an alternative using 'Would it be possible to...?' or 'I'd suggest...'."
+      },
+      {
+        "prompt": "Write a code review comment (40-60 words) disagreeing with a colleague's use of a nested loop that could cause performance issues. Be constructive and suggest an improvement.",
+        "tip": "Comment on the code, not the person ('This loop might...' rather than 'You wrote...'). Use a question such as 'What do you think about using a hash map here?' to invite collaboration."
+      }
+    ]
+  }
+}

@@ -393,7 +393,26 @@
     "31f53144ef",
     "329aa05784",
     "2955448204",
-    "5a77f8cdd4"
+    "5a77f8cdd4",
+    "553b4a6b40",
+    "0ac61fc5b7",
+    "9a9c5e2388",
+    "4a96f2ab21",
+    "6c234fb9f8",
+    "046d01c054",
+    "ecc163d679",
+    "73873f474f",
+    "5d22090922",
+    "07848cdbf7",
+    "3ee5eb51f0",
+    "2bff1e2047",
+    "617b105302",
+    "0c8873f392",
+    "2c0895affe",
+    "b060433a3b",
+    "e86c773126",
+    "8f6c1dc47e",
+    "64dacc5681"
   ],
   "words": [
     "nuance",
@@ -773,7 +792,25 @@
     "readily",
     "the onus is on",
     "make a case for",
-    "steer"
+    "steer",
+    "look into",
+    "swap",
+    "shift",
+    "back up",
+    "address",
+    "pull together",
+    "friction",
+    "headcount",
+    "proof of concept",
+    "concurrently",
+    "encapsulate",
+    "scrutinize",
+    "ramifications",
+    "uptake",
+    "first-hand",
+    "fallout",
+    "self-starter",
+    "lag behind"
   ],
   "seenTitles": [
     {
@@ -2745,6 +2782,101 @@
       "id": "5a77f8cdd4",
       "title": "Anthropic's Rattle Language",
       "date": "2026-12-19"
+    },
+    {
+      "id": "553b4a6b40",
+      "title": "Generative Recommendation at Netflix with Semantic IDs",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "0ac61fc5b7",
+      "title": "Ahead of the deadline: How Cloudflare is upgrading your domain's cryptography",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "9a9c5e2388",
+      "title": "Put chaos on a schedule: Automating fault experiments with Cloud Workflows",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "4a96f2ab21",
+      "title": "Anna's Archive Torrent Swarm Triage",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "6c234fb9f8",
+      "title": "Size and tune your database with Insights Agent",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "046d01c054",
+      "title": "Store and protect payment credentials with Stripe Vault",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "ecc163d679",
+      "title": "1Password to stop using Linux devices after fake job interview led to breach",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "73873f474f",
+      "title": "Adding custom CodeQL queries to Code Scanning",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "5d22090922",
+      "title": "What code looks like when you're blind",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "07848cdbf7",
+      "title": "How AI Protected helps creators share their work with an invisible watermark",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "3ee5eb51f0",
+      "title": "Nitrokey is now FIDO Level 2 certified",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "2bff1e2047",
+      "title": "What Happened to 3dfx",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "617b105302",
+      "title": "The wastefulness of tech",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "0c8873f392",
+      "title": "The Missing IBM Slides",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "2c0895affe",
+      "title": "Looped Transformers, Qwen4 on the DGX Spark, and the Open-Weight Gap",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "b060433a3b",
+      "title": "The Battle for the Context Layer: Why Databricks Open-Sourced Unity Ontology",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "e86c773126",
+      "title": "Arabic ASR with NVIDIA Nemotron 3.5 Transcribe: Why the Prompt Language Matters",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "8f6c1dc47e",
+      "title": "Beyond the bottleneck: Rapid AI prototyping with Model Specializer",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "64dacc5681",
+      "title": "Expanding our safeguards on AI research",
+      "date": "2026-12-20"
     }
   ]
 }

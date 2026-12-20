@@ -1,0 +1,2258 @@
+{
+  "schema": 1,
+  "week": "2026-W51",
+  "from": "2026-12-14",
+  "to": "2026-12-20",
+  "days": [
+    "2026-12-14",
+    "2026-12-15",
+    "2026-12-16",
+    "2026-12-17",
+    "2026-12-18",
+    "2026-12-19",
+    "2026-12-20"
+  ],
+  "generatedAt": "2026-12-20T00:34:26.505Z",
+  "promptsVersion": "1.0.0",
+  "takeaways": {
+    "engineering": [
+      {
+        "text": "In GitHub's Nov 9 Actions incident, rate-limit counters had a different scope in the new region, and services retried rate-limit responses without backoff, which amplified the overload.",
+        "itemId": "474adca662",
+        "title": "GitHub availability report: November 2026",
+        "url": "https://blog.github.com/news-insights/company-news/github-availability-report-november-2026/"
+      },
+      {
+        "text": "GTA Online's 6-minute load came from a strlen-heavy sscanf JSON parse and an O(n²) de-duplication, both found by measuring that one CPU core stayed maxed while disk, GPU and network sat idle.",
+        "itemId": "38a27cda5d",
+        "title": "I cut GTA Online loading times by 70% (2021)",
+        "url": "https://nee.lv/2021/02/28/How-I-cut-GTA-Online-loading-times-by-70/"
+      },
+      {
+        "text": "Meta migrated live stream pipelines through shadow, reverse shadow and cleanup phases and kept the original running until cleanup, so rollback never required a rebuild.",
+        "itemId": "309f5c099e",
+        "title": "From Batch to Streaming: Reusing a Migration Methodology at Meta Scale",
+        "url": "https://engineering.fb.com/2026/12/14/data-infrastructure/from-batch-to-streaming-reusing-a-migration-methodology-at-meta-scale/"
+      },
+      {
+        "text": "Fanout multiplies backend load and compounds failure: fifty mandatory calls at 99% success each all succeed only about 60% of the time.",
+        "itemId": "fa7ca76813",
+        "title": "FanOut and FanIn: Two Shapes of Distribution",
+        "url": "https://blog.bytebytego.com/p/fanout-and-fanin-two-shapes-of-distribution"
+      },
+      {
+        "text": "A backup in the same cloud account does not protect you from an account-level suspension, so backups and recovery paths must live outside the provider account.",
+        "itemId": "773bfe3304",
+        "title": "Google suspended our whole GCP project on a suspected Gemini terms violation",
+        "url": "https://canarics.com/blog/google-suspended-our-gcp-project"
+      },
+      {
+        "text": "PlanetScale recommends upgrading a dedicated read replica, replicating logically from the primary, and cutting over only once the upgraded database has a backup and replicas.",
+        "itemId": "6a264c6379",
+        "title": "Introducing Major Version Upgrades for Postgres",
+        "url": "https://planetscale.com/blog/introducing-postgres-major-version-upgrades"
+      },
+      {
+        "text": "Feature flags separate deploy from release, and red changes that are hard to revert (payments, auth, data migrations) should need a human to approve the rollout.",
+        "itemId": "a72e0c3f63",
+        "title": "Feature management in the age of AI",
+        "url": "https://refactoring.fm/p/how-to-separate-deploy-and-release"
+      },
+      {
+        "text": "To mitigate Dirty Wrap before patching, blacklisting tls is not enough: add an 'install tls /bin/false' modprobe rule, unload the module and confirm that it is not loaded.",
+        "itemId": "b5bd8a025f",
+        "title": "CVE-2026-145930 \"Dirty Wrap\": Linux privilege escalation on every kernel from v4.20 (2018) to v7.4-rc6",
+        "url": "https://seclists.org/oss-sec/2026/q4/1214"
+      }
+    ],
+    "ai": [
+      {
+        "text": "Eval scores move for reasons unrelated to the model, such as task wording, the choice of judge and resource limits, so read failure traces yourself and pin the judge model when you report scores.",
+        "itemId": "75f4c14e1a",
+        "title": "NeurIPS 2026 Keynote - Evals: The Rest of the Iceberg and Horizons to Explore",
+        "url": "https://eugeneyan.com/speaking/neurips-2026"
+      },
+      {
+        "text": "Strong models often break process rules written in skill text, so enforce rules with deterministic gates such as exit codes, green tests and zero open P0/P1 findings.",
+        "itemId": "1d51a88bf8",
+        "title": "Opus and Sonnet keep breaking written rules in skills",
+        "url": "https://ajaychavda.com/blog/turn-off-superpowers-frontier-models"
+      },
+      {
+        "text": "Mozilla kept false positives low by requiring a deterministic, reproducible crash and then an independent agent review before engineers revised and reviewed the patch.",
+        "itemId": "e9e709dd79",
+        "title": "How Mozilla used GPT-6 Cyber to find 146 Firefox bugs",
+        "url": "https://openai.com/business/customer-stories/mozilla-firefox-security"
+      },
+      {
+        "text": "Compare a multi-agent system against independent attempts on the same token budget (solo, maj@n, pass@n), because what agents share matters more than whether they talk.",
+        "itemId": "51f2b3cffc",
+        "title": "Swarms, Solos, Messageboards, and Artifactory: When does it help to let a swarm talk?",
+        "url": "https://huggingface.co/blog/training-swarms-part-2"
+      },
+      {
+        "text": "A low objection rate does not show that an agent decides well, because Codex disclosed only about 60% of its most important research decisions.",
+        "itemId": "7937d54a3b",
+        "title": "Staying in the loop: Measuring human oversight of agent-mediated AI research",
+        "url": "https://openai.com/index/human-oversight-of-ai-research"
+      },
+      {
+        "text": "An MoE model must hold all of its parameters in memory but reads only its active parameters per token, so it can use more memory and still generate faster.",
+        "itemId": "bb18d9852e",
+        "title": "LLM Memory Calculator",
+        "url": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/"
+      },
+      {
+        "text": "Because the deepseek-flash alias always points to the latest model, an integration's behaviour can change without any code change on your side.",
+        "itemId": "cf9e7f8b7e",
+        "title": "DeepSeek-v4.1-Flash-1214",
+        "url": "https://api-docs.deepseek.com/zh-cn/updates/"
+      }
+    ]
+  },
+  "concepts": [
+    {
+      "date": "2026-12-14",
+      "title": "Caching in Depth: Where to Cache, Eviction, Invalidation, and Stampedes",
+      "recap": "A cache answers in 0.2-1 ms, while a database takes 5-50 ms or more, so the hit ratio drives both latency and database load. Use cache-aside and delete the key on write, because concurrent SETs can leave the older value in the cache. LRU is vulnerable to scans, and W-TinyLFU beats both LRU and LFU on most workloads."
+    },
+    {
+      "date": "2026-12-15",
+      "title": "Indexes: B-trees, How a Query Uses Them, and Why They Slow Writes",
+      "recap": "A B+tree packs hundreds of keys into each page, so a lookup on a huge table usually costs 1-2 disk reads, and the leaf chain makes range scans cheap. PostgreSQL index entries point to the heap through a TID, while InnoDB secondary indexes store the primary key. Every index speeds up reads but slows writes and adds disk use."
+    },
+    {
+      "date": "2026-12-16",
+      "title": "Consistency Models: Linearizable, Causal, Eventual, and What CAP Actually Says",
+      "recap": "A consistency model states which values a read may legally return. Linearizability behaves like a single copy with real-time order, and it needs majority quorums and cross-region round trips. Sequential consistency drops the real-time requirement, and eventual consistency only promises convergence once writes stop, so choose the weakest model that keeps your invariants correct."
+    },
+    {
+      "date": "2026-12-17",
+      "title": "Consistent Hashing: How Sharding Avoids Reshuffling Everything",
+      "recap": "With hash mod N, changing N remaps almost every key, for example about 91% when going from 10 to 11 nodes. A consistent-hashing ring moves only about 1/N of keys, to or from the changed node. Virtual nodes even out load, with spread shrinking roughly as 1/√V, and they scatter a failed node's ranges across many nodes, at the cost of more tokens to track."
+    },
+    {
+      "date": "2026-12-18",
+      "title": "Consensus: Raft Explained Step by Step",
+      "recap": "Raft replicates an ordered log across nodes using majority quorums of floor(N/2)+1, so 3 nodes tolerate 1 failure and 5 nodes tolerate 2. Terms act as a logical clock, and a node must fsync currentTerm, votedFor and the log before replying to any RPC. The election restriction guarantees that any elected leader already holds every committed entry."
+    },
+    {
+      "date": "2026-12-19",
+      "title": "Transactions and Isolation Levels: Dirty Reads, Phantoms, and Snapshot Isolation",
+      "recap": "Weaker isolation levels permit specific anomalies: dirty reads, non-repeatable reads, phantoms, lost updates and write skew. Snapshot isolation has no phantoms on reads but still allows write skew. Level names mislead, because Oracle's SERIALIZABLE and PostgreSQL's REPEATABLE READ are both snapshot isolation."
+    },
+    {
+      "date": "2026-12-20",
+      "title": "Message Queues and Kafka: Partitions, Offsets, and Delivery Guarantees",
+      "recap": "Kafka guarantees ordering only within a partition, and a keyed record is hashed (murmur2) modulo the partition count. The number of partitions caps consumer parallelism within a group. A committed offset means the next record to read, and consumer lag is the log-end offset minus the committed offset."
+    }
+  ],
+  "mustRemember": [
+    {
+      "text": "With a 1 ms cache and a 20 ms database, a 95% hit ratio gives about 2 ms average latency, and raising the hit ratio from 90% to 99% cuts database read load by 10x.",
+      "itemId": null,
+      "url": null
+    },
+    {
+      "text": "A 4-node Raft cluster tolerates only 1 failure, the same as 3 nodes, but needs 3 acknowledgements instead of 2.",
+      "itemId": null,
+      "url": null
+    },
+    {
+      "text": "When one of 10 memcached nodes dies and clients switch to mod 9, the hit rate falls from 95% to about 10% and database read load rises by about 18x.",
+      "itemId": null,
+      "url": null
+    },
+    {
+      "text": "46 of 51 GitHub production MySQL primaries now run in Azure, and Central US serves roughly 90% of core application requests.",
+      "itemId": "474adca662",
+      "url": "https://blog.github.com/news-insights/company-news/github-availability-report-november-2026/"
+    },
+    {
+      "text": "CVE-2026-145930 (Dirty Wrap) affects kernels from v4.20 to v7.4-rc6, and the fixed versions are 6.1.195, 6.6.165, 6.12.122, 6.18.68 and 7.3.9.",
+      "itemId": "b5bd8a025f",
+      "url": "https://seclists.org/oss-sec/2026/q4/1214"
+    },
+    {
+      "text": "Windows distrusts P-256 CA certificates on February 23, 2027, and Chrome, Edge and Apple reject chains with a P-256 CA key on March 15, 2027.",
+      "itemId": "0ac61fc5b7",
+      "url": "https://blog.cloudflare.com/pq-your-domain/"
+    },
+    {
+      "text": "Since Go 1.24, crypto/tls has supported and preferred the hybrid X25519MLKEM768, but setting CurvePreferences may unintentionally disable it.",
+      "itemId": "d60b3a2495",
+      "url": "https://go.dev/blog/go-256ecc-pqc"
+    },
+    {
+      "text": "Bots made 60% of HTML requests on Cloudflare's network, and 73% of HTTPS connections to Cloudflare use post-quantum encryption.",
+      "itemId": "b051117816",
+      "url": "https://blog.cloudflare.com/radar-2026-year-in-review/"
+    },
+    {
+      "text": "The Superpowers plugin lowered Sol's solve rate from 65.5% to 54.8% and raised its median cost per issue from $0.75 to $2.19.",
+      "itemId": "1d51a88bf8",
+      "url": "https://ajaychavda.com/blog/turn-off-superpowers-frontier-models"
+    }
+  ],
+  "words": [
+    {
+      "word": "kick off",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "To start something, such as a meeting, project or event. As one word ('kickoff'), it is a noun meaning the start or first meeting.",
+      "date": "2026-12-14"
+    },
+    {
+      "word": "back-and-forth",
+      "pos": "noun",
+      "level": "basic",
+      "meaning": "A long exchange of messages, comments or arguments between people, often one that slows things down.",
+      "date": "2026-12-14"
+    },
+    {
+      "word": "short-staffed",
+      "pos": "adj",
+      "level": "basic",
+      "meaning": "Having fewer people working than are needed.",
+      "date": "2026-12-14"
+    },
+    {
+      "word": "settle on",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "To finally choose or decide on something after considering options.",
+      "date": "2026-12-14"
+    },
+    {
+      "word": "wiggle room",
+      "pos": "noun",
+      "level": "intermediate",
+      "meaning": "A small amount of flexibility to change a plan, deadline or decision.",
+      "date": "2026-12-14"
+    },
+    {
+      "word": "sift through",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "To examine a large amount of information carefully to find what is useful or important.",
+      "date": "2026-12-14"
+    },
+    {
+      "word": "tease out",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "To carefully separate or extract information, meaning or a cause from something complicated.",
+      "date": "2026-12-14"
+    },
+    {
+      "word": "piecemeal",
+      "pos": "adj/adv",
+      "level": "intermediate",
+      "meaning": "Done in small, separate parts over time, often without an overall plan.",
+      "date": "2026-12-14"
+    },
+    {
+      "word": "vet",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To check something or someone carefully to make sure it is suitable, safe or correct.",
+      "date": "2026-12-14"
+    },
+    {
+      "word": "table",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "In American English, to postpone discussing a topic until later. In British English, to formally present a topic for discussion now.",
+      "date": "2026-12-14"
+    },
+    {
+      "word": "defer",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "1) To delay something until later. 2) 'Defer to' means to accept someone else's judgment because of their expertise or authority.",
+      "date": "2026-12-14"
+    },
+    {
+      "word": "move the needle",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "To make a noticeable, measurable difference to a result.",
+      "date": "2026-12-14"
+    },
+    {
+      "word": "own up to",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "To admit honestly that you made a mistake or did something wrong.",
+      "date": "2026-12-14"
+    },
+    {
+      "word": "hit the ground running",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "To start a new job or project quickly and effectively, without needing much time to adjust.",
+      "date": "2026-12-14"
+    },
+    {
+      "word": "accrue",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To build up or accumulate gradually over time.",
+      "date": "2026-12-14"
+    },
+    {
+      "word": "cascade",
+      "pos": "verb/noun",
+      "level": "intermediate",
+      "meaning": "(For a failure, effect or piece of information) to pass from one thing to the next in a chain.",
+      "date": "2026-12-14"
+    },
+    {
+      "word": "offload",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To move work, load or responsibility from one place or person to another.",
+      "date": "2026-12-14"
+    },
+    {
+      "word": "opaque",
+      "pos": "adj",
+      "level": "intermediate",
+      "meaning": "Difficult to understand or see into. Not transparent about how something works or why a decision was made.",
+      "date": "2026-12-14"
+    },
+    {
+      "word": "run (something) by (someone)",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "To show or explain something to someone quickly so they can give an opinion or approval.",
+      "date": "2026-12-15"
+    },
+    {
+      "word": "free up",
+      "pos": "verb",
+      "level": "basic",
+      "meaning": "To make time, space, money or resources available for something else.",
+      "date": "2026-12-15"
+    },
+    {
+      "word": "rework",
+      "pos": "verb/noun",
+      "level": "basic",
+      "meaning": "To change or redo something so it works better. As a noun, the effort spent redoing work.",
+      "date": "2026-12-15"
+    },
+    {
+      "word": "on call",
+      "pos": "phrase/adj",
+      "level": "basic",
+      "meaning": "Available to be contacted and respond to problems outside normal hours.",
+      "date": "2026-12-15"
+    },
+    {
+      "word": "stem from",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To be caused by or originate from something.",
+      "date": "2026-12-15"
+    },
+    {
+      "word": "convoluted",
+      "pos": "adj",
+      "level": "intermediate",
+      "meaning": "Too complicated and hard to follow.",
+      "date": "2026-12-15"
+    },
+    {
+      "word": "reconcile",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To make two different things agree or fit together, such as data, views or goals.",
+      "date": "2026-12-15"
+    },
+    {
+      "word": "contingent on",
+      "pos": "adj phrase",
+      "level": "intermediate",
+      "meaning": "Depending on something happening first.",
+      "date": "2026-12-15"
+    },
+    {
+      "word": "prone to",
+      "pos": "adj phrase",
+      "level": "intermediate",
+      "meaning": "Likely to suffer from or do something, usually something bad.",
+      "date": "2026-12-15"
+    },
+    {
+      "word": "overengineer",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To make something more complex or powerful than it needs to be.",
+      "date": "2026-12-15"
+    },
+    {
+      "word": "underscore",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To emphasize or show clearly how important something is.",
+      "date": "2026-12-15"
+    },
+    {
+      "word": "hinder",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To make it harder for something to happen or progress.",
+      "date": "2026-12-15"
+    },
+    {
+      "word": "pertinent",
+      "pos": "adj",
+      "level": "intermediate",
+      "meaning": "Directly relevant to the topic being discussed.",
+      "date": "2026-12-15"
+    },
+    {
+      "word": "implicit",
+      "pos": "adj",
+      "level": "intermediate",
+      "meaning": "Suggested or assumed without being stated directly.",
+      "date": "2026-12-15"
+    },
+    {
+      "word": "at the outset",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "At the very beginning of something.",
+      "date": "2026-12-15"
+    },
+    {
+      "word": "provision",
+      "pos": "verb/noun",
+      "level": "intermediate",
+      "meaning": "To set up and supply resources ready for use. As a noun, an arrangement made in advance.",
+      "date": "2026-12-15"
+    },
+    {
+      "word": "spike",
+      "pos": "noun/verb",
+      "level": "intermediate",
+      "meaning": "A sudden sharp increase. In agile teams, also a short, time-boxed investigation to reduce uncertainty.",
+      "date": "2026-12-15"
+    },
+    {
+      "word": "pan out",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To develop or end in a particular way, especially successfully.",
+      "date": "2026-12-15"
+    },
+    {
+      "word": "reschedule",
+      "pos": "verb",
+      "level": "basic",
+      "meaning": "to change the time or date of a planned meeting or event",
+      "date": "2026-12-16"
+    },
+    {
+      "word": "bump",
+      "pos": "verb",
+      "level": "basic",
+      "meaning": "to move something to a different time or priority, or to bring an old message back to someone's attention",
+      "date": "2026-12-16"
+    },
+    {
+      "word": "jot down",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "to write something quickly and briefly so you don't forget it",
+      "date": "2026-12-16"
+    },
+    {
+      "word": "get up to speed",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "to learn the latest information you need to work effectively on something",
+      "date": "2026-12-16"
+    },
+    {
+      "word": "arguably",
+      "pos": "adv",
+      "level": "intermediate",
+      "meaning": "used to say something can reasonably be claimed, even if not everyone agrees",
+      "date": "2026-12-16"
+    },
+    {
+      "word": "counterintuitive",
+      "pos": "adj",
+      "level": "intermediate",
+      "meaning": "the opposite of what you would naturally expect, but still true",
+      "date": "2026-12-16"
+    },
+    {
+      "word": "moot",
+      "pos": "adj",
+      "level": "intermediate",
+      "meaning": "no longer relevant because the situation has changed, often in the phrase \"a moot point\"",
+      "date": "2026-12-16"
+    },
+    {
+      "word": "take (something) offline",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "to continue a discussion later in a smaller group instead of using everyone's time in a meeting",
+      "date": "2026-12-16"
+    },
+    {
+      "word": "punt (on)",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "to deliberately postpone a decision or task, usually because it isn't urgent or you lack information",
+      "date": "2026-12-16"
+    },
+    {
+      "word": "earmark",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "to set aside money, time or resources for a specific purpose",
+      "date": "2026-12-16"
+    },
+    {
+      "word": "sticking point",
+      "pos": "noun",
+      "level": "intermediate",
+      "meaning": "a specific issue that prevents people from agreeing or moving forward",
+      "date": "2026-12-16"
+    },
+    {
+      "word": "advocate for",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "to publicly support and argue in favor of an idea, change or person",
+      "date": "2026-12-16"
+    },
+    {
+      "word": "pivotal",
+      "pos": "adj",
+      "level": "intermediate",
+      "meaning": "extremely important because other things depend on it",
+      "date": "2026-12-16"
+    },
+    {
+      "word": "navigate",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "to deal effectively with a difficult or complicated situation",
+      "date": "2026-12-16"
+    },
+    {
+      "word": "propagate",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "to spread or pass something from one place to many others",
+      "date": "2026-12-16"
+    },
+    {
+      "word": "abstract away",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "to hide complex details behind a simpler interface so others don't need to deal with them",
+      "date": "2026-12-16"
+    },
+    {
+      "word": "extensible",
+      "pos": "adj",
+      "level": "intermediate",
+      "meaning": "designed so that new features or capabilities can be added easily without major changes",
+      "date": "2026-12-16"
+    },
+    {
+      "word": "degrade gracefully",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "to keep working in a limited but acceptable way when part of a system fails",
+      "date": "2026-12-16"
+    },
+    {
+      "word": "ping",
+      "pos": "verb",
+      "level": "basic",
+      "meaning": "To send someone a short, quick message, usually on chat, to ask something or get their attention.",
+      "date": "2026-12-17"
+    },
+    {
+      "word": "mess up",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "To make a mistake or do something badly, or to spoil something.",
+      "date": "2026-12-17"
+    },
+    {
+      "word": "keep track of",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "To continue to know where something is, what is happening, or how something is changing.",
+      "date": "2026-12-17"
+    },
+    {
+      "word": "make up for",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "To do something good that balances or compensates for something bad or missing.",
+      "date": "2026-12-17"
+    },
+    {
+      "word": "hedge",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To avoid giving a clear, direct answer or commitment, or to protect yourself against a possible loss.",
+      "date": "2026-12-17"
+    },
+    {
+      "word": "gloss over",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "To deal with something too quickly or vaguely, often to avoid an awkward or difficult part.",
+      "date": "2026-12-17"
+    },
+    {
+      "word": "lukewarm",
+      "pos": "adj",
+      "level": "intermediate",
+      "meaning": "Showing little interest or enthusiasm. Literally, only slightly warm.",
+      "date": "2026-12-17"
+    },
+    {
+      "word": "touch on",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "To mention or discuss a topic briefly.",
+      "date": "2026-12-17"
+    },
+    {
+      "word": "get sidetracked",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "To become distracted from the main topic or task by something less important.",
+      "date": "2026-12-17"
+    },
+    {
+      "word": "recap",
+      "pos": "noun/verb",
+      "level": "intermediate",
+      "meaning": "A short summary of the main points of something already said or done, or to give one.",
+      "date": "2026-12-17"
+    },
+    {
+      "word": "take the initiative",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "To act or start something yourself, without waiting to be asked.",
+      "date": "2026-12-17"
+    },
+    {
+      "word": "deprioritize",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To decide that something is less important and should be done later, or not at all.",
+      "date": "2026-12-17"
+    },
+    {
+      "word": "unblock",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To remove whatever is stopping a person or team from making progress.",
+      "date": "2026-12-17"
+    },
+    {
+      "word": "shave off",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "To reduce something, such as time, cost or size, by a small but meaningful amount.",
+      "date": "2026-12-17"
+    },
+    {
+      "word": "cut over",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "To switch from an old system to a new one at a specific moment. 'Cutover' (noun) is that switch.",
+      "date": "2026-12-17"
+    },
+    {
+      "word": "fail over",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "To automatically switch to a backup system when the main one stops working. 'Failover' (noun) is the mechanism.",
+      "date": "2026-12-17"
+    },
+    {
+      "word": "backfill",
+      "pos": "verb/noun",
+      "level": "intermediate",
+      "meaning": "To fill in missing past data after the fact, or to fill a role left empty by someone who moved or left.",
+      "date": "2026-12-17"
+    },
+    {
+      "word": "fine-tune",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To make small, careful adjustments to improve something that already mostly works.",
+      "date": "2026-12-17"
+    },
+    {
+      "word": "dig into",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "to look at something closely and in detail to understand it better",
+      "date": "2026-12-18"
+    },
+    {
+      "word": "stay on top of",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "to keep control of something by dealing with it regularly so it doesn't pile up or get out of hand",
+      "date": "2026-12-18"
+    },
+    {
+      "word": "shortcut",
+      "pos": "noun",
+      "level": "basic",
+      "meaning": "a quicker way of doing something, sometimes one that skips steps you should not skip",
+      "date": "2026-12-18"
+    },
+    {
+      "word": "spread thin",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "having too many tasks or responsibilities to do any of them well",
+      "date": "2026-12-18"
+    },
+    {
+      "word": "underwhelming",
+      "pos": "adj",
+      "level": "intermediate",
+      "meaning": "disappointing, or less impressive than you expected",
+      "date": "2026-12-18"
+    },
+    {
+      "word": "inevitably",
+      "pos": "adv",
+      "level": "intermediate",
+      "meaning": "in a way that cannot be avoided; as you would expect",
+      "date": "2026-12-18"
+    },
+    {
+      "word": "marginal",
+      "pos": "adj",
+      "level": "intermediate",
+      "meaning": "very small and not very important",
+      "date": "2026-12-18"
+    },
+    {
+      "word": "buy-in",
+      "pos": "noun",
+      "level": "intermediate",
+      "meaning": "agreement and active support for a plan from the people affected by it",
+      "date": "2026-12-18"
+    },
+    {
+      "word": "put forward",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "to suggest an idea, plan or person so others can consider it",
+      "date": "2026-12-18"
+    },
+    {
+      "word": "reiterate",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "to say something again, usually for emphasis or to make it clear",
+      "date": "2026-12-18"
+    },
+    {
+      "word": "mitigate",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "to make something bad less serious, severe or harmful",
+      "date": "2026-12-18"
+    },
+    {
+      "word": "course-correct",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "to change direction after realizing a plan or approach isn't working",
+      "date": "2026-12-18"
+    },
+    {
+      "word": "streamline",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "to make a process simpler and more efficient by removing unnecessary steps",
+      "date": "2026-12-18"
+    },
+    {
+      "word": "justify",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "to give good reasons showing that a decision or action is right or reasonable",
+      "date": "2026-12-18"
+    },
+    {
+      "word": "lightweight",
+      "pos": "adj",
+      "level": "intermediate",
+      "meaning": "simple, with few dependencies or little overhead, and easy to use or run",
+      "date": "2026-12-18"
+    },
+    {
+      "word": "overkill",
+      "pos": "noun",
+      "level": "intermediate",
+      "meaning": "much more than is needed for the situation",
+      "date": "2026-12-18"
+    },
+    {
+      "word": "retrofit",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "to add a new feature or part to something that was not originally designed for it",
+      "date": "2026-12-18"
+    },
+    {
+      "word": "bootstrap",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "to start something using minimal resources, or to set up the basic initial state that a system needs to run",
+      "date": "2026-12-18"
+    },
+    {
+      "word": "ship",
+      "pos": "verb",
+      "level": "basic",
+      "meaning": "To release finished work, such as a feature or product, to users.",
+      "date": "2026-12-19"
+    },
+    {
+      "word": "get around to",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "To finally do something you have been meaning to do but kept delaying.",
+      "date": "2026-12-19"
+    },
+    {
+      "word": "tied up",
+      "pos": "adj",
+      "level": "basic",
+      "meaning": "Busy and unable to do anything else right now.",
+      "date": "2026-12-19"
+    },
+    {
+      "word": "follow along",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "To keep up with and understand something as it happens, such as a talk, demo or document.",
+      "date": "2026-12-19"
+    },
+    {
+      "word": "unpack",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To explain or analyse something complex by breaking it into its parts.",
+      "date": "2026-12-19"
+    },
+    {
+      "word": "pain point",
+      "pos": "noun",
+      "level": "intermediate",
+      "meaning": "A specific recurring problem that frustrates users, customers or a team.",
+      "date": "2026-12-19"
+    },
+    {
+      "word": "sunk cost",
+      "pos": "noun",
+      "level": "intermediate",
+      "meaning": "Time, money or effort already spent that cannot be recovered and should not drive future decisions.",
+      "date": "2026-12-19"
+    },
+    {
+      "word": "load-bearing",
+      "pos": "adj",
+      "level": "intermediate",
+      "meaning": "Critical to holding a system or argument together, so removing it would break things. Often used humorously about code.",
+      "date": "2026-12-19"
+    },
+    {
+      "word": "upshot",
+      "pos": "noun",
+      "level": "intermediate",
+      "meaning": "The final result or main point of a discussion or series of events.",
+      "date": "2026-12-19"
+    },
+    {
+      "word": "red flag",
+      "pos": "noun",
+      "level": "intermediate",
+      "meaning": "A warning sign that something may be wrong or risky.",
+      "date": "2026-12-19"
+    },
+    {
+      "word": "source of truth",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "The single authoritative place where correct, up-to-date data or information is kept.",
+      "date": "2026-12-19"
+    },
+    {
+      "word": "on paper",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "In theory, or as it appears in plans, but not necessarily in practice.",
+      "date": "2026-12-19"
+    },
+    {
+      "word": "frame",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To present or describe a problem or idea in a particular way to shape how people see it.",
+      "date": "2026-12-19"
+    },
+    {
+      "word": "tangential",
+      "pos": "adj",
+      "level": "intermediate",
+      "meaning": "Only slightly related to the main topic.",
+      "date": "2026-12-19"
+    },
+    {
+      "word": "readily",
+      "pos": "adv",
+      "level": "intermediate",
+      "meaning": "Easily and quickly, or willingly and without hesitation.",
+      "date": "2026-12-19"
+    },
+    {
+      "word": "the onus is on",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "It is someone's responsibility or duty to do something, especially to prove or act.",
+      "date": "2026-12-19"
+    },
+    {
+      "word": "make a case for",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "To give reasons and evidence to persuade people that something is right or worth doing.",
+      "date": "2026-12-19"
+    },
+    {
+      "word": "steer",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To guide a discussion, project or person in a particular direction.",
+      "date": "2026-12-19"
+    },
+    {
+      "word": "look into",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "To investigate or check something to understand it better or find a solution.",
+      "date": "2026-12-20"
+    },
+    {
+      "word": "swap",
+      "pos": "verb/noun",
+      "level": "basic",
+      "meaning": "To exchange one thing for another, or to replace something with something else.",
+      "date": "2026-12-20"
+    },
+    {
+      "word": "shift",
+      "pos": "verb/noun",
+      "level": "basic",
+      "meaning": "To move or change something, such as a time, priority or position.",
+      "date": "2026-12-20"
+    },
+    {
+      "word": "back up",
+      "pos": "phrase",
+      "level": "basic",
+      "meaning": "To support a person or claim, often with evidence. It can also mean to make a copy of data.",
+      "date": "2026-12-20"
+    },
+    {
+      "word": "address",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To deal with a problem, question or concern directly.",
+      "date": "2026-12-20"
+    },
+    {
+      "word": "pull together",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "To gather information or people and organize them into one thing, often quickly. It can also mean to cooperate as a group.",
+      "date": "2026-12-20"
+    },
+    {
+      "word": "friction",
+      "pos": "noun",
+      "level": "intermediate",
+      "meaning": "Something that makes a process slower or harder, or tension and disagreement between people.",
+      "date": "2026-12-20"
+    },
+    {
+      "word": "headcount",
+      "pos": "noun",
+      "level": "intermediate",
+      "meaning": "The number of people employed in a team or company, often used when discussing hiring budgets.",
+      "date": "2026-12-20"
+    },
+    {
+      "word": "proof of concept",
+      "pos": "noun",
+      "level": "intermediate",
+      "meaning": "A small, early version of an idea built to show that it can work.",
+      "date": "2026-12-20"
+    },
+    {
+      "word": "concurrently",
+      "pos": "adv",
+      "level": "intermediate",
+      "meaning": "At the same time.",
+      "date": "2026-12-20"
+    },
+    {
+      "word": "encapsulate",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To hide internal details behind a simple interface, or to express the key idea of something briefly.",
+      "date": "2026-12-20"
+    },
+    {
+      "word": "scrutinize",
+      "pos": "verb",
+      "level": "intermediate",
+      "meaning": "To examine something very carefully and critically.",
+      "date": "2026-12-20"
+    },
+    {
+      "word": "ramifications",
+      "pos": "noun",
+      "level": "intermediate",
+      "meaning": "The complex results or effects of a decision or action, often ones that aren't obvious at first.",
+      "date": "2026-12-20"
+    },
+    {
+      "word": "uptake",
+      "pos": "noun",
+      "level": "intermediate",
+      "meaning": "The rate at which people start using or accepting something new.",
+      "date": "2026-12-20"
+    },
+    {
+      "word": "first-hand",
+      "pos": "adj/adv",
+      "level": "intermediate",
+      "meaning": "Experienced or learned directly yourself, not from other people.",
+      "date": "2026-12-20"
+    },
+    {
+      "word": "fallout",
+      "pos": "noun",
+      "level": "intermediate",
+      "meaning": "The bad results or reactions that follow an event or decision.",
+      "date": "2026-12-20"
+    },
+    {
+      "word": "self-starter",
+      "pos": "noun",
+      "level": "intermediate",
+      "meaning": "A person who begins work and solves problems on their own, without needing to be told.",
+      "date": "2026-12-20"
+    },
+    {
+      "word": "lag behind",
+      "pos": "phrase",
+      "level": "intermediate",
+      "meaning": "To move or develop more slowly than others or than expected.",
+      "date": "2026-12-20"
+    }
+  ],
+  "grammar": [
+    {
+      "date": "2026-12-14",
+      "topic": "Reported speech: relaying what someone said",
+      "rule": "When the reporting verb is in the past, backshift the tense (will → would, is → was), unless the statement is still true now."
+    },
+    {
+      "date": "2026-12-15",
+      "topic": "Present perfect vs simple past: when to use which in work updates",
+      "rule": "Use the simple past with a finished time word ('yesterday', 'last week', 'ago') and the present perfect when the time is unstated or still open ('today', 'this sprint', 'yet')."
+    },
+    {
+      "date": "2026-12-16",
+      "topic": "Articles (a, an, the, no article): the rules that cause most mistakes",
+      "rule": "Use 'a/an' (chosen by sound, as in 'an API') for one new countable thing, 'the' when the listener knows which one, and no article for plural or uncountable nouns used in general."
+    },
+    {
+      "date": "2026-12-17",
+      "topic": "Prepositions of time and place: in, on, at",
+      "rule": "Use 'in' for longer periods (in May), 'on' for specific days and dates (on Monday), and 'at' for exact times (at 9:30), with no preposition before 'next' or 'last'."
+    },
+    {
+      "date": "2026-12-18",
+      "topic": "Subject-verb agreement with tricky subjects",
+      "rule": "Make the verb agree with the head noun of the subject, ignoring phrases in between, and treat 'each', 'everyone' and 'the number of' as singular."
+    },
+    {
+      "date": "2026-12-19",
+      "topic": "Conditionals: zero, first, second and third, for explaining decisions",
+      "rule": "Use the zero conditional (if + present, present) for system behaviour and the first conditional (if + present, will + verb) for likely future results."
+    },
+    {
+      "date": "2026-12-20",
+      "topic": "Polite and diplomatic English for meetings: softening, disagreeing, pushing back",
+      "rule": "Soften disagreement with modal verbs ('might', 'could'), questions ('Would it make sense to...?') and an acknowledgement first ('I see your point, but...')."
+    }
+  ],
+  "quiz": [
+    {
+      "ref": "Q3",
+      "question": "In the November 9 Actions incident, why did retries make the outage worse, and what change to rate limits caused the initial rejections?",
+      "answer": "Rate-limit counters had a different scope in the new region, so limits were set too low. Services then retried rate-limit responses without treating them as failures and without backing off, which amplified the overload.",
+      "itemId": "474adca662",
+      "title": "GitHub availability report: November 2026",
+      "url": "https://blog.github.com/news-insights/company-news/github-availability-report-november-2026/"
+    },
+    {
+      "ref": "Q12",
+      "question": "What four limitations did Netflix hit with JVM inference via JNI?",
+      "answer": "Only JVM-reachable runtimes were usable (no Triton or vLLM, and binding upgrades were costly), shared thread pools allowed no per-model tuning, off-heap native memory could grow until the OS killed the process, and there was a single scaling knob.",
+      "itemId": "947d6f92b6",
+      "title": "Inference in Netflix’s Model Serving: From Classical ML to LLMs",
+      "url": "https://netflixtechblog.com/inference-in-netflixs-model-serving-from-classical-ml-to-llms-28ba6b9b08f1?source=rss----2615bd06b42e---4"
+    },
+    {
+      "ref": "Q17",
+      "question": "Why was the de-duplication check unnecessary, and how many comparisons did it perform for ~63k items?",
+      "answer": "The list started empty, all items were unique, and a direct-insert function already existed. The check still performed (n²+n)/2 ≈ 1,984,531,500 comparisons.",
+      "itemId": "38a27cda5d",
+      "title": "I cut GTA Online loading times by 70% (2021)",
+      "url": "https://nee.lv/2021/02/28/How-I-cut-GTA-Online-loading-times-by-70/"
+    },
+    {
+      "ref": "Q20",
+      "question": "Roughly how many levels does a B+tree with about 400 entries per page need to index 1 billion rows, and why does that matter for lookup cost?",
+      "answer": "About 4 levels, since 3 levels cover about 64 million keys and 4 levels about 25 billion. The upper levels stay in memory, so a point lookup usually costs only 1-2 disk reads.",
+      "itemId": null,
+      "title": "Concept: Indexes: B-trees, How a Query Uses Them, and Why They Slow Writes",
+      "url": null
+    },
+    {
+      "ref": "Q24",
+      "question": "Why did the 'learn mode' plus dynamic approval approach fail, and what did Netflix replace it with?",
+      "answer": "Owners were constantly interrupted and the allowlist kept growing because most people simply clicked approve. Netflix moved policy ownership to the platform, which enforces controls based on observed usage when real risks emerge.",
+      "itemId": "bd229a4ee0",
+      "title": "Isolating, observing and controlling AI agents",
+      "url": "https://netflixtechblog.com/isolating-observing-and-controlling-ai-agents-c8f6e4c505e7?source=rss----2615bd06b42e---4"
+    },
+    {
+      "ref": "Q40",
+      "question": "On sites with steady traffic, how much did human and automated requests grow in 2026, and what does that say about why bots became the majority?",
+      "answer": "Human requests grew 27% and automated requests grew 94%, so bots became the majority by growing faster, not because humans left.",
+      "itemId": "b051117816",
+      "title": "A year in milliseconds: 2026 Radar Year in Review",
+      "url": "https://blog.cloudflare.com/radar-2026-year-in-review/"
+    },
+    {
+      "ref": "Q53",
+      "question": "What two checks does a node perform before granting its vote in RequestVote, besides comparing terms?",
+      "answer": "The node must not have already voted in this term, and the candidate's log must be at least as up to date as its own: a higher last term, or the same last term with an equal or longer log.",
+      "itemId": null,
+      "title": "Concept: Consensus: Raft Explained Step by Step",
+      "url": null
+    },
+    {
+      "ref": "Q56",
+      "question": "Why did the TA certificate's validity timing break validation for Routinator users but not for rpki-client 9.1+ users, and which RFC defines the safeguard?",
+      "answer": "The renewed RIPE NCC TA certificate was published up to 15 minutes before its Not Before time. Routinator had not implemented RFC 10097's safeguards against not-yet-valid certificates, while rpki-client had been patched since version 9.1.",
+      "itemId": "8c3a8c7f78",
+      "title": "Observing BGP during an RPKI outage",
+      "url": "https://blog.cloudflare.com/bgp-during-rpki-outage/"
+    },
+    {
+      "ref": "Q68",
+      "question": "What were the trade-offs between autoregressive SID generation and multi-token prediction on Qwen3-8B, in quality, training cost and throughput?",
+      "answer": "Autoregressive generation gained 2.0% on ranking, 7.3% on discovery and 2.0% on QA at 62% lower training cost. MTP served about 75% more requests per second, and autoregressive generation scored 0.8% lower on new-title ranking.",
+      "itemId": "553b4a6b40",
+      "title": "Generative Recommendation at Netflix with Semantic IDs",
+      "url": "https://netflixtechblog.com/generative-recommendation-at-netflix-with-semantic-ids-8626c8d802f4?source=rss----2615bd06b42e---4"
+    },
+    {
+      "ref": "Q75",
+      "question": "What is the maximum number of active consumers in a single consumer group reading a topic with 8 partitions, and why?",
+      "answer": "Eight, because each partition is assigned to at most one consumer within a group, so any extra consumer sits idle.",
+      "itemId": null,
+      "title": "Concept: Message Queues and Kafka: Partitions, Offsets, and Delivery Guarantees",
+      "url": null
+    }
+  ],
+  "links": [
+    {
+      "id": "e524b05c97",
+      "title": "Open-sourcing Infire: Lessons from building an inference engine in Rust",
+      "source": "Cloudflare Blog",
+      "url": "https://blog.cloudflare.com/open-sourcing-infire/",
+      "kind": "deep",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "474adca662",
+      "title": "GitHub availability report: November 2026",
+      "source": "GitHub Engineering",
+      "url": "https://blog.github.com/news-insights/company-news/github-availability-report-november-2026/",
+      "kind": "deep",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "6a264c6379",
+      "title": "Introducing Major Version Upgrades for Postgres",
+      "source": "PlanetScale",
+      "url": "https://planetscale.com/blog/introducing-postgres-major-version-upgrades",
+      "kind": "deep",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "d2a0503766",
+      "title": "The Istanbul Bridge Pattern: AWS Local Zones as a PII firewall for generative AI",
+      "source": "AWS Architecture Blog",
+      "url": "https://aws.amazon.com/blogs/architecture/the-istanbul-bridge-pattern-aws-local-zones-as-a-pii-firewall-for-generative-ai/",
+      "kind": "deep",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "fb82ed9276",
+      "title": "MediaTek AP driver: WPA2/WPA3 auth bypass, SAE key recovery, pre-auth DoS, more",
+      "source": "Hacker News",
+      "url": "https://www.openwall.com/lists/oss-security/2026/12/12/5",
+      "kind": "quick",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "b7ddbe51d8",
+      "title": "Is xsync.Map Still Worth It After Go's sync.Map Rewrite?",
+      "source": "Lobsters",
+      "url": "https://puzpuzpuz.dev/is-xsync-map-still-worth-it-after-go-s-sync-map-rewrite",
+      "kind": "quick",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "b934ff30cf",
+      "title": "Memory safe C and C++, checked at compile time",
+      "source": "Hacker News",
+      "url": "https://safe-c-project.github.io/",
+      "kind": "quick",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "9bc498fc8c",
+      "title": "Installing PWA just became way easier",
+      "source": "Hacker News",
+      "url": "https://blogs.windows.com/msedgedev/2026/12/10/making-the-web-a-better-place-to-discover-and-install-apps/",
+      "kind": "quick",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "48fc182414",
+      "title": "First steps on a new server",
+      "source": "Hacker News",
+      "url": "https://david.alvarezrosa.com/posts/first-steps-on-a-new-server/",
+      "kind": "quick",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "291323e13e",
+      "title": "Extracting Smart Home Device Firmware with Electromagnetic Fault Injection",
+      "source": "Hacker News",
+      "url": "https://github.com/vegantransistor/BoschSmartHome/blob/main/P2/README.md",
+      "kind": "quick",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "88d2f0568a",
+      "title": "Rust Needs to Decentralize",
+      "source": "Hacker News",
+      "url": "https://jyn.dev/rust-needs-to-decentralize/",
+      "kind": "quick",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "d9ee906f9e",
+      "title": "Stealing Cryptocurrency Using Look-Alike Addresses",
+      "source": "Schneier on Security",
+      "url": "https://www.schneier.com/blog/archives/2026/12/stealing-cryptocurrency-using-look-alike-addresses.html",
+      "kind": "quick",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "9fc7dd53ba",
+      "title": "Linux for M4 Macs with Vulkan 1.4; M5 Launch Imminent; Gravity Linux Release",
+      "source": "Hacker News",
+      "url": "https://gravitylinux.org/blog/m4-release/",
+      "kind": "quick",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "c65b5b9b33",
+      "title": "Sanctioned Exchange Cryptomus Rebrands, Embraces Botnet Model",
+      "source": "Krebs on Security",
+      "url": "https://krebsonsecurity.com/2026/12/sanctioned-exchange-cryptomus-rebrands-embraces-botnet-model/",
+      "kind": "quick",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "a0beaac744",
+      "title": "Introducing GPT‑6.3 Astra",
+      "source": "OpenAI News",
+      "url": "https://openai.com/index/introducing-gpt-6-3-astra",
+      "kind": "ai",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "e9e709dd79",
+      "title": "How Mozilla used GPT-6 Cyber to find 146 Firefox bugs",
+      "source": "OpenAI News",
+      "url": "https://openai.com/business/customer-stories/mozilla-firefox-security",
+      "kind": "ai",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "75f4c14e1a",
+      "title": "NeurIPS 2026 Keynote - Evals: The Rest of the Iceberg and Horizons to Explore",
+      "source": "Eugene Yan",
+      "url": "https://eugeneyan.com/speaking/neurips-2026",
+      "kind": "ai",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "736ec04c41",
+      "title": "How US and Chinese LLMs Build on Each Other",
+      "source": "Sebastian Raschka",
+      "url": "https://magazine.sebastianraschka.com/p/how-us-and-chinese-llms-build-on",
+      "kind": "ai",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "1d51a88bf8",
+      "title": "Opus and Sonnet keep breaking written rules in skills",
+      "source": "Hacker News",
+      "url": "https://ajaychavda.com/blog/turn-off-superpowers-frontier-models",
+      "kind": "ai",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "947d6f92b6",
+      "title": "Inference in Netflix’s Model Serving: From Classical ML to LLMs",
+      "source": "Netflix Tech Blog",
+      "url": "https://netflixtechblog.com/inference-in-netflixs-model-serving-from-classical-ml-to-llms-28ba6b9b08f1?source=rss----2615bd06b42e---4",
+      "kind": "deep",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "309f5c099e",
+      "title": "From Batch to Streaming: Reusing a Migration Methodology at Meta Scale",
+      "source": "Meta Engineering",
+      "url": "https://engineering.fb.com/2026/12/14/data-infrastructure/from-batch-to-streaming-reusing-a-migration-methodology-at-meta-scale/",
+      "kind": "deep",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "38a27cda5d",
+      "title": "I cut GTA Online loading times by 70% (2021)",
+      "source": "Hacker News",
+      "url": "https://nee.lv/2021/02/28/How-I-cut-GTA-Online-loading-times-by-70/",
+      "kind": "deep",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "580d3bbc12",
+      "title": "Elliptic curve cryptography",
+      "source": "PlanetScale",
+      "url": "https://planetscale.com/blog/elliptic-curve-cryptography",
+      "kind": "deep",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "f8fa86859d",
+      "title": "Programmable Flow Protection is now generally available",
+      "source": "Cloudflare Blog",
+      "url": "https://blog.cloudflare.com/programmable-flow-protection-ga/",
+      "kind": "quick",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "270b7d44dd",
+      "title": "HashiCorp HCP Terraform is still down after the weekend",
+      "source": "Hacker News",
+      "url": "https://status.hashicorp.com",
+      "kind": "quick",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "4ce359c163",
+      "title": "Google Antigravity CLI: 287 GB written in ~3.5h for a 25 MB background task log",
+      "source": "Hacker News",
+      "url": "https://github.com/google-antigravity/antigravity-cli/issues/1641",
+      "kind": "quick",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "ee80c8b267",
+      "title": "Go Contributions in the LLM Era",
+      "source": "Go Blog",
+      "url": "https://go.dev/blog/llm-era",
+      "kind": "quick",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "7be52f4a5d",
+      "title": "Expanding Stripe Radar to protect AI companies from token abuse",
+      "source": "Stripe Engineering",
+      "url": "https://stripe.com/blog/expanding-stripe-radar-to-protect-ai-companies-from-token-abuse",
+      "kind": "quick",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "03b063a870",
+      "title": "US cybersecurity firm Kryptos Logic provided code which powered Predator spyware",
+      "source": "Hacker News",
+      "url": "https://www.lighthousereports.com/investigation/hidden-exploits/",
+      "kind": "quick",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "a482e3502e",
+      "title": "GPUI Kit 1.0",
+      "source": "Hacker News",
+      "url": "https://github.com/longbridge/gpui-kit/releases/tag/v1.0.0",
+      "kind": "quick",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "457ae2a3f0",
+      "title": "Notes on the discrete Fourier transform (DFT)",
+      "source": "Eli Bendersky",
+      "url": "https://eli.thegreenplace.net/2026/notes-on-the-discrete-fourier-transform-dft/",
+      "kind": "quick",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "0c6216cc07",
+      "title": "Best of metadata in 2026",
+      "source": "Murat Demirbas",
+      "url": "https://muratbuffalo.blogspot.com/2026/12/best-of-metadata-in-2026.html",
+      "kind": "quick",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "6d9e85c503",
+      "title": "Refactoring tables in Datasette with \"extract columns\" (Datasette Advent Day 14)",
+      "source": "Simon Willison",
+      "url": "https://simonwillison.net/2026/Dec/14/refactoring-tables/",
+      "kind": "quick",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "cf9e7f8b7e",
+      "title": "DeepSeek-v4.1-Flash-1214",
+      "source": "Hacker News",
+      "url": "https://api-docs.deepseek.com/zh-cn/updates/",
+      "kind": "ai",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "91f25bb736",
+      "title": "Programmatic Inference: Compiling Requests into Self-Verifying Programs",
+      "source": "Hugging Face Blog",
+      "url": "https://huggingface.co/blog/ibm-research/programmatic-inference",
+      "kind": "ai",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "51f2b3cffc",
+      "title": "Swarms, Solos, Messageboards, and Artifactory: When does it help to let a swarm talk?",
+      "source": "Hugging Face Blog",
+      "url": "https://huggingface.co/blog/training-swarms-part-2",
+      "kind": "ai",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "7a5f8e3f33",
+      "title": "Scaling the Gemini agent for every business",
+      "source": "Google Cloud SRE/DevOps",
+      "url": "https://cloud.google.com/blog/products/ai-machine-learning/whats-new-gemini-agent/",
+      "kind": "ai",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "5a3da60e49",
+      "title": "Import AI 484: Semi-autonomous AI research; Google's cell LLM; and a love letter for an AI",
+      "source": "Import AI",
+      "url": "https://importai.substack.com/p/import-ai-484-semi-autonomous-ai",
+      "kind": "ai",
+      "date": "2026-12-15"
+    },
+    {
+      "id": "bd229a4ee0",
+      "title": "Isolating, observing and controlling AI agents",
+      "source": "Netflix Tech Blog",
+      "url": "https://netflixtechblog.com/isolating-observing-and-controlling-ai-agents-c8f6e4c505e7?source=rss----2615bd06b42e---4",
+      "kind": "deep",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "2dd513d7a3",
+      "title": "How we brought code to the Figma platform",
+      "source": "Figma Engineering",
+      "url": "https://www.figma.com/blog/how-we-brought-code-to-the-figma-platform/",
+      "kind": "deep",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "1fb868b44a",
+      "title": "How OpenAI Built ChatGPT’s Ad Stack: An Intro to Chat-Based Ad Systems",
+      "source": "ByteByteGo",
+      "url": "https://blog.bytebytego.com/p/how-openai-built-chatgpts-ad-stack",
+      "kind": "deep",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "946b2566fa",
+      "title": "Simulating iOS and Android",
+      "source": "Hacker News",
+      "url": "https://peachsim.com/why",
+      "kind": "deep",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "f5e94a339d",
+      "title": "Researcher releases iOS zero-day after no response from Apple",
+      "source": "Hacker News",
+      "url": "https://github.com/lostfnm/hotd0g",
+      "kind": "quick",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "8929de08e2",
+      "title": "The Anthropic and OpenAI SDKs blew up my Go binary size by 75 MB",
+      "source": "Hacker News",
+      "url": "https://jo3-l.dev/posts/chonky-sdk/",
+      "kind": "quick",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "46ebddb109",
+      "title": "Kill Your Darlings: Your Network Edge Needs to Go",
+      "source": "Hacker News",
+      "url": "https://taggart-tech.com/edge/",
+      "kind": "quick",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "f826e5323e",
+      "title": "New to the web platform in November",
+      "source": "web.dev",
+      "url": "https://web.dev/blog/web-platform-11-2026?hl=en",
+      "kind": "quick",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "2ec4fe86c1",
+      "title": "One dev, a new language, three months: the story of Exact",
+      "source": "The Pragmatic Engineer",
+      "url": "https://newsletter.pragmaticengineer.com/p/exact-deepdive",
+      "kind": "quick",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "6b0eeff6fe",
+      "title": "Sprites 2.0",
+      "source": "Fly.io Blog",
+      "url": "https://fly.io/blog/sprites-2/",
+      "kind": "quick",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "9665f5212c",
+      "title": "OpenPilot 1.0",
+      "source": "Hacker News",
+      "url": "https://blog.comma.ai/openpilot1.0/",
+      "kind": "quick",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "4474ad40f1",
+      "title": "Dynamic Weird Machine Programming",
+      "source": "OpenAI News",
+      "url": "https://openai.com/index/dynamic-weird-machine-programming",
+      "kind": "quick",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "fb3a44555b",
+      "title": "ZRuby: A Ruby Implementation in Zig",
+      "source": "Hacker News",
+      "url": "https://github.com/tenderlove/zruby",
+      "kind": "quick",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "1bbb71a45b",
+      "title": "Spanish court has ordered Proton to comply with LaLiga's request and block sites",
+      "source": "Hacker News",
+      "url": "https://twitter.com/ProtonVPN/status/2132843995231666445",
+      "kind": "quick",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "27223cb455",
+      "title": "[AINews] OpenAI’s Skydive makes for 10x-26x faster Realtime Computer Use",
+      "source": "Latent Space",
+      "url": "https://latent.space/p/ainews-template-substack-style-6ccd999f58f86e89/",
+      "kind": "ai",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "54640eda37",
+      "title": "How Harbor Became the Standard for AI Agent Evals — Alex Shaw, Manifest",
+      "source": "Latent Space",
+      "url": "https://latent.space/p/harbor/",
+      "kind": "ai",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "448d59bce5",
+      "title": "Principles of Loop Engineering",
+      "source": "Hacker News",
+      "url": "https://jonathannen.com/principles-of-loop-engineering/",
+      "kind": "ai",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "a23d8ac84e",
+      "title": "Show HN: Grad – open-source post-training stack for developers",
+      "source": "Hacker News",
+      "url": "https://github.com/gradiated/grad",
+      "kind": "ai",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "bb18d9852e",
+      "title": "LLM Memory Calculator",
+      "source": "Hacker News",
+      "url": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/",
+      "kind": "ai",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "4810c2a108",
+      "title": "How Netflix Sees Inside GenAI Requests",
+      "source": "Netflix Tech Blog",
+      "url": "https://netflixtechblog.com/how-netflix-sees-inside-genai-requests-09a835d6335a?source=rss----2615bd06b42e---4",
+      "kind": "deep",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "727ba521d5",
+      "title": "You can't leak an OIDC token your Worker never sees: OIDC bindings for Workers",
+      "source": "Cloudflare Blog",
+      "url": "https://blog.cloudflare.com/oidc-workers-bindings/",
+      "kind": "deep",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "6e2da97c3f",
+      "title": "Decoupling the Unix Dynamic Linker from the C Library",
+      "source": "Hacker News",
+      "url": "https://arxiv.org/abs/2612.23815",
+      "kind": "deep",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "b051117816",
+      "title": "A year in milliseconds: 2026 Radar Year in Review",
+      "source": "Cloudflare Blog",
+      "url": "https://blog.cloudflare.com/radar-2026-year-in-review/",
+      "kind": "deep",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "b5bd8a025f",
+      "title": "CVE-2026-145930 \"Dirty Wrap\": Linux privilege escalation on every kernel from v4.20 (2018) to v7.4-rc6",
+      "source": "Lobsters",
+      "url": "https://seclists.org/oss-sec/2026/q4/1214",
+      "kind": "quick",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "82c50b68cd",
+      "title": "Redis confirms breach: 8.4 MB of backups from 26 customer databases taken",
+      "source": "Hacker News",
+      "url": "https://redis.io/blog/security-incident-redis-development-systems-122026/",
+      "kind": "quick",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "6d4819b4d7",
+      "title": "Tapping Don't Allow did not stop an app from accessing camera in iOS",
+      "source": "Hacker News",
+      "url": "https://dbg.re/posts/cve-2026-86990-cmcapture-camera-permission-bypass/",
+      "kind": "quick",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "3ffacd5cbd",
+      "title": "Blue Collar Security in the Quantum Age",
+      "source": "Fly.io Blog",
+      "url": "https://fly.io/blog/post-quantum-blue-collar-security/",
+      "kind": "quick",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "69aa693c4a",
+      "title": "AI Attack Tools are Making Margin Calls on Tech Debt",
+      "source": "Krebs on Security",
+      "url": "https://krebsonsecurity.com/2026/12/ai-attack-tools-are-making-margin-calls-on-tech-debt/",
+      "kind": "quick",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "add62e83b1",
+      "title": "Elliptic Curve Discrete Logarithms in L[1/2] Time",
+      "source": "Hacker News",
+      "url": "https://github.com/kzoacn/math/tree/main/preprints/Elliptic-Curve-Discrete-Logarithms-in-L-half-Time-December-16-2026",
+      "kind": "quick",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "af14df99d1",
+      "title": "How Nova helps Dropbox connect AI token spend to measurable engineering ROI",
+      "source": "Dropbox Tech",
+      "url": "https://dropbox.tech/machine-learning/nova-helps-dropbox-connect-ai-token-spend-to-measurable-engineering-roi",
+      "kind": "quick",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "a72e0c3f63",
+      "title": "Feature management in the age of AI",
+      "source": "Refactoring",
+      "url": "https://refactoring.fm/p/how-to-separate-deploy-and-release",
+      "kind": "quick",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "5fc83fbe22",
+      "title": "Everything that hasn't changed",
+      "source": "Will Larson",
+      "url": "https://lethain.com/everything-that-hasnt-changed/",
+      "kind": "quick",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "04e5406812",
+      "title": "Own Your Phone Initiative",
+      "source": "Hacker News",
+      "url": "https://www.ownyourphone.org/",
+      "kind": "quick",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "74f8784d8a",
+      "title": "How Uber Evaluates A Million Agentic Skill Calls Every Month",
+      "source": "ByteByteGo",
+      "url": "https://blog.bytebytego.com/p/how-uber-evaluates-a-million-agentic",
+      "kind": "ai",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "23695ecd0b",
+      "title": "Advancing frontier cyber defense with Gemini Titanium",
+      "source": "Google DeepMind",
+      "url": "https://deepmind.google/blog/advancing-frontier-cyber-defense-with-gemini-titanium/",
+      "kind": "ai",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "057414f2b5",
+      "title": "Pushing the frontier of natural conversations with Gemini Live 1 and Gemini Live Duplex 1",
+      "source": "Google DeepMind",
+      "url": "https://deepmind.google/blog/introducing-gemini-live-duplex-1-and-gemini-live-1/",
+      "kind": "ai",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "f258e33b5e",
+      "title": "tokenizers v1.0.0: Faster. Correct. Everywhere.",
+      "source": "Hugging Face Blog",
+      "url": "https://huggingface.co/blog/tokenizers-v1-release",
+      "kind": "ai",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "cb4355d7a4",
+      "title": "Can you trust Hugging Face downloads as a metric of success?",
+      "source": "Interconnects",
+      "url": "https://www.interconnects.ai/p/can-you-trust-hugging-face-downloads",
+      "kind": "ai",
+      "date": "2026-12-17"
+    },
+    {
+      "id": "4d924a7bf2",
+      "title": "Shed the Load: How Discord Sheds the Right Traffic When Things Go Wrong",
+      "source": "Discord Blog",
+      "url": "https://discord.com/blog/how-discord-sheds-the-right-traffic-when-things-go-wrong",
+      "kind": "deep",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "ac34910a54",
+      "title": "So much crawling goes to waste. We looked at how to make it smarter.",
+      "source": "Cloudflare Blog",
+      "url": "https://blog.cloudflare.com/crawler-waste-freshness/",
+      "kind": "deep",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "5a24afdabc",
+      "title": "A Framework for Anonymizing Unstructured Data",
+      "source": "Meta Engineering",
+      "url": "https://engineering.fb.com/2026/12/16/security/a-framework-for-anonymizing-unstructured-data/",
+      "kind": "deep",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "427aecc805",
+      "title": "Go vs Rust: What happens under the hood",
+      "source": "PlanetScale",
+      "url": "https://planetscale.com/blog/go-vs-rust",
+      "kind": "deep",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "8500004188",
+      "title": "1Password autofill leaked name, email and partial card numbers",
+      "source": "Hacker News",
+      "url": "https://www.terra.security/blog/1leak-1password-autofill-leak",
+      "kind": "quick",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "867f4f31e3",
+      "title": "CVE-2026-128988: PHP shell escaping bypass legacy charsets – command injection",
+      "source": "Hacker News",
+      "url": "https://github.com/php/php-src/security/advisories/GHSA-8w5p-3fr7-83xp",
+      "kind": "quick",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "296ce9d0dc",
+      "title": "How Modern Apps Manage Passwords, API Keys, and Secrets",
+      "source": "Neo Kim System Design",
+      "url": "https://newsletter.systemdesign.one/p/hashicorp-vault-explained",
+      "kind": "quick",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "fa7ca76813",
+      "title": "FanOut and FanIn: Two Shapes of Distribution",
+      "source": "ByteByteGo",
+      "url": "https://blog.bytebytego.com/p/fanout-and-fanin-two-shapes-of-distribution",
+      "kind": "quick",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "883d468a91",
+      "title": "Goodbye Electron: Native desktop and web on Rune",
+      "source": "Hacker News",
+      "url": "https://opencode.ai/changelog/v2.6.0",
+      "kind": "quick",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "773bfe3304",
+      "title": "Google suspended our whole GCP project on a suspected Gemini terms violation",
+      "source": "Hacker News",
+      "url": "https://canarics.com/blog/google-suspended-our-gcp-project",
+      "kind": "quick",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "30b326073a",
+      "title": "A Lean introduction to dependent types",
+      "source": "Eli Bendersky",
+      "url": "https://eli.thegreenplace.net/2026/a-lean-introduction-to-dependent-types/",
+      "kind": "quick",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "8b76ba3d5b",
+      "title": "Magnolia, a free post-quantum CA operated in Europe",
+      "source": "Hacker News",
+      "url": "https://blog.magnolia-ca.eu/hello/",
+      "kind": "quick",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "1345cb6fc9",
+      "title": "What's using all my System Data on iOS?",
+      "source": "Hacker News",
+      "url": "https://sebastian.io/blog/tracking-ios-storage-system-data",
+      "kind": "quick",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "1ac17e5a29",
+      "title": "Lies, Damned Lies, and AI Benchmarks",
+      "source": "Hamel Husain",
+      "url": "https://hamel.dev/blog/posts/benchmarks/",
+      "kind": "ai",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "a7f27c85a8",
+      "title": "How we built a data ecosystem for AI agents",
+      "source": "Figma Engineering",
+      "url": "https://www.figma.com/blog/how-we-built-a-data-ecosystem-for-ai-agents/",
+      "kind": "ai",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "05d8df1086",
+      "title": "Exploring AI-Assisted Privacy Vulnerability Discovery",
+      "source": "Meta Engineering",
+      "url": "https://engineering.fb.com/2026/12/14/security/exploring-ai-assisted-privacy-vulnerability-discovery/",
+      "kind": "ai",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "536cad4750",
+      "title": "Building AI agents with Angie Jones",
+      "source": "The Pragmatic Engineer",
+      "url": "https://newsletter.pragmaticengineer.com/p/building-ai-agents-with-angie-jones",
+      "kind": "ai",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "826ff95d40",
+      "title": "Adding segmentation and text-free pointing to vLLM for Molmo 3",
+      "source": "Hugging Face Blog",
+      "url": "https://huggingface.co/blog/allenai/molmo3-vllm",
+      "kind": "ai",
+      "date": "2026-12-18"
+    },
+    {
+      "id": "8c3a8c7f78",
+      "title": "Observing BGP during an RPKI outage",
+      "source": "Cloudflare Blog",
+      "url": "https://blog.cloudflare.com/bgp-during-rpki-outage/",
+      "kind": "deep",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "d7e1ba763c",
+      "title": "How we built Intelligent UI in ChatGPT",
+      "source": "OpenAI News",
+      "url": "https://openai.com/index/how-we-built-intelligent-ui",
+      "kind": "deep",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "642e1f0eb1",
+      "title": "Formally Verifying Signal's Security at the Machine-Code Level",
+      "source": "Hacker News",
+      "url": "https://arxiv.org/abs/2612.26424",
+      "kind": "deep",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "01608a1c0a",
+      "title": "How we built a composable clinical data layer at Merck & Co., Inc.",
+      "source": "AWS Architecture Blog",
+      "url": "https://aws.amazon.com/blogs/architecture/how-we-built-a-composable-clinical-data-layer-at-merck-co-inc/",
+      "kind": "deep",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "d60b3a2495",
+      "title": "Go, 256-bit ECC, and Post-Quantum Cryptography",
+      "source": "Go Blog",
+      "url": "https://go.dev/blog/go-256ecc-pqc",
+      "kind": "quick",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "2c9d19c0c4",
+      "title": "Announcing external shards in Neki",
+      "source": "PlanetScale",
+      "url": "https://planetscale.com/blog/announcing-external-shards-in-neki",
+      "kind": "quick",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "c7a1fd0f2f",
+      "title": "New versions of CockroachDB are going to be closed source",
+      "source": "Hacker News",
+      "url": "https://www.cockroachlabs.com/blog/source-code-protection/",
+      "kind": "quick",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "f51189499a",
+      "title": "Contabo got pwned. How bad is it? They'd like to know too",
+      "source": "Hacker News",
+      "url": "https://chalmovsky.com/posts/contabo",
+      "kind": "quick",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "92642746f4",
+      "title": "British tax agency was hacked and never told 8.5M people their data was stolen",
+      "source": "Hacker News",
+      "url": "https://therecord.media/british-tax-agency-hacked-and-never-told-victims",
+      "kind": "quick",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "7dff58e606",
+      "title": "The Future of Libjpeg-Turbo",
+      "source": "Hacker News",
+      "url": "https://github.com/libjpeg-turbo/libjpeg-turbo/discussions/959",
+      "kind": "quick",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "df185622f8",
+      "title": "NoModem – LTE on a $5 ESP32-S3: no modem chip, no SIM card",
+      "source": "Hacker News",
+      "url": "https://github.com/jonathanmuller/NoModem",
+      "kind": "quick",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "7bdd0fd139",
+      "title": "Google Search now forcing login after 30 results",
+      "source": "Hacker News",
+      "url": "https://www.seroundtable.com/google-search-login-30-results-42783.html",
+      "kind": "quick",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "9d79736ebc",
+      "title": "My first hardware project in Shenzhen",
+      "source": "Hacker News",
+      "url": "https://livingmechanisms.com/blog/piaf-in-shenzhen/",
+      "kind": "quick",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "4f79d28ddd",
+      "title": "IP address retention by ISPs approved in Germany",
+      "source": "Hacker News",
+      "url": "https://www.bundestag.de/dokumente/textarchiv/2026/kw51-de-ip-adressspeicherung-1245328",
+      "kind": "quick",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "7937d54a3b",
+      "title": "Staying in the loop: Measuring human oversight of agent-mediated AI research",
+      "source": "OpenAI News",
+      "url": "https://openai.com/index/human-oversight-of-ai-research",
+      "kind": "ai",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "31f53144ef",
+      "title": "Mathematical proof discovery with Gemini",
+      "source": "Google Research",
+      "url": "https://research.google/blog/mathematical-proof-discovery-with-gemini/",
+      "kind": "ai",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "329aa05784",
+      "title": "Mistral 5 Nano and Flash",
+      "source": "Hacker News",
+      "url": "https://mistral.ai/news/mistral-5/",
+      "kind": "ai",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "2955448204",
+      "title": "Run Gemma 4 faster on desktop with new LiteRT accelerators",
+      "source": "Hacker News",
+      "url": "https://developers.googleblog.com/run-gemma-4-faster-on-desktop-with-new-litert-accelerators/",
+      "kind": "ai",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "5a77f8cdd4",
+      "title": "Anthropic's Rattle Language",
+      "source": "Hacker News",
+      "url": "https://github.com/anthropics/rattle",
+      "kind": "ai",
+      "date": "2026-12-19"
+    },
+    {
+      "id": "553b4a6b40",
+      "title": "Generative Recommendation at Netflix with Semantic IDs",
+      "source": "Netflix Tech Blog",
+      "url": "https://netflixtechblog.com/generative-recommendation-at-netflix-with-semantic-ids-8626c8d802f4?source=rss----2615bd06b42e---4",
+      "kind": "deep",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "0ac61fc5b7",
+      "title": "Ahead of the deadline: How Cloudflare is upgrading your domain's cryptography",
+      "source": "Cloudflare Blog",
+      "url": "https://blog.cloudflare.com/pq-your-domain/",
+      "kind": "deep",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "9a9c5e2388",
+      "title": "Put chaos on a schedule: Automating fault experiments with Cloud Workflows",
+      "source": "Google Cloud SRE/DevOps",
+      "url": "https://cloud.google.com/blog/products/devops-sre/automate-fault-experiments-with-cloud-workflows/",
+      "kind": "deep",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "4a96f2ab21",
+      "title": "Anna's Archive Torrent Swarm Triage",
+      "source": "Hacker News",
+      "url": "https://project-elyx.github.io/ATor/",
+      "kind": "deep",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "6c234fb9f8",
+      "title": "Size and tune your database with Insights Agent",
+      "source": "PlanetScale",
+      "url": "https://planetscale.com/blog/insights-agent-branch-tuning",
+      "kind": "quick",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "046d01c054",
+      "title": "Store and protect payment credentials with Stripe Vault",
+      "source": "Stripe Engineering",
+      "url": "https://stripe.com/blog/introducing-stripe-vault",
+      "kind": "quick",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "ecc163d679",
+      "title": "1Password to stop using Linux devices after fake job interview led to breach",
+      "source": "Hacker News",
+      "url": "https://www.theregister.com/security/2026/12/18/1password-to-ditch-corporate-linux-devices-after-bogus-job-interview-led-to-breach/5317662",
+      "kind": "quick",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "73873f474f",
+      "title": "Adding custom CodeQL queries to Code Scanning",
+      "source": "GitHub Engineering",
+      "url": "https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/",
+      "kind": "quick",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "5d22090922",
+      "title": "What code looks like when you're blind",
+      "source": "Hacker News",
+      "url": "https://quin.fyi/posts/what-code-looks-like.html",
+      "kind": "quick",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "07848cdbf7",
+      "title": "How AI Protected helps creators share their work with an invisible watermark",
+      "source": "Dropbox Tech",
+      "url": "https://dropbox.tech/machine-learning/how-ai-protected-helps-creators-share-work-invisible-watermark",
+      "kind": "quick",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "3ee5eb51f0",
+      "title": "Nitrokey is now FIDO Level 2 certified",
+      "source": "Lobsters",
+      "url": "https://www.nitrokey.com/blog/2026/nitrokey-3-firmware-v20",
+      "kind": "quick",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "2bff1e2047",
+      "title": "What Happened to 3dfx",
+      "source": "Hacker News",
+      "url": "https://dfarq.homeip.net/why-3dfx-failed-in-the-year-2000/",
+      "kind": "quick",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "617b105302",
+      "title": "The wastefulness of tech",
+      "source": "Hacker News",
+      "url": "https://tadaima.bearblog.dev/buy-buy-buy-consume-consume-consume/",
+      "kind": "quick",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "0c8873f392",
+      "title": "The Missing IBM Slides",
+      "source": "Hacker News",
+      "url": "https://mylesmarino.com/posts/ibm",
+      "kind": "quick",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "2c0895affe",
+      "title": "Looped Transformers, Qwen4 on the DGX Spark, and the Open-Weight Gap",
+      "source": "Sebastian Raschka",
+      "url": "https://magazine.sebastianraschka.com/p/roundup-looped-transformers-qwen4",
+      "kind": "ai",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "b060433a3b",
+      "title": "The Battle for the Context Layer: Why Databricks Open-Sourced Unity Ontology",
+      "source": "Latent Space",
+      "url": "https://latent.space/p/databricks-unity-ontology/",
+      "kind": "ai",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "e86c773126",
+      "title": "Arabic ASR with NVIDIA Nemotron 3.5 Transcribe: Why the Prompt Language Matters",
+      "source": "Hugging Face Blog",
+      "url": "https://huggingface.co/blog/nvidia/nemotron-transcribe-arabic-prompts",
+      "kind": "ai",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "8f6c1dc47e",
+      "title": "Beyond the bottleneck: Rapid AI prototyping with Model Specializer",
+      "source": "Google Research",
+      "url": "https://research.google/blog/beyond-the-bottleneck-rapid-ai-prototyping-with-model-specializer/",
+      "kind": "ai",
+      "date": "2026-12-20"
+    },
+    {
+      "id": "64dacc5681",
+      "title": "Expanding our safeguards on AI research",
+      "source": "Hacker News",
+      "url": "https://www.anthropic.com/news/expanding-safeguards-ai-research",
+      "kind": "ai",
+      "date": "2026-12-20"
+    }
+  ]
+}
