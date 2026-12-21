@@ -1,0 +1,1124 @@
+{
+  "schema": 1,
+  "date": "2026-12-21",
+  "generatedAt": "2026-12-21T00:32:31.195Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "dc955f0de4",
+        "tldr": "3FS is DeepSeek's open-source (MIT) distributed file system for AI training and inference, built on SSDs, RDMA networking, CRAQ replication and stateless metadata services over a transactional key-value store. The vnext branch adds erasure coding and a dedicated KVCache client that talks to the storage service directly through its chunk API instead of storing cache entries as regular files.",
+        "beforeYouRead": [
+          {
+            "term": "RDMA",
+            "explain": "Remote Direct Memory Access lets one machine read or write another machine's memory through the network card, largely bypassing the remote CPU and kernel. It cuts latency and CPU cost compared with ordinary TCP networking."
+          },
+          {
+            "term": "CRAQ",
+            "explain": "Chain Replication with Apportioned Queries. Writes pass along a chain of replicas in order, while reads can be served by any replica, giving strong consistency with read throughput spread across copies."
+          },
+          {
+            "term": "Erasure coding (EC)",
+            "explain": "Data is split into fragments plus computed parity fragments, so lost pieces can be rebuilt. It uses less space than full copies but adds compute and network work on writes and recovery."
+          },
+          {
+            "term": "KVCache",
+            "explain": "In LLM inference, the stored key and value vectors of previous tokens in the decoder layers. Reusing them avoids redundant computation."
+          },
+          {
+            "term": "FUSE and USRBIO",
+            "explain": "FUSE lets a file system run in user space while appearing as a normal mount, at the cost of extra overhead per operation. USRBIO is 3FS's user-space ring-based I/O interface, listed among its high-performance I/O interfaces."
+          },
+          {
+            "term": "FoundationDB",
+            "explain": "A distributed transactional key-value store. The README names it as an example of the store behind 3FS's stateless metadata services."
+          }
+        ],
+        "keyIdeas": [
+          "The architecture is disaggregated: it combines the throughput of thousands of SSDs and the network bandwidth of hundreds of storage nodes, so applications can access storage without caring where data sits.",
+          "Strong consistency comes from CRAQ, and metadata services are stateless because they are backed by a transactional key-value store such as FoundationDB.",
+          "Over one day on a 240-node production cluster (per node: 96-core CPU, 20×30.72TB PCIe 5.0 SSDs, 2×400Gbps RDMA NICs), reads averaged 0.96 TiB/s and peaked at 4.67 TiB/s, while writes averaged 0.25 TiB/s and peaked at 3.23 TiB/s.",
+          "Checkpointing is very bursty: every 20 minutes, write bandwidth jumps to around 3 TiB/s for about 6 seconds.",
+          "A dedicated 300-node instance stores about 100 PiB of KVCache, averaging 6.3 TiB/s reads (peak 10.8 TiB/s) and 530 GiB/s writes (peak 858 GiB/s) over one day, with a 14.7 ms median read latency per request.",
+          "Across a full week, that capacity supported average KVCache hit rates of about 95.0% for DeepSeek-V4-Flash and 97.6% for DeepSeek-V4-Pro, with TTLs of at least 2.7 days for API and 7.7 days for chatbot.",
+          "Binaries built with different std::shuffle implementations may be incompatible, so HF3FS_SHUFFLE_METHOD must match the one used when an existing cluster was deployed."
+        ],
+        "seniorLens": "The checkpoint pattern shows why averages mislead: peak writes are about 13 times the average, so the system must be sized for short bursts. The KVCache latency figure is a median only; no p99 is given, and tail latency is what tends to hurt interactive serving. The README also gives no failure-recovery times, no erasure coding overhead and no comparison with other file systems, and its 240-node results come from high-end hardware with RDMA NICs and PCIe 5.0 SSDs. The README does not explain why KVCache moved off the file interface, but a likely reading is that files are easy to adopt while a hot, simple workload can justify a narrower API. The std::shuffle warning is a serious operational trap, because a build flag becomes a cluster compatibility contract. FoundationDB is also a separate dependency to run: the component images do not include it, and its pinned version differs by architecture (7.1.11 on x86_64, 7.3.68 on ARM64).",
+        "whyItMatters": "It gives production throughput, latency and hit-rate numbers for SSD-backed shared storage, which the README calls a cost-effective, significantly larger-capacity alternative to DRAM-based caching, though it gives no cost figures. It also shows one storage system designed to serve data preparation, dataloading, checkpointing and inference.",
+        "forYou": "3FS is designed around RDMA networks and modern SSDs, so it may not suit ordinary infrastructure, but its patterns transfer: keep services stateless by putting state in a transactional store, size for bursts rather than averages, and track cache hit rate alongside capacity and TTL. Treat any algorithm that must match across builds of a running cluster as a versioned contract, not a standard library detail. To explore it, use the single-host Docker Compose, filesystem or KVCache demos; a full RelWithDebInfo build with tests and 8 jobs needs roughly 32 GiB of RAM and 60 GiB of free disk.",
+        "questions": [
+          "How does 3FS provide strong consistency, and what backs its metadata services?",
+          "Why must HF3FS_SHUFFLE_METHOD stay the same across builds for an existing cluster?"
+        ],
+        "tags": [
+          "distributed-systems",
+          "storage",
+          "ai-infrastructure",
+          "caching"
+        ],
+        "verifyNotes": "Replaced 'NVMe' with the stated PCIe 5.0 SSDs and limited the hardware remark to the 240-node cluster; changed 'separate' 300-node instance to 'dedicated'; added the one-day and full-week measurement windows; clarified that the median-only figure is latency; marked the reason for moving KVCache off files as interpretation; replaced 'cheaper' with the README's 'cost-effective' wording and noted that no cost figures are given; softened the claim that 3FS is unlikely to be needed without RDMA; removed the implied cause of the shuffle incompatibility, which the README does not explain; replaced 'critical dependency' with the stated fact that component images exclude FoundationDB; aligned the FoundationDB, USRBIO and metadata question wording with the README.",
+        "kind": "deep",
+        "title": "3FS: High Performance Distributed Filesystem",
+        "source": "Hacker News",
+        "url": "https://github.com/deepseek-ai/3fs",
+        "track": "general",
+        "publishedAt": "2026-12-20T18:22:56.000Z",
+        "minutes": 12,
+        "whySelected": "A high-performance distributed filesystem is a strong case for studying storage trade-offs such as consistency, replication and throughput."
+      },
+      {
+        "id": "a0e914825c",
+        "tldr": "A security researcher found that Gemini's task-update feed, served by Google's Punctual service, could be subscribed to without signing in and streamed chat titles and IDs from across accounts. The per-user events had their owner set to is_public, so the user ID in the path was only used to match events and did not make them private.",
+        "beforeYouRead": [
+          {
+            "term": "IDOR",
+            "explain": "Insecure Direct Object Reference: a flaw where changing or guessing an object's ID gives access to data because the server does not check permission."
+          },
+          {
+            "term": "Watch (subscription)",
+            "explain": "A request telling a server which changes a client wants to receive. In Punctual, a watch can match just the beginning of an object's path."
+          },
+          {
+            "term": "Object path",
+            "explain": "A list of typed values identifying a changed object. Here it held a user identifier, conversation ID, chat title, status and turn ID."
+          },
+          {
+            "term": "Authentication vs authorisation",
+            "explain": "Authentication establishes who you are; authorisation decides what you may access. A session token may prove only that requests come from the same client, not that the client is signed in."
+          },
+          {
+            "term": "Pseudonymous identifier",
+            "explain": "A stable value that does not name a person but links their activity together. Linked records can reveal much more than any single one."
+          }
+        ],
+        "keyIdeas": [
+          "Removing the account filter from the watch request returned updates for other people's chats, and the same feed worked signed out with no cookies or OAuth token.",
+          "The proof of concept took four HTTP requests: open a session, open a WebChannel, register the watch and read the stream.",
+          "Punctual did have access checks: signed-out requests for private objects failed with [16] UNAUTHENTICATED, but Gemini's per-user notifications had their owner set to is_public.",
+          "The chat title, generated from the prompt, was in the object path itself and was already present while the task was in_progress.",
+          "A stable pseudonymous first path value allowed several titles to be linked to one user, although full prompts and Gemini's replies were not exposed.",
+          "In a signed-out retest on Nov 28, the watch was still accepted but no conversation events arrived, so an accepted subscription alone did not indicate a leak.",
+          "The issue was reported on Sep 7, 2026 and marked fixed on Nov 19; the $31,337 reward was confirmed on Dec 3."
+        ],
+        "seniorLens": "The core mistake was publishing per-user events with a public owner: the user ID in the path narrowed what a client received, but it was a client-chosen filter, not a security boundary. Punctual's check worked for private objects but did not protect events marked public, which argues for private-by-default topics and review of every public one. Putting the title in the path made things worse, because routing keys should carry opaque IDs, with sensitive content fetched through an authorised read. The regression test point is the most valuable: silence for an attacker may just mean delivery is broken, so the test must also show the owner receiving the event. The author does not know what Google changed internally, and the write-up does not say how long the feed was exposed or how many users were affected. Nov 19 is when the bug was marked fixed, so it does not establish exactly when the leak stopped.",
+        "whyItMatters": "Real-time channels can leak data even when the underlying service has working access checks, and short metadata such as titles becomes revealing once linked to one user. It is a clear case of access control existing but not being applied to the events that needed it.",
+        "forYou": "Audit your WebSocket, SSE and pub/sub code: derive the allowed scope from the authenticated session on the server, and never trust a user ID or topic sent by the client. Keep event payloads and topic names to opaque IDs and status, then let the client fetch details through an authorised endpoint. Write a three-client test in which the owner receives the event while another account and a signed-out client do not.",
+        "questions": [
+          "Why did having the user ID in the object path fail to protect the events?",
+          "Why must a regression test for this bug include the chat owner's client?"
+        ],
+        "tags": [
+          "security",
+          "access-control",
+          "real-time",
+          "privacy"
+        ],
+        "verifyNotes": "Reworded the core mistake as the is_public owner setting, since the source does not say what Google's developers assumed; removed the unsupported claim that the feature 'looked correct'; replaced 'main read path is protected' with the access checks the source actually shows; added the Nov 28 signed-out retest date and the Dec 3 reward confirmation; aligned the tldr with the source's owner and path-matching wording.",
+        "kind": "deep",
+        "title": "I got a live feed of everyone's Gemini chat titles",
+        "source": "Hacker News",
+        "url": "https://paul.koeck.dev/writeups/gemini-chat-titles",
+        "track": "general",
+        "publishedAt": "2026-12-20T19:52:05.000Z",
+        "minutes": 8,
+        "whySelected": "A reported exposure of other users' Gemini chat titles, useful for thinking about data isolation and access control in a large product."
+      },
+      {
+        "id": "5461152841",
+        "tldr": "The author of a multiplayer game built on a custom C23 engine made a small Protobuf-like system: annotated C structs in a header are parsed by a Python script, which generates the serialization and deserialization code. It relies on C23 custom attributes, a simplified msgpack format called simplepack, and 64-bit FNV-1a hashes as message type IDs.",
+        "beforeYouRead": [
+          {
+            "term": "Serialization / deserialization",
+            "explain": "Turning in-memory data into bytes that can be sent or stored, and turning those bytes back into data structures."
+          },
+          {
+            "term": "Protocol Buffers (protobuf)",
+            "explain": "A data specification language used to generate serialization and deserialization code in many languages, such as C++, Go and Python."
+          },
+          {
+            "term": "msgpack",
+            "explain": "A binary format for JSON-like data such as maps, arrays, strings and numbers. The author's simplepack is a simplified version of it."
+          },
+          {
+            "term": "C23 attributes",
+            "explain": "Metadata written as [[...]] in C code. Prefixed attributes such as gnu::hot are implementation defined, and the standard says unknown attributes are to be ignored without causing an error."
+          },
+          {
+            "term": "FNV-1a",
+            "explain": "A simple, fast, non-cryptographic hash function. Here it turns a message name into a 64-bit identifier."
+          },
+          {
+            "term": "Arena allocator",
+            "explain": "A memory strategy where many allocations come from one region and are freed together, which makes lifetimes easier to manage."
+          },
+          {
+            "term": "Tree Sitter",
+            "explain": "A parsing library that turns source code into a syntax tree that programs can inspect."
+          }
+        ],
+        "keyIdeas": [
+          "The C header is the schema. Structs are annotated with [[proto::request(\"lobby.create\")]] or [[proto::response(\"lobby.create\")]], so no separate schema language is needed.",
+          "Each message on the wire is a uint32 total size, a uint64 type ID, then a simplepack payload. The receiver reads 4 bytes, allocates a buffer, reads the message, and uses the type ID to pick the deserializer and handler.",
+          "Client messages are capped at 256 bytes and server messages at 16MB. With a maximum of 10k clients, the author puts the worst-case allocation from malicious clients at 2.5MB.",
+          "Type IDs are FNV-1a hashes of message names. The generator checks for collisions and checks that every request has a response with the same type identifier.",
+          "Structs are serialized as maps, and the generated code uses the field names as keys. Arrays need proto::array, proto::items and proto::count, and the count field must be Uint32 or the generator rejects it.",
+          "The generator is written in Python, using Tree Sitter for parsing and Jinja2 for templates. A regex first rewrites [[...]] to __attribute__(...) because Tree Sitter is not yet fully compliant with C23.",
+          "simplepack drops msgpack extensions, uses only 64-bit integers and floats, and treats strings and binaries as the same type.",
+          "The generated code, including parts that integrate with the author's network code, is emitted as a single-file header library."
+        ],
+        "seniorLens": "The strongest decision is one source of truth with checks at generation time: ID collisions, unpaired requests and wrong count types are caught before the game runs. The generated deserializer has gaps, though. It casts a Uint64 to Uint8 for max_players with no range check, so a client sending 256 would produce 0. If a later field fails validation, it returns false after display_name has already been copied, which is harmless with an arena but a possible leak with a general-purpose allocator. Schema evolution is not discussed: in the example every field is required, so a server that adds a request field in the same way would reject messages from older clients. Because field names are sent as strings, they also use up part of the 256-byte client limit. The 2.5MB figure covers message buffers only, not other per-connection costs, and it depends on checking the size prefix before allocating. The article does not cover encryption, although lobby passwords are message fields, and it gives no benchmarks or tests. Before relying on this design, I would add range checks, a versioning rule and fuzz tests for the deserializer.",
+        "whyItMatters": "It shows the main parts of a request/response message system in one short article: schema, generated code, framing, dispatch and input limits. That makes it easier to judge what a tool like Protobuf gives you and what a custom version leaves you to handle.",
+        "forYou": "The same pattern applies to web work: define a request or response type once, then generate the validators and clients from it so frontend and backend do not drift apart. Copy one habit from the article, which is capping message size, and add one its generated code lacks, which is range-checking numbers before narrowing them to a smaller type. As an exercise, write a small length-prefixed protocol, then add a new field and see what breaks for old clients.",
+        "questions": [
+          "What are the three parts of a message on the wire, and what does the receiver do with each?",
+          "Why can the author add custom proto:: attributes to C23 code without breaking compilation, and which compiler flag silences the warnings?"
+        ],
+        "tags": [
+          "serialization",
+          "code-generation",
+          "c23",
+          "networking"
+        ],
+        "verifyNotes": "tldr: the game is multiplayer and the engine is C23, so 'C23 multiplayer game engine' was reworded. keyIdeas: the single-file header library is the generated code, not simplepack, so it is now a separate point; clarified that field-name keys are seen in the generated code. seniorLens: narrowed the schema evolution claim to added request fields. whyItMatters: replaced 'RPC', which the source does not use, and 'code generation' with 'generated code', since the generator's own source is not shown. forYou: made clear that the article's code does not range-check. questions: removed the assumed gender of the author.",
+        "kind": "deep",
+        "title": "We have protobuf at home",
+        "source": "Lobsters",
+        "url": "https://linkdd.github.io/blog/posts/2026-12-20-we-have-protobuf-at-home/",
+        "track": "general",
+        "publishedAt": "2026-12-20T21:15:44.000Z",
+        "minutes": 9,
+        "whySelected": "Appears to discuss an in-house alternative to protobuf, a good route into serialisation and schema design trade-offs."
+      },
+      {
+        "id": "b34e890b7d",
+        "tldr": "This is a short link post by Simon Willison pointing to a behind-the-scenes look at how datasette.io and the Datasette Advent calendar are built on top of Datasette itself. The linked piece also covers how the video transcript pages are constructed using MacWhisper and Claude Code.",
+        "beforeYouRead": [
+          {
+            "term": "Datasette",
+            "explain": "An open source tool for exploring and publishing data held in SQLite databases through a web interface and API."
+          },
+          {
+            "term": "SQLite",
+            "explain": "A relational database that runs inside the application process and stores its data in a file, with no separate database server."
+          },
+          {
+            "term": "Baked Data",
+            "explain": "An architectural pattern in which a read-only copy of the data is deployed together with the application code. The post lists it under 'See also' but does not explain it."
+          },
+          {
+            "term": "MacWhisper",
+            "explain": "A Mac application that transcribes audio and video to text."
+          },
+          {
+            "term": "Claude Code",
+            "explain": "Anthropic's coding agent, which can read and edit files and run commands."
+          }
+        ],
+        "keyIdeas": [
+          "datasette.io runs on top of Datasette.",
+          "The new Datasette Advent calendar is also built on top of Datasette, and the linked piece explains how it works.",
+          "Video transcript pages are constructed using MacWhisper and Claude Code.",
+          "The post points to the Baked Data architectural pattern as related reading.",
+          "The post also points to the simonw/datasette.io repository on GitHub.",
+          "This is day 19 of the Datasette Advent 2026 series. Neighbouring entries cover Enrichments (day 16), Datasette Paper for collaborative markdown documents (day 17), searching open data portals and importing data (day 18) and the <datasette-lite> Web Component (day 20)."
+        ],
+        "seniorLens": "The source text is only a pointer, so it gives no architecture details, performance figures or trade-offs; those have to come from the linked piece and the repository. Running a project's website on the project itself is a useful test because the maintainers can meet its limits early, but one site does not show how the tool behaves under other workloads. When reading the linked material, look for how data gets updated, what a content change requires in terms of deployment, and where the approach stops fitting, such as frequent user writes. For the transcript pages, check whether anyone reviews the output for errors, since the post does not say.",
+        "whyItMatters": "It leads to a real site built on the tool it documents, with a GitHub repository to look through. That can be more useful for study than a toy example.",
+        "forYou": "Read the simonw/datasette.io repository alongside the Baked Data material and try to trace how one page gets from stored data to HTML. Then consider whether a mostly read-only project of yours, such as a docs site or catalogue, needs a separate database server at all.",
+        "questions": [
+          "What are datasette.io and the Advent calendar built on top of?",
+          "Which two tools are used to construct the video transcript pages?"
+        ],
+        "tags": [
+          "datasette",
+          "sqlite",
+          "baked-data",
+          "architecture"
+        ],
+        "verifyNotes": "tldr, keyIdeas and questions: added that the Advent calendar is also built on Datasette, as the title states. beforeYouRead and forYou: the source names the Baked Data pattern under 'See also' and does not call it an article, so that wording was changed. keyIdeas: removed the unsupported claim that the implementation can be read directly from the repository, and made the day 17 and day 18 descriptions match their titles. seniorLens and whyItMatters: softened claims the source does not support.",
+        "kind": "deep",
+        "title": "How datasette.io (and the Datasette advent calendar) are built on top of Datasette (Advent Day 19)",
+        "source": "Simon Willison",
+        "url": "https://simonwillison.net/2026/Dec/19/datasette-io/",
+        "track": "ai",
+        "publishedAt": "2026-12-19T23:56:01.000Z",
+        "minutes": 2,
+        "whySelected": "A behind-the-scenes explanation of how datasette.io runs on Datasette itself, showing a real site's architecture."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "6d89e8592c",
+        "tldr": "TypeScript 7.1 adds Content Mappers, a first-party plugin system in which tsc and the editor send non-TS files (.sql, .toml, .vue) to an external process over JSON-RPC on stdio and get back a virtual TypeScript module. Mappers can also return diagnostics and span mappings, so errors, hover, go-to-definition and rename work inside the original file.",
+        "keyIdea": "Content Mappers cover type checking only: TypeScript emits no JS for mapped files, so you still need a bundler plugin or Node --import loader. In practice, one package ships both the mapper and the runtime plugin on the same parser so types and runtime don't drift.",
+        "whyItMatters": "It can replace codegen watchers (stale outputs, merge conflicts, CI drift) and wrapper compilers such as vue-tsc, at the cost of running external code, which the CLI gates behind --runExternalCode and VS Code gates behind workspace trust.",
+        "tags": [
+          "typescript",
+          "tooling",
+          "compilers"
+        ],
+        "verifyNotes": "keyIdea: replaced 'ideally built on the same parser' with the source's statement that in practice one package ships both on the same parser.",
+        "kind": "quick",
+        "title": "TypeScript's new Content Mapper API is a big deal",
+        "source": "Hacker News",
+        "url": "https://colinhacks.com/essays/typescript-content-mappers",
+        "track": "general",
+        "publishedAt": "2026-12-20T07:48:49.000Z",
+        "minutes": 11,
+        "whySelected": "A new TypeScript API that drew strong developer interest and is directly relevant to daily frontend and tooling work."
+      },
+      {
+        "id": "6fd4ea6546",
+        "tldr": "With OpenSSH 10.6 or later, GitLab.com connections can use post-quantum algorithms for all three public-key parts of SSH: key exchange (mlkem768x25519-sha256), host key and user key (both ssh-mldsa44-ed25519). Key exchange is probably post-quantum already because OpenSSH 10.0 and later default to it, but the host key and user key need manual setup.",
+        "keyIdea": "Each algorithm is a hybrid of a post-quantum and a classical scheme, so an attacker must break both; however, OpenSSH still picks a classical host key and your existing key by default, so you must set the preference in ~/.ssh/config and verify it with ssh -v.",
+        "whyItMatters": "Key exchange protects sessions recorded today from being decrypted later, while post-quantum user keys stop a future quantum attacker from deriving your private key from the public key GitLab publishes and pushing code as you.",
+        "tags": [
+          "security",
+          "ssh",
+          "cryptography"
+        ],
+        "verifyNotes": "clean",
+        "kind": "quick",
+        "title": "Gitlab.com now supports post-quantum SSH keys",
+        "source": "Hacker News",
+        "url": "https://about.gitlab.com/blog/gitlabcom-now-supports-post-quantum-ssh/",
+        "track": "general",
+        "publishedAt": "2026-12-19T03:32:27.000Z",
+        "minutes": 8,
+        "whySelected": "Shows post-quantum cryptography reaching an everyday developer tool, SSH keys on GitLab.com."
+      },
+      {
+        "id": "218b595a5d",
+        "tldr": "Supergif is a GIF encoder written from scratch in Rust that uses the cost of compressing each pixel to guide colour choices while staying within the standard GIF89a format. Across 11 benchmark clips at comparable measured quality, its total file size was an estimated 25.8% smaller than gifski's, 30.7% smaller than FFmpeg's and 32.2% smaller than that of FFmpeg plus gifsicle --lossy=80.",
+        "keyIdea": "Making colour decisions with compression cost in mind, by favouring pixel patterns the compressor already stores efficiently, reduces file size without changing the format.",
+        "whyItMatters": "It produces smaller standard GIFs with a --rate setting to trade detail for size, but it keeps the whole video in memory while encoding, so the project advises starting with a short clip.",
+        "tags": [
+          "compression",
+          "rust",
+          "media"
+        ],
+        "verifyNotes": "tldr: marked the savings as estimates of total file size, as the source describes them. whyItMatters: removed 'single' before --rate, which the source does not say.",
+        "kind": "quick",
+        "title": "Show HN: Supergif – Rethinking GIF compression 38 years later",
+        "source": "Hacker News",
+        "url": "https://github.com/jordanful/supergif",
+        "track": "general",
+        "publishedAt": "2026-12-18T13:13:40.000Z",
+        "minutes": 2,
+        "whySelected": "A project that rethinks GIF compression, a compact way to learn about encoding limits and format compatibility."
+      },
+      {
+        "id": "28cf958efb",
+        "tldr": "Discord released Phoenix, a Rust rewrite of its clients that it says offers significantly improved performance, to Nitro Early Access on December 10th as an opt-in now rolling out to Desktop, iOS and Android. It also began pre-compressing Wasm assets before serving where possible, alongside a search bar for Channel Permission Overrides and many bug fixes.",
+        "keyIdea": "Pre-compressing Wasm assets before serving cut average network fetch time by about 30% and bits transmitted by around 18% for that relatively small subset of assets.",
+        "whyItMatters": "It shows a measurable delivery gain from changing how assets are served, and a Rust client rewrite being offered to Nitro users as an opt-in.",
+        "tags": [
+          "performance",
+          "webassembly",
+          "rust"
+        ],
+        "verifyNotes": "tldr: added Discord's performance claim, noted that the rollout is in progress, and changed 'UI fixes' to 'bug fixes'. whyItMatters: removed the unsupported 'full' and replaced 'released first to an opt-in group' with the stated Nitro opt-in.",
+        "kind": "quick",
+        "title": "Discord Patch Notes: December 14, 2026",
+        "source": "Discord Blog",
+        "url": "https://discord.com/blog/discord-patch-notes-december-14-2026",
+        "track": "systems",
+        "publishedAt": "2026-12-14T00:00:00.000Z",
+        "minutes": 30,
+        "whySelected": "Covers the more technical fixes recently made in Discord, showing the kind of defects a large client application has to handle."
+      },
+      {
+        "id": "aafd7d4c31",
+        "tldr": "FLAME is a modified LAME MP3 encoder, optimised for podcasts and built into Forecast, and its documentation says it effectively matches LAME's 128k quality at 96k while still producing standard CBR MP3. It combines rate-distortion optimisation, exact Huffman costs and 48 frames of lookahead for bit reservoir allocation; the modifications and most of the documentation were written by AI.",
+        "keyIdea": "An encoder can improve a fixed format by spending bits better, but decoder behaviour limits what is safe: FLAME leaves scfsi scalefactor sharing off by default because it can cause loud bursts in FFmpeg and Chrome when decoding starts mid-stream, and mixed blocks off because Chrome's MP3 decoder renders them as full-scale bursts.",
+        "whyItMatters": "The project says the vast majority of major podcasts use 128k today, so moving to 96k could reduce bitrate at perceptually matched quality without requiring listeners to change players.",
+        "tags": [
+          "audio",
+          "compression",
+          "encoding"
+        ],
+        "verifyNotes": "tldr: attributed the quality claim to FLAME's documentation instead of the ambiguous 'whose authors'. keyIdea: separated the two decoder problems, since scfsi sharing affects FFmpeg and Chrome on mid-stream starts while mixed blocks affect Chrome's decoder.",
+        "kind": "quick",
+        "title": "FLAME: Modified LAME MP3 encoder",
+        "source": "Hacker News",
+        "url": "https://github.com/marcoarment/flame",
+        "track": "general",
+        "publishedAt": "2026-12-18T01:47:45.000Z",
+        "minutes": 10,
+        "whySelected": "A modified LAME MP3 encoder, offering a short look at changing a mature and widely used codec implementation."
+      },
+      {
+        "id": "a4c4188475",
+        "tldr": "Will Larson describes three expectations his engineering leadership team at Imprint aligned on for what makes a good engineer: alignment (acting in step with others on approach and priorities), judgment (fitting your approach to reality, constraints and strategy), and scale (applying both to a broader set of opportunities). Early-career engineers should practise the first two through draft priority lists, practice RFCs, prolonged deep dives and long-running side projects, and leave scaling through agents, loops or higher-leverage problems until last.",
+        "keyIdea": "Do not scale before you have alignment and judgment, because doing more low-alignment or low-judgment work is net negative.",
+        "whyItMatters": "Larson argues that when it is possible to move very quickly, being quick and aligned is incredibly impactful, while being quick and unaligned is incredibly destructive, and people who are poor at alignment are a continual drain on their colleagues.",
+        "tags": [
+          "career",
+          "engineering-judgment",
+          "ai"
+        ],
+        "verifyNotes": "Named Imprint; replaced 'in that order' because the source only says scale comes last; changed 'producing' to 'doing'; removed the unsupported inference that practising judgment matters even where AI could do the work (that came from the attendee's question) and restated the alignment claim to match the source.",
+        "kind": "quick",
+        "title": "Has evaluating engineering performance changed in 2026?",
+        "source": "Will Larson",
+        "url": "https://lethain.com/eval-eng-perf-2026/",
+        "track": "career",
+        "publishedAt": "2026-12-20T13:00:00.000Z",
+        "minutes": 5,
+        "whySelected": "An experienced engineering leader asks whether performance evaluation has changed in 2026, which is useful for career judgement."
+      },
+      {
+        "id": "d1d09a2cb4",
+        "tldr": "Simon Willison released a datasette-lite npm package that turns Datasette Lite, which runs Datasette entirely in the browser using Pyodide (Python compiled to WebAssembly), into a reusable Web Component (a custom HTML element). It can be installed with npm or loaded from a CDN, and a configuration tool generates copy-paste HTML that loads it from UNPKG and displays your own data.",
+        "keyIdea": "Packaging a browser-only WebAssembly application as a custom HTML element turns a convoluted self-hosting process into an npm install or a pasted HTML snippet.",
+        "whyItMatters": "You can embed Datasette in any web application and have it run entirely in the browser, where self-hosting Datasette Lite was previously undocumented and convoluted.",
+        "tags": [
+          "web-components",
+          "webassembly",
+          "datasette"
+        ],
+        "verifyNotes": "clean",
+        "kind": "quick",
+        "title": "The Web Component (Datasette Advent Day 20)",
+        "source": "Simon Willison",
+        "url": "https://simonwillison.net/2026/Dec/20/datasette-lite-web-component/",
+        "track": "ai",
+        "publishedAt": "2026-12-20T22:50:17.000Z",
+        "minutes": 2,
+        "whySelected": "Packages Datasette Lite, which runs in the browser through Pyodide and WebAssembly, as a reusable Web Component."
+      },
+      {
+        "id": "41ab887a04",
+        "tldr": "Mighty Pro is a $199 pre-order board measuring 33 × 36 mm (estimated to ship Q1 2027) that streams synchronised 1280×800 global shutter colour video (up to 30 fps), 54×42 direct Time-of-Flight LiDAR depth (under 5 cm to 9 m, up to 30 fps) and 60 Hz 6DoF pose from onboard visual-inertial odometry (position and orientation estimated from camera and motion sensor data). Dense metric depth at up to 1280×800 is not produced on the board: it is reconstructed offline or on a host by combining the RGB and LiDAR streams with relative depth models.",
+        "keyIdea": "The live depth stream is only 54×42 zones; the figure of up to 1280×800 depth comes from off-device post-processing, so do not plan on it as an onboard real-time output.",
+        "whyItMatters": "Compared with the $89 Mighty V1, whose depth sensing is monocular visual-inertial odometry only, the Pro adds directly measured metric distance that the maker says works on textureless surfaces and in low light, and it is aimed at indoor drones, obstacle avoidance and robot wrists.",
+        "tags": [
+          "robotics",
+          "lidar",
+          "computer-vision"
+        ],
+        "verifyNotes": "Changed dense depth from 1280×800 to 'up to 1280×800'; added the estimated Q1 2027 ship date; clarified that the V1's 'monocular VIO only' refers to depth sensing; attributed the low-light and textureless-surface claim to the maker.",
+        "kind": "quick",
+        "title": "Show HN: Tiny Camera with Lidar and SLAM for drones and robots",
+        "source": "Hacker News",
+        "url": "https://mightycamera.com/pro",
+        "track": "general",
+        "publishedAt": "2026-12-17T17:41:40.000Z",
+        "minutes": 3,
+        "whySelected": "A small camera with lidar and SLAM (building a map while tracking position) adds embedded and robotics breadth."
+      },
+      {
+        "id": "d78bbcf7d2",
+        "tldr": "Google researchers, whose employer is the company bound by the mandate, report that the European Commission's prescribed anonymisation for sharing search data under the Digital Markets Act is insufficient, leaving 91.8% of search events to be shared with verbatim query text. They identify four compounding attack surfaces: queries that directly identify users, inferences from queries and metadata, linking queries from the same user, and joining with external datasets.",
+        "keyIdea": "Checking that each word and personal information string appeared in searches from at least 50 signed-in users over the prior 13 months does not make a query safe: a sensitive query made of common words, such as \"leukemia treatment stage 2\", passes unchanged, and so can some ordinary people's full names.",
+        "whyItMatters": "Google's analysis found that more than 2.8 billion distinct queries containing detected personal information would be shared over 30 days, and it says modern AI makes many of the attacks simple and cheap.",
+        "tags": [
+          "privacy",
+          "anonymization",
+          "security"
+        ],
+        "verifyNotes": "Replaced the keyIdea claim that a combination of common terms can identify someone, which the source does not state directly, with the source's own examples (the leukemia query and full names passing the threshold).",
+        "kind": "quick",
+        "title": "Why Europe’s search data sharing mandate puts users’ privacy at risk",
+        "source": "Google Research",
+        "url": "https://research.google/blog/why-europes-search-data-sharing-mandate-puts-users-privacy-at-risk/",
+        "track": "ai",
+        "publishedAt": "2026-12-18T22:05:00.000Z",
+        "minutes": 13,
+        "whySelected": "Google's argument about privacy risk in mandated search data sharing, worth reading critically because Google is an interested party."
+      },
+      {
+        "id": "e12789285a",
+        "tldr": "The author argues that instant lookup through ChatGPT or Google does not replace long-term memory, because working memory (what you are consciously thinking about) tries long-term memory first and stored knowledge speeds up thinking and problem solving. Good memorisation comes from understanding and connecting ideas, whereas rote learning is one of the least effective methods.",
+        "keyIdea": "Knowledge is stored as a web, so the more you already know, the faster you learn and the more easily new information connects to it.",
+        "whyItMatters": "The author argues that thinking and knowledge are not separate, so offloading facts to a tool impairs your thinking skills, and you should commit to memory whatever is important to you, whether for work, hobbies or its own sake.",
+        "tags": [
+          "learning",
+          "memory",
+          "ai"
+        ],
+        "verifyNotes": "Changed 'understand' to 'know' in keyIdea to match the source; simplified the rote learning claim to the source's wording; changed 'ability to think' to 'thinking skills'; expanded 'including your work' to the source's full list.",
+        "kind": "quick",
+        "title": "We Still Need to Memorise",
+        "source": "Hacker News",
+        "url": "https://www.dcaulfield.com/memorisation-chatgpt",
+        "track": "general",
+        "publishedAt": "2026-12-18T00:31:00.000Z",
+        "minutes": 5,
+        "whySelected": "Argues that memorising still matters, a relevant question for an engineer trying to build deep knowledge."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "2bce7c1a02",
+        "tldr": "Hugging Face trained one LoRA adapter (small trainable weights on a frozen base model) with reinforcement learning inside the Pi coding agent, covering the low, high and xhigh reasoning levels of Qwen4-35B-A3B. On SWE-bench Pro Hard, the adapter at high uses 21% fewer output tokens per solved attempt than the base model at low, while matching the base model's 69.3% solve rate at high.",
+        "keyIdea": "With Qwen4-35B-A3B, gains at one reasoning level did not reliably transfer to the others, possibly because the chat template changes the effort instruction in the system prompt, so an adapter trained at one effort sees only one version of it.",
+        "whyItMatters": "If you tune a model for an agent, train and evaluate it at every effort level you plan to serve, and measure tokens per solved task alongside solve rate.",
+        "tags": [
+          "ai",
+          "reinforcement-learning",
+          "coding-agents"
+        ],
+        "verifyNotes": "keyIdea: changed 'Efficiency gains' to 'gains', since the source does not limit the finding to efficiency, and tied the finding to Qwen4-35B-A3B.",
+        "kind": "ai",
+        "title": "The finest Qwen4 harness adapters: a single LoRA adapter for efficient agentic coding at every reasoning level",
+        "source": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/qwen4-harness-adapters",
+        "track": "ai",
+        "publishedAt": "2026-12-18T00:00:00.000Z",
+        "minutes": 20,
+        "whySelected": "Describes a single LoRA adapter (a small set of added trained weights) for agentic coding across reasoning levels, a concrete fine-tuning topic."
+      },
+      {
+        "id": "f4110be563",
+        "tldr": "Granite Switch 4.1.2 retrains its Decision adapter to rank the right option first and give calibrated probabilities (ones that match the model's actual confidence), lifting the 8B LoRA from 48.2 to 64.4 on the Jev Decision Index. It also offers query clarification, answerability checks, hallucination detection and citation generation through an MCP server, so any model with tool calling can use them.",
+        "keyIdea": "Narrow, repeated decisions such as routing may be able to move from a frontier model to a small model with composed adapters: in an AskIBM lab test, a full turn with three adapters took 3.65 seconds at the median, against 8.5 seconds for the Claude Sonnet 5 routing call alone.",
+        "whyItMatters": "The Claude routing call is the highest fixed cost in every AskIBM chat, but the trade-off needs checking: the router adapter, fine-tuned from an early version of the Decision adapter, matched Claude's answer-or-route call on 85% of 1,000 unseen real turns, which measures agreement with Claude rather than correctness.",
+        "tags": [
+          "ai",
+          "model-routing",
+          "mcp"
+        ],
+        "verifyNotes": "tldr: corrected 'citation checks' to 'citation generation'. keyIdea: softened 'can move' to 'may be able to move', since the evidence is a lab test and Claude still does the routing today. whyItMatters: specified that the cost is the Claude routing call, and added that the router was fine-tuned from an early version of the Decision adapter and tested on real turns.",
+        "kind": "ai",
+        "title": "Granite Switch 4.1.2: Augmenting Frontier Models with Granite Switch",
+        "source": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/ibm-granite/granite-switch-4-1-2",
+        "track": "ai",
+        "publishedAt": "2026-12-17T17:52:43.000Z",
+        "minutes": 5,
+        "whySelected": "Covers using Granite Switch to augment frontier models, relevant to designing systems that combine more than one model."
+      },
+      {
+        "id": "43c0f01b1d",
+        "tldr": "An eval in GitHub Copilot Evals runs a Copilot skill on sample inputs and compares the results with what you expect. For a new skill, the guide's order is to define the job and success criteria, create an empty skill, write the eval, and only then write the skill's instructions.",
+        "keyIdea": "Write the eval before a new skill's instructions, with criteria specific enough to pass or fail by inspection, such as \"Fits in five bullets or fewer\" instead of \"Keep it short.\"",
+        "whyItMatters": "Criteria that only repeat an existing skill's instructions can miss what the skill leaves out, so start from the result you need and include a real input where you had to correct the output.",
+        "tags": [
+          "ai",
+          "evals",
+          "developer-tools"
+        ],
+        "verifyNotes": "tldr: named GitHub Copilot Evals. tldr and keyIdea: limited the empty-skill, eval-first order to new skills, since existing skills already have instructions.",
+        "kind": "ai",
+        "title": "How to use evals to make GitHub Copilot more effective",
+        "source": "GitHub Engineering",
+        "url": "https://blog.github.com/ai-and-ml/github-copilot/how-to-use-evals-to-make-github-copilot-more-effective/",
+        "track": "systems",
+        "publishedAt": "2026-12-16T17:31:44.000Z",
+        "minutes": 12,
+        "whySelected": "A step-by-step guide to using evals to build and improve Copilot skills, which applies directly to daily work."
+      },
+      {
+        "id": "601dff1d24",
+        "tldr": "Running agents at scale needs a platform around the harness (the program that loops the model and runs its tools), because a company cannot watch thousands of agents choose their own steps. Using Microsoft's platform as the example, the article describes four layers: a sandbox for execution, a network layer that checks tool calls, a database built for bursty agent writes, and an improvement loop.",
+        "keyIdea": "At scale, most of the work happens in the platform around the agents, which must contain them, limit their tool access, save their work reliably and correct them when they go off track.",
+        "whyItMatters": "Tools and model-written code run with the full access of the account the agent runs under, usually the user's own, so one hidden line in the input can lead to leaked data if nothing contains the agent.",
+        "tags": [
+          "ai-agents",
+          "system-design",
+          "security"
+        ],
+        "verifyNotes": "tldr: named Microsoft's platform as the article's subject. keyIdea: changed 'most of the engineering work is' to the source's 'most of the work happens'. whyItMatters: clarified that the account is usually the user's own.",
+        "kind": "ai",
+        "title": "Inside Microsoft’s AI Agent Platform",
+        "source": "ByteByteGo",
+        "url": "https://blog.bytebytego.com/p/inside-microsofts-ai-agent-platform",
+        "track": "systems",
+        "publishedAt": "2026-12-15T16:30:50.000Z",
+        "minutes": 22,
+        "whySelected": "A look inside Microsoft's AI agent platform, useful for seeing how a large vendor structures agent infrastructure."
+      },
+      {
+        "id": "3aeade938f",
+        "tldr": "GPT-Live-1.2 extends OpenAI's full-duplex audio architecture (listening and speaking at the same time) to live video, and it is available in the OpenAI API and as the default voice model for ChatGPT Plus, Pro, Business and Enterprise users. OpenAI reports that it scored higher than or tied every other model it evaluated on 4 of 5 video benchmarks, and scored higher than every other model on 4 of 5 voice benchmarks.",
+        "keyIdea": "The live model continuously processes speech and video frames while deciding when to speak and when to delegate more complex reasoning to frontier models.",
+        "whyItMatters": "Developers can build agents that hear, speak and see at once, and can use the speech_eagerness parameter to trade faster exchanges against giving users more time to pause and think.",
+        "tags": [
+          "ai",
+          "voice-agents",
+          "real-time"
+        ],
+        "verifyNotes": "tldr: replaced the vague 'available in ChatGPT' with the plans that get GPT-Live-1.2 by default (Free and Go default to GPT-Live-1.2 Quip). keyIdea: removed the claim about separating real-time interaction from heavier reasoning, which the source does not state.",
+        "kind": "ai",
+        "title": "Introducing GPT-Live-1.2 with full-duplex video",
+        "source": "OpenAI News",
+        "url": "https://openai.com/index/introducing-gpt-live-1-2",
+        "track": "ai",
+        "publishedAt": "2026-12-18T08:00:00.000Z",
+        "minutes": 10,
+        "whySelected": "Introduces full-duplex video in ChatGPT and the OpenAI API, a new interaction model for developers building real-time applications."
+      }
+    ],
+    "concept": {
+      "track": "Backend",
+      "title": "Idempotency, Retries and the Exactly-Once Illusion",
+      "minutes": 14,
+      "intro": "A client sends POST /payments and the connection times out after 10 seconds. Did the payment happen? The client cannot know: the request may have been lost, the server may have crashed halfway, or the work may have succeeded and only the response was lost. If the client gives up, you may lose a payment. If it retries, you may charge twice. Every networked system has this problem: HTTP APIs, queue consumers, webhooks, cron jobs and mobile apps on poor connections. The practical answer is to retry safely, which means making repeated attempts produce one effect. This lesson covers how to do that, where it breaks, and what vendors mean when they say 'exactly-once'.",
+      "sections": [
+        {
+          "heading": "The ambiguous timeout and delivery guarantees",
+          "body": "A timeout tells you only that you did not receive an answer in time. It says nothing about whether the work was done. No protocol removes this uncertainty completely: the last message in any exchange can always be lost, and its sender cannot tell.\n\nThis leaves two basic delivery choices. At-most-once means send and never retry: no duplicates, but possible loss. At-least-once means retry until acknowledged: no loss while retries continue and the message is durably stored, but possible duplicates. Losing a metrics sample is usually fine, so at-most-once can suit it. Losing an order is not, so most business systems choose at-least-once.\n\nExactly-once delivery over an unreliable network is not achievable in the general case. What you can build is exactly-once effect, often called 'effectively once': at-least-once delivery plus processing that recognises or tolerates duplicates. Duplicates still arrive, but they do not change the outcome."
+        },
+        {
+          "heading": "What idempotency really means",
+          "body": "An operation is idempotent if performing it several times has the same intended effect on state as performing it once. 'SET status = shipped' is naturally idempotent. 'balance = balance - 50' is not. In HTTP semantics, GET, HEAD, PUT and DELETE are defined as idempotent, while POST and PATCH are not guaranteed to be. That is a contract your code must honour, not something the framework enforces.\n\nThe response does not have to be identical. A first DELETE may return 204 and a second 404, yet the operation is still idempotent because the resource is gone either way.\n\nIdempotent does not mean safe under reordering. Suppose 'set address = A' times out, the user then sets address = B, and a delayed retry of A arrives. Each write is idempotent, but the final state is wrong. Protect against this with a version number or conditional write, such as UPDATE ... WHERE id = 7 AND version = 12, and reject the request if no row matches.\n\nWhere possible, prefer designs that are naturally idempotent. Recording a ledger entry with a unique transfer ID is easier to make safe than incrementing a balance, and it also gives you an audit trail."
+        },
+        {
+          "heading": "Idempotency keys done properly",
+          "body": "For operations such as creating a payment, the client generates a unique key, typically a UUID, once per user intent. It sends the same key on every retry. Generating a new key for each attempt defeats the whole mechanism. On mobile, persist the key before sending so that it survives an app restart.\n\nThe server stores the key under a unique constraint, scoped to the tenant or user, with a hash of the request, a status and the eventual response. The common bug is check-then-act: SELECT the key, find nothing, then do the work. Two concurrent requests can both pass the check. Instead, claim the key atomically with INSERT ... ON CONFLICT DO NOTHING and see whether a row was inserted. If the key exists and is complete, replay the stored response. If it is still in progress, return 409 or wait. If the request hash differs, reject it, commonly with 422, because the client has reused a key for a different operation.\n\nIf all the work is in one database, write the key and the business change in the same transaction. A crash then rolls back both. If you commit the key first and crash before the work, retries can be blocked forever. If you do the work first and crash before saving the key, retries duplicate it.\n\nChoose retention deliberately. Keys must outlive the longest possible retry, including offline clients and manual replays. At 100 writes per second, 24 hours of keys is 8.64 million rows; at roughly 1 KB each, that is about 8.6 GB before indexes. Partitioning by time makes expiry cheap, but in PostgreSQL a unique constraint on a partitioned table must include the partition key, so check that uniqueness still holds across partitions."
+        },
+        {
+          "heading": "Retries that do not cause an outage",
+          "body": "Retry only failures that may be temporary: connection errors, timeouts, 429, 503, and often 502 and 504. Do not blindly retry 400, 401, 403 or 422, because the same request will normally fail again. Respect the Retry-After header when it is present.\n\nUse exponential backoff with jitter, meaning a randomised delay. With full jitter, the wait is random(0, min(cap, base * 2^attempt)). With a 100 ms base, the upper bounds are 100, 200, 400 and 800 ms. Without jitter, clients that failed together retry together and hit the recovering service in waves.\n\nRetries multiply across layers. If three layers each make up to 3 attempts, one user action can cause 3 x 3 x 3 = 27 calls to the bottom service, exactly when it is struggling. Prefer retrying at one layer, usually the one that best understands the operation. Add a retry budget, for example limiting retries to 10% of normal requests, and a circuit breaker, which stops calls temporarily after repeated failures.\n\nSet an overall deadline as well as a per-attempt timeout. If the user's request expires after 2 seconds, three attempts of 1 second each cannot fit. Pass the remaining deadline downstream so that services do not keep working on answers nobody is waiting for."
+        },
+        {
+          "heading": "Queues, dual writes and the outbox",
+          "body": "A queue consumer usually processes a message and then acknowledges it. If it crashes between those steps, the message is delivered again. Acknowledging first only swaps duplication for loss. Duplicates also appear when processing outlasts a visibility timeout, the period during which a queue hides a message from other consumers. If the timeout is 30 seconds and the job takes 45, a second worker may start while the first is still running.\n\nThe consumer-side fix is an inbox table. In one transaction, insert the message ID under a unique constraint and apply the business change. If the insert conflicts, skip the work and acknowledge. Use a stable business or event ID, because a producer that publishes the same event twice may give each copy a different broker message ID.\n\nThe producer has a related problem, called a dual write. If you commit an order and then publish an event, a crash between the two loses the event. If you publish first, the database commit may fail. The transactional outbox fixes this by writing the order and an outbox row in one transaction. A relay later publishes the row. The relay can crash after publishing but before marking the row as sent, so it can still produce duplicates. Outbox and inbox therefore work as a pair."
+        },
+        {
+          "heading": "Where 'exactly-once' claims stop",
+          "body": "Exactly-once features are real, but they have boundaries. Kafka's idempotent producer prevents duplicates caused by the producer's internal retries. Kafka transactions can atomically commit output records and consumer offsets, giving exactly-once processing for read-process-write flows inside Kafka, provided downstream consumers use read_committed. They do not cover an email, a card charge or a write to an unrelated database made along the way. Similarly, SQS FIFO queues deduplicate sends within a 5-minute window; a resend with the same deduplication ID after that can be accepted as new.\n\nExternal side effects are the hardest part because you cannot include them in your database transaction. If the provider supports idempotency keys, derive a stable key from your own operation ID and pass it on every attempt. Record the intent before calling, and do not hold a database transaction open during the network call. If the result is unknown, mark it as unknown rather than failed, then query the provider or retry with the same key.\n\nSome providers offer neither idempotency keys nor a status lookup. You must then choose which failure is less harmful: a possible duplicate or a possible omission. A duplicate reminder email is usually tolerable; a duplicate bank transfer is not, so it should go to manual review.\n\nFor money, add reconciliation: a regular job that compares your records with the provider's and flags differences. What I would do differently from many first designs is build this at the start, along with metrics for duplicate hits, retry rate and operations stuck in progress. Deduplication has bugs too, and reconciliation is how you find them before customers do."
+        }
+      ],
+      "diagram": "Client          API               Database          Provider\n  |-- POST K1 -->|                    |                 |\n  |              |-- claim K1 ------->|                 |\n  |              |   (unique, commit) |                 |\n  |              |-- charge, key=op_9 ----------------->|\n  |              |<------------- success ---------------|\n  |              |-- save result ---->|                 |\n  |   X-- 200 ---|  (response lost)   |                 |\n  |              |                    |                 |\n  |-- POST K1 -->|  (retry, same key) |                 |\n  |              |-- claim K1 ------->|                 |\n  |              |<- exists, complete-|                 |\n  |<- saved 200 -|                    |   (no 2nd charge)\n\nCrash before 'save result'? Recover by querying the provider\nor retrying with the same key, op_9.",
+      "commonMistakes": [
+        "Generating a new idempotency key for each retry instead of one key per user intent, so the server sees every attempt as a new operation.",
+        "Checking whether a key exists and then doing the work in a separate step. Concurrent requests can both pass the check; use an atomic insert backed by a unique constraint.",
+        "Treating a timeout as a failure. The operation may have succeeded, so record the outcome as unknown and resolve it with a status lookup or a retry using the same key.",
+        "Adding retries at every layer without jitter, budgets or deadlines, which turns a brief slowdown into a retry storm."
+      ],
+      "interviewQuestions": [
+        "Design a payment endpoint that is safe to retry. What happens if the server crashes after the provider charges the card but before you save the result? Hint: persist the intent first, pass a stable key to the provider, and recover unknown states through lookup and reconciliation.",
+        "Your team says Kafka exactly-once semantics mean consumers do not need to be idempotent. Do you agree? Hint: the guarantee covers Kafka reads, writes and offsets, not external databases, emails or API calls.",
+        "A downstream service slows down and its traffic suddenly triples. What do you suspect and how do you fix it? Hint: look for timeout-driven retries across layers, then discuss single-layer retries, jitter, budgets, circuit breakers and deadlines."
+      ],
+      "questions": [
+        "Why is exactly-once effect achievable in practice when exactly-once delivery over an unreliable network is not, in general?",
+        "Why should the idempotency key and the business change be written in the same database transaction, and what goes wrong with each of the two alternative orderings?",
+        "What problem does the transactional outbox solve, and why does the consumer still need to handle duplicates?"
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "leftover",
+        "level": "basic",
+        "pos": "adj/noun",
+        "ipa": "/ˈleftˌoʊvər/",
+        "syllables": "left-o-ver",
+        "meaning": "remaining after the rest has been used, finished or removed",
+        "examples": [
+          "There is some leftover debug code in this file, so please remove it before merging.",
+          "We had leftover pasta for lunch."
+        ],
+        "synonyms": [
+          "remaining",
+          "unused",
+          "surplus"
+        ],
+        "commonMistake": "The adjective and noun are one word ('leftover code', 'leftovers'), but the verb phrase is two words: 'some food was left over'.",
+        "etymology": "From 'left' (past participle of 'leave') + 'over'.",
+        "tier": "everyday words"
+      },
+      {
+        "word": "look forward to",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/lʊk ˈfɔːrwərd tə/",
+        "syllables": "look for-ward to",
+        "meaning": "to feel pleased and excited about something that is going to happen",
+        "examples": [
+          "I look forward to discussing the design with your team on Thursday.",
+          "She is looking forward to a quiet weekend at home."
+        ],
+        "synonyms": [
+          "anticipate",
+          "be excited about"
+        ],
+        "commonMistake": "Use a noun or an -ing form after 'to': say 'I look forward to meeting you', not 'I look forward to meet you'.",
+        "etymology": "From 'look' + 'forward', picturing the future as lying ahead of you.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "mismatch",
+        "level": "basic",
+        "pos": "noun",
+        "ipa": "/ˈmɪsmætʃ/",
+        "syllables": "mis-match",
+        "meaning": "a situation where two things do not fit together or agree",
+        "examples": [
+          "The build failed because of a version mismatch between the two libraries.",
+          "There was a mismatch between what the advert promised and what we received."
+        ],
+        "synonyms": [
+          "inconsistency",
+          "incompatibility",
+          "disparity"
+        ],
+        "commonMistake": "Say 'a mismatch between A and B', not 'a mismatch of A with B'.",
+        "etymology": "From the prefix 'mis-' (wrongly) + 'match'.",
+        "tier": "tech-adjacent English"
+      },
+      {
+        "word": "expedite",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈekspədaɪt/",
+        "syllables": "ex-pe-dite",
+        "meaning": "to make a process happen more quickly",
+        "examples": [
+          "Could you expedite the security review so we can release on Friday?",
+          "I paid extra to expedite my passport renewal."
+        ],
+        "synonyms": [
+          "speed up",
+          "accelerate",
+          "hasten"
+        ],
+        "commonMistake": "You expedite a process or request, not a person: say 'expedite the approval', not 'expedite the manager'.",
+        "etymology": "From Latin 'expedire', 'to free the feet', hence to remove obstacles.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "defer to",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/dɪˈfɜːr tə/",
+        "syllables": "de-fer to",
+        "meaning": "to accept someone else's judgment because they have more knowledge or authority",
+        "examples": [
+          "I'll defer to Priya on the database design, since she knows it best.",
+          "When it comes to cooking, I defer to my sister."
+        ],
+        "synonyms": [
+          "yield to",
+          "bow to",
+          "go along with"
+        ],
+        "commonMistake": "Do not confuse it with 'defer', meaning to postpone: 'defer the decision' delays it, while 'defer to Sam' lets Sam decide.",
+        "etymology": "From Latin 'deferre', 'to carry down or away', via French 'déférer'.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "play devil's advocate",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/pleɪ ˌdevəlz ˈædvəkət/",
+        "syllables": "play dev-il's ad-vo-cate",
+        "meaning": "to argue against an idea in order to test it, even if you do not disagree with it",
+        "examples": [
+          "Let me play devil's advocate: what happens if traffic doubles next month?",
+          "He often plays devil's advocate at dinner just to start a debate."
+        ],
+        "synonyms": [
+          "argue the other side",
+          "challenge the idea"
+        ],
+        "commonMistake": "The noun 'advocate' ends in /kət/, not /keɪt/; only the verb is pronounced with /keɪt/.",
+        "etymology": "From Latin 'advocatus diaboli', the Church official who argued against making someone a saint.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "chime in",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/tʃaɪm ˈɪn/",
+        "syllables": "chime in",
+        "meaning": "to join a conversation by adding a comment",
+        "examples": [
+          "Feel free to chime in if I miss anything during the demo.",
+          "My brother chimed in with a joke while I was telling the story."
+        ],
+        "synonyms": [
+          "join in",
+          "interject",
+          "add"
+        ],
+        "commonMistake": "Use 'chime in with' before the comment or 'chime in on' before the topic; do not say 'chime in the discussion'.",
+        "etymology": "From 'chime', the sound of bells ringing together in harmony.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "tentative",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈtentətɪv/",
+        "syllables": "ten-ta-tive",
+        "meaning": "not certain or final, and likely to change",
+        "examples": [
+          "We have a tentative release date of 12 March, pending test results.",
+          "We made tentative plans to visit my parents next month."
+        ],
+        "synonyms": [
+          "provisional",
+          "unconfirmed",
+          "preliminary"
+        ],
+        "commonMistake": "Do not drop the middle syllable: it is 'ten-ta-tive', not 'ten-tive'.",
+        "etymology": "From Latin 'tentare', 'to try or test'.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "discretion",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/dɪˈskreʃən/",
+        "syllables": "dis-cre-tion",
+        "meaning": "the freedom to decide something using your own judgment; also, care not to reveal private information",
+        "examples": [
+          "Engineers can approve small purchases at their own discretion.",
+          "Thank you for handling my personal news with discretion."
+        ],
+        "synonyms": [
+          "judgment",
+          "freedom of choice",
+          "tact"
+        ],
+        "commonMistake": "The set phrase is 'at your discretion', not 'on your discretion' or 'by your discretion'.",
+        "etymology": "From Latin 'discretio', 'separation or distinction', later 'good judgment'.",
+        "tier": "everyday words"
+      },
+      {
+        "word": "reluctant",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/rɪˈlʌktənt/",
+        "syllables": "re-luc-tant",
+        "meaning": "unwilling or hesitant to do something",
+        "examples": [
+          "The team was reluctant to change the payment code so close to the launch.",
+          "I was reluctant to lend him my car again."
+        ],
+        "synonyms": [
+          "hesitant",
+          "unwilling",
+          "disinclined"
+        ],
+        "commonMistake": "Follow it with 'to' + verb: say 'reluctant to change', not 'reluctant of changing'. Do not confuse it with 'reticent', which means unwilling to speak.",
+        "etymology": "From Latin 'reluctari', 'to struggle against'.",
+        "tier": "everyday words"
+      },
+      {
+        "word": "misleading",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˌmɪsˈliːdɪŋ/",
+        "syllables": "mis-lead-ing",
+        "meaning": "giving a wrong idea or impression",
+        "examples": [
+          "The average response time is misleading because it hides the slowest requests.",
+          "The photos on the hotel website were misleading."
+        ],
+        "synonyms": [
+          "deceptive",
+          "confusing",
+          "inaccurate"
+        ],
+        "commonMistake": "The past tense of 'mislead' is 'misled' (/ˌmɪsˈled/), not 'mislead' or 'misleaded'.",
+        "etymology": "From the prefix 'mis-' (wrongly) + 'lead' (to guide).",
+        "tier": "everyday words"
+      },
+      {
+        "word": "account for",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/əˈkaʊnt fɔːr/",
+        "syllables": "ac-count for",
+        "meaning": "to consider something when planning; to explain something; or to make up a certain part of a total",
+        "examples": [
+          "Our estimate did not account for the time needed to test on older devices.",
+          "Rent accounts for almost half of my monthly spending."
+        ],
+        "synonyms": [
+          "allow for",
+          "explain",
+          "make up"
+        ],
+        "commonMistake": "Do not mix it with 'take into account': say 'account for delays' or 'take delays into account', not 'take account for delays'.",
+        "etymology": "From Old French 'aconter', 'to count or reckon'.",
+        "tier": "tech-adjacent English"
+      },
+      {
+        "word": "resourceful",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/rɪˈsɔːrsfəl/",
+        "syllables": "re-source-ful",
+        "meaning": "good at finding ways to solve problems, especially with limited means",
+        "examples": [
+          "We had no budget for new tools, so I had to be resourceful and build on what we had.",
+          "She is a resourceful traveller who always finds a way home."
+        ],
+        "synonyms": [
+          "inventive",
+          "ingenious",
+          "enterprising"
+        ],
+        "commonMistake": "It describes people or their actions, not things with plenty of resources: call a helpful website 'useful', not 'resourceful'.",
+        "etymology": "From 'resource', from Old French 'resourdre', 'to rise again', + '-ful'.",
+        "tier": "interview language"
+      },
+      {
+        "word": "instill",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ɪnˈstɪl/",
+        "syllables": "in-still",
+        "meaning": "to gradually make someone have a feeling, idea or habit",
+        "examples": [
+          "As team lead, I tried to instill a habit of writing tests before every release.",
+          "My parents instilled in me a love of reading."
+        ],
+        "synonyms": [
+          "encourage",
+          "implant",
+          "cultivate"
+        ],
+        "commonMistake": "You instill something in someone: say 'instill confidence in the team', not 'instill the team with confidence'. The British spelling is 'instil'.",
+        "etymology": "From Latin 'instillare', 'to pour in drop by drop'.",
+        "tier": "interview language"
+      },
+      {
+        "word": "exceed",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ɪkˈsiːd/",
+        "syllables": "ex-ceed",
+        "meaning": "to be more than a number, limit or expectation",
+        "examples": [
+          "The new search feature exceeded our adoption target in its first month.",
+          "The cost of the repair exceeded the value of the car."
+        ],
+        "synonyms": [
+          "surpass",
+          "go beyond",
+          "top"
+        ],
+        "commonMistake": "Do not add 'than' or 'over': say 'exceed the limit', not 'exceed over the limit'. Do not confuse it with 'accede', which means to agree.",
+        "etymology": "From Latin 'excedere', 'to go beyond'.",
+        "tier": "interview language"
+      },
+      {
+        "word": "forgo",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/fɔːrˈɡoʊ/",
+        "syllables": "for-go",
+        "meaning": "to choose not to have or do something, often to gain something else",
+        "examples": [
+          "We decided to forgo a custom dashboard so that we could launch two weeks earlier.",
+          "I'll forgo dessert tonight, thanks."
+        ],
+        "synonyms": [
+          "give up",
+          "do without",
+          "skip"
+        ],
+        "commonMistake": "The past forms are 'forwent' and 'forgone'. Do not confuse it with 'forego', which strictly means to go before.",
+        "etymology": "From Old English 'forgan', 'to go past or abstain from'.",
+        "tier": "interview language"
+      },
+      {
+        "word": "interoperable",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˌɪntərˈɑːpərəbəl/",
+        "syllables": "in-ter-op-er-a-ble",
+        "meaning": "able to work together and exchange information with other systems",
+        "examples": [
+          "Using a standard data format keeps our service interoperable with partner systems.",
+          "I wish all phone chargers and devices were fully interoperable."
+        ],
+        "synonyms": [
+          "compatible",
+          "able to work together"
+        ],
+        "commonMistake": "Use 'interoperable with', not 'interoperable to'. It means systems work together, not that one can replace another, which is 'interchangeable'.",
+        "etymology": "From Latin 'inter' (between) + 'operable', from 'operari', 'to work'.",
+        "tier": "tech-adjacent English"
+      },
+      {
+        "word": "culprit",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈkʌlprɪt/",
+        "syllables": "cul-prit",
+        "meaning": "the person or thing responsible for a problem",
+        "examples": [
+          "After two hours of debugging, we found the culprit: an expired certificate.",
+          "The kitchen smelled awful, and the culprit was an old carton of milk."
+        ],
+        "synonyms": [
+          "cause",
+          "offender",
+          "guilty party"
+        ],
+        "commonMistake": "It is only used for something bad: do not say 'the culprit of our success'. Use 'the culprit behind the bug' for the cause of a problem.",
+        "etymology": "Probably from the Anglo-French legal abbreviation 'cul. prit', used in court when a prisoner pleaded not guilty.",
+        "tier": "tech-adjacent English"
+      }
+    ],
+    "grammar": {
+      "topic": "Phrasal verbs engineers use every day",
+      "minutes": 6,
+      "explanation": "A phrasal verb is a verb plus a small word (up, down, out, off, back, into) that together have a special meaning. Example: 'roll back' means 'return to the previous version'.\n\nRule 1: Many phrasal verbs are separable. A noun object can go in the middle or at the end: 'roll back the release' or 'roll the release back'.\n\nRule 2: If the object of a separable verb is a pronoun (it, them, this), it MUST go in the middle: 'roll it back', not 'roll back it'.\n\nRule 3: Some phrasal verbs are inseparable, so the object always comes after the whole phrase: 'look into the bug', 'look into it', 'run into a problem'.\n\nRule 4: Change only the verb for tense: 'set up' becomes 'is setting up' or 'has set up'. The small word never changes.\n\nExamples:\n1. We rolled back the release because the error rate went up.\n2. The login test is failing. Can you look into it?\n3. I ran into a memory issue while I was testing the new service.\n4. She set the staging environment up yesterday.\n5. The API was down, but it is back up now.\n\nSpelling tip: the verb is usually two words ('to set up', 'to log in', 'to back up'), but the noun is usually one word ('the setup', 'the login', 'a backup').",
+      "commonErrors": [
+        {
+          "wrong": "The deployment failed, so we rolled back it.",
+          "right": "The deployment failed, so we rolled it back.",
+          "why": "'Roll back' is separable, so a pronoun must go between the verb and the small word."
+        },
+        {
+          "wrong": "I will look the issue into this afternoon.",
+          "right": "I will look into the issue this afternoon.",
+          "why": "'Look into' is inseparable, so the object must come after 'into'."
+        },
+        {
+          "wrong": "Please login to the server and check the logs.",
+          "right": "Please log in to the server and check the logs.",
+          "why": "The verb is two words: 'log in'. 'Login' is a noun or adjective, as in 'the login page'."
+        },
+        {
+          "wrong": "We are setting up it for the new team.",
+          "right": "We are setting it up for the new team.",
+          "why": "The pronoun 'it' must go in the middle of the separable verb 'set up'."
+        },
+        {
+          "wrong": "Yesterday I run into a strange bug.",
+          "right": "Yesterday I ran into a strange bug.",
+          "why": "The verb part must show the tense. The past of 'run into' is 'ran into'."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "Users are reporting slow page loads. I'll look ____ the problem right now.",
+          "answer": "into",
+          "explanation": "'Look into' means 'investigate'."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "The new version broke the checkout page, so we had to roll it ____ to the previous version.",
+          "answer": "back",
+          "explanation": "'Roll back' means 'return to an earlier version'. The pronoun 'it' goes in the middle."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "While I was migrating the database, I ____ into a permissions error. (run, past tense)",
+          "answer": "ran",
+          "explanation": "'Run into' means 'meet a problem unexpectedly'. Only the verb changes for tense: run becomes ran."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "The feature flag is still active. Please turn off it before the demo.",
+          "answer": "The feature flag is still active. Please turn it off before the demo.",
+          "explanation": "'Turn off' is separable, so the pronoun 'it' must go between 'turn' and 'off'."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "Can you backup the database before we start the migration?",
+          "answer": "Can you back up the database before we start the migration?",
+          "explanation": "The verb is two words: 'back up'. The one-word form 'backup' is a noun or adjective, as in 'a daily backup'."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "She has setted up the CI pipeline for our team.",
+          "answer": "She has set up the CI pipeline for our team.",
+          "explanation": "'Set' is irregular: set, set, set. The form 'setted' does not exist."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "Give a 1-minute stand-up update. Say what you finished yesterday, what you are working on today, and one problem you ran into. Use at least three phrasal verbs.",
+        "tips": [
+          "Use the past simple for finished work ('I set up...') and the present continuous for current work ('I'm looking into...').",
+          "End with a clear request or say 'No blockers' so the team knows you have finished."
+        ],
+        "usefulPhrases": [
+          "Yesterday I wrapped up...",
+          "I ran into an issue with...",
+          "I'll follow up with... after this call."
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "A release has caused errors in production. In 1-2 minutes, tell your team what happened, recommend rolling it back, and explain the next steps.",
+        "tips": [
+          "Start with the impact on users, then give the cause, then your recommendation.",
+          "Say the small word clearly and with stress when the pronoun is in the middle: 'roll it BACK'."
+        ],
+        "usefulPhrases": [
+          "I suggest we roll it back while we investigate.",
+          "The errors started right after...",
+          "Once it's stable, we'll look into the root cause."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Answer this question in 2 minutes: 'Tell me about a difficult bug you tracked down.' Describe the situation, your actions, the result, and what you learned.",
+        "tips": [
+          "Say 'I' for your own actions and 'we' for team actions, so the interviewer understands your role.",
+          "Spend most of your time on how you investigated, not on background details."
+        ],
+        "usefulPhrases": [
+          "At first, I couldn't figure out why...",
+          "I narrowed it down to...",
+          "It turned out that..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "In 1-2 minutes, explain what an API is to an interviewer who asks you to imagine they have no technical background. Use one everyday comparison, such as a waiter in a restaurant.",
+        "tips": [
+          "Give a one-sentence definition first, then the comparison, then one real example.",
+          "Avoid terms such as 'endpoint' or 'payload', or explain them immediately."
+        ],
+        "usefulPhrases": [
+          "Put simply, an API is...",
+          "You can think of it as...",
+          "To break it down,..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "A friend asks, 'How was your week at work?' Talk for 1 minute about one good thing and one frustrating thing, without using technical details.",
+        "tips": [
+          "Use contractions such as 'I'm', 'didn't' and 'it's' to sound natural.",
+          "Finish with a question to keep the conversation going."
+        ],
+        "usefulPhrases": [
+          "It was pretty busy, but...",
+          "I finally got around to...",
+          "How about you? What have you been up to?"
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Your home internet has stopped working. Role-play a 1-2 minute call to customer support: explain the problem, say what you have already tried, and ask for a solution.",
+        "tips": [
+          "Use the present perfect for things you have already tried: 'I've turned the router off and on again.'",
+          "Before you end the call, repeat the next step to check that you understood it."
+        ],
+        "usefulPhrases": [
+          "My connection keeps cutting out.",
+          "I've already tried turning it off and on again.",
+          "Could you look into this for me?"
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a 4-6 sentence Slack message telling your team that you rolled back a release. Include the reason, the current status, and the next step. Use at least three of these: roll back, look into, run into, follow up, set up.",
+        "tip": "Put the most important information in the first sentence, for example: 'We rolled back today's release because of login errors.' Then check that every pronoun is in the correct place."
+      },
+      {
+        "prompt": "Write a short email of 80-100 words to a colleague who is taking over one of your tasks. Explain what you have set up, what is left to do, and one problem they might run into.",
+        "tip": "Use the present perfect for completed work ('I have set up...') and 'still needs to be' for remaining work ('The monitoring still needs to be set up')."
+      }
+    ]
+  }
+}

@@ -412,7 +412,26 @@
     "b060433a3b",
     "e86c773126",
     "8f6c1dc47e",
-    "64dacc5681"
+    "64dacc5681",
+    "dc955f0de4",
+    "a0e914825c",
+    "5461152841",
+    "b34e890b7d",
+    "6d89e8592c",
+    "6fd4ea6546",
+    "218b595a5d",
+    "28cf958efb",
+    "aafd7d4c31",
+    "a4c4188475",
+    "d1d09a2cb4",
+    "41ab887a04",
+    "d78bbcf7d2",
+    "e12789285a",
+    "2bce7c1a02",
+    "f4110be563",
+    "43c0f01b1d",
+    "601dff1d24",
+    "3aeade938f"
   ],
   "words": [
     "nuance",
@@ -810,7 +829,25 @@
     "first-hand",
     "fallout",
     "self-starter",
-    "lag behind"
+    "lag behind",
+    "leftover",
+    "look forward to",
+    "mismatch",
+    "expedite",
+    "defer to",
+    "play devil's advocate",
+    "chime in",
+    "tentative",
+    "discretion",
+    "reluctant",
+    "misleading",
+    "account for",
+    "resourceful",
+    "instill",
+    "exceed",
+    "forgo",
+    "interoperable",
+    "culprit"
   ],
   "seenTitles": [
     {
@@ -2877,6 +2914,101 @@
       "id": "64dacc5681",
       "title": "Expanding our safeguards on AI research",
       "date": "2026-12-20"
+    },
+    {
+      "id": "dc955f0de4",
+      "title": "3FS: High Performance Distributed Filesystem",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "a0e914825c",
+      "title": "I got a live feed of everyone's Gemini chat titles",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "5461152841",
+      "title": "We have protobuf at home",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "b34e890b7d",
+      "title": "How datasette.io (and the Datasette advent calendar) are built on top of Datasette (Advent Day 19)",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "6d89e8592c",
+      "title": "TypeScript's new Content Mapper API is a big deal",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "6fd4ea6546",
+      "title": "Gitlab.com now supports post-quantum SSH keys",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "218b595a5d",
+      "title": "Show HN: Supergif – Rethinking GIF compression 38 years later",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "28cf958efb",
+      "title": "Discord Patch Notes: December 14, 2026",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "aafd7d4c31",
+      "title": "FLAME: Modified LAME MP3 encoder",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "a4c4188475",
+      "title": "Has evaluating engineering performance changed in 2026?",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "d1d09a2cb4",
+      "title": "The Web Component (Datasette Advent Day 20)",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "41ab887a04",
+      "title": "Show HN: Tiny Camera with Lidar and SLAM for drones and robots",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "d78bbcf7d2",
+      "title": "Why Europe’s search data sharing mandate puts users’ privacy at risk",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "e12789285a",
+      "title": "We Still Need to Memorise",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "2bce7c1a02",
+      "title": "The finest Qwen4 harness adapters: a single LoRA adapter for efficient agentic coding at every reasoning level",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "f4110be563",
+      "title": "Granite Switch 4.1.2: Augmenting Frontier Models with Granite Switch",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "43c0f01b1d",
+      "title": "How to use evals to make GitHub Copilot more effective",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "601dff1d24",
+      "title": "Inside Microsoft’s AI Agent Platform",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "3aeade938f",
+      "title": "Introducing GPT-Live-1.2 with full-duplex video",
+      "date": "2026-12-21"
     }
   ]
 }
