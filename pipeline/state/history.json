@@ -431,7 +431,26 @@
     "f4110be563",
     "43c0f01b1d",
     "601dff1d24",
-    "3aeade938f"
+    "3aeade938f",
+    "1ad1d7163e",
+    "27987d8078",
+    "6e76a277ee",
+    "dc72f6f5cd",
+    "88d92766e5",
+    "515dc3851d",
+    "1ac4be8efe",
+    "a2d662468d",
+    "74c751117a",
+    "c3123823f5",
+    "7734bf1788",
+    "5c7729e00b",
+    "0bd5b6e3d3",
+    "cdea1153a6",
+    "7f261ffd79",
+    "a1a890e0b6",
+    "1cdcc8fd3a",
+    "9dfd42f21d",
+    "35bdac8c8c"
   ],
   "words": [
     "nuance",
@@ -847,7 +866,25 @@
     "exceed",
     "forgo",
     "interoperable",
-    "culprit"
+    "culprit",
+    "get rid of",
+    "keep up with",
+    "come across",
+    "presumably",
+    "to that end",
+    "by and large",
+    "inclined to",
+    "flesh out",
+    "iron out",
+    "put on the back burner",
+    "eat into",
+    "pay off",
+    "scope creep",
+    "from first principles",
+    "orchestrate",
+    "stateless",
+    "fan out",
+    "boilerplate"
   ],
   "seenTitles": [
     {
@@ -3009,6 +3046,101 @@
       "id": "3aeade938f",
       "title": "Introducing GPT-Live-1.2 with full-duplex video",
       "date": "2026-12-21"
+    },
+    {
+      "id": "1ad1d7163e",
+      "title": "Introducing global rate limiting",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "27987d8078",
+      "title": "Building a Real-Time Ads Entity Graph",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "6e76a277ee",
+      "title": "Specular: Push-Button Model Checking of Real-World Systems",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "dc72f6f5cd",
+      "title": "Working on Servo and improving the web platform for everyone",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "88d92766e5",
+      "title": "Apple has a private CSS property to add Liquid Glass effects to web content",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "515dc3851d",
+      "title": "4k malicious agent skills on skills.sh deliver a Windows infostealer",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "1ac4be8efe",
+      "title": "Japan's smartphone act at one year: app fees fall, 4% switched browser or search",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "a2d662468d",
+      "title": "Formal Methods Theater",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "74c751117a",
+      "title": "Alleged ShinyHunters Members Indicted as Murder-for-Hire Details Emerge",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "c3123823f5",
+      "title": "Meta Spies on Muse Conversations",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "7734bf1788",
+      "title": "Shaping the industry through independent reproduction of results within our companies",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "5c7729e00b",
+      "title": "The Death of Flash",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "0bd5b6e3d3",
+      "title": "EY study finds AI value is lost where work hasn’t been redesigned",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "cdea1153a6",
+      "title": "2026 in review.",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "7f261ffd79",
+      "title": "Claude 5.6 Sonnet and Opus, provided Anthropic will let them work for you",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "a1a890e0b6",
+      "title": "Up to 4.5x faster LFM3 on laptops and phones with DFlash2 drafters",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "1cdcc8fd3a",
+      "title": "Unexpected goal drift during use of an internal model",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "9dfd42f21d",
+      "title": "Latest open artifacts (#26): New DeepSeek Today!, Thinking Machines on top, and finally getting Qwen 4 amid open-models’ regulatory uncertainty",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "35bdac8c8c",
+      "title": "Don't cancel your subscriptions, open-source your traces",
+      "date": "2026-12-22"
     }
   ]
 }
