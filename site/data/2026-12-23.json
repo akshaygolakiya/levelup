@@ -1,0 +1,1118 @@
+{
+  "schema": 1,
+  "date": "2026-12-23",
+  "generatedAt": "2026-12-23T00:33:21.769Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "79405cc53c",
+        "tldr": "Cloudflare added an eBPF socket filter that drops malformed STUN/TURN packets and packets for non-existent TURN allocations, plus a per-end-user rate limiter on STUN/TURN requests. This followed a 2025 UDP flood that hit a shared, service-wide DoS egress limit and throttled legitimate TURN video traffic.",
+        "beforeYouRead": [
+          {
+            "term": "NAT (Network Address Translation)",
+            "explain": "A device that translates local IP addresses to public IP addresses, so many devices can share a few public addresses. There are only 3.7 billion public IPv4 addresses. Some NATs block inbound traffic from addresses without an established connection, which can break direct peer-to-peer connections."
+          },
+          {
+            "term": "STUN and TURN",
+            "explain": "STUN works like a mirror: a client sends a binding request and the server replies with the IP and port the request came from. TURN extends STUN and requires authentication. The client gets an 'allocation', a relayed public IP:port on the server leased for a limited time. When peers cannot connect directly, all traffic between them goes through this relay."
+          },
+          {
+            "term": "Amplification attack",
+            "explain": "The attacker spoofs the victim's IP in requests to a server whose responses are larger than the requests. The server then floods the victim. Cloudflare's STUN server has an amplification factor of 1.5, so a binding response is 50% larger than the request."
+          },
+          {
+            "term": "eBPF, XDP and socket filters",
+            "explain": "eBPF runs sandboxed programs inside the Linux kernel. XDP hooks run at the network interface, before Linux routing, so they see every packet. A socket filter hook runs right after the kernel routes a packet to a specific socket, just before it reaches userspace."
+          },
+          {
+            "term": "eBPF maps",
+            "explain": "Data structures that let an eBPF program and the userspace process that loaded it exchange and persist data."
+          },
+          {
+            "term": "Anycast",
+            "explain": "Many data centres share the same IP address, so each user connects to the closest one."
+          }
+        ],
+        "keyIdeas": [
+          "Cloudflare Realtime runs a public, unauthenticated STUN server (stun.cloudflare.com) and an authenticated TURN relay (turn.cloudflare.com). turn.cloudflare.com uses anycast, so users reach the closest of 335+ data centre cities. At the time of writing, average time to first byte between two peers was 4.2 ms, according to iceperf.com.",
+          "TURN reached general availability in 2024. It relays traffic for many millions of concurrent gaming, video conferencing and telephony users.",
+          "In a 2025 incident, a UDP flood burst hit DoSD's generic limit on how many packets per second a UDP service can answer. The limit exists to stop amplification attacks. Its budget is shared by every source, so a single powerful sender can cause packet loss for everyone; in the incident, video communication over TURN was throttled.",
+          "The short-term fix was to raise the generic UDP limit. The real fix was protocol-specific: drop packets that are not valid STUN/TURN (STUN checked against RFC 8489), and add a per-end-user rate limiter on every STUN/TURN request.",
+          "XDP was rejected even though it is the fastest eBPF packet-filtering hook. It runs before Linux routing, so it would execute on every packet hitting the interface and add latency, on the order of nanoseconds, to all edge traffic. The socket filter hook runs only after a packet has been routed to a socket.",
+          "STUN is stateless, so a structure check is enough. TURN is stateful, so userspace mirrors every allocation create, update and delete into an eBPF map. The filter drops media packets aimed at allocations that do not exist.",
+          "TURN listens on ports 3478 and 443, because restrictive firewalls often block 3478 but almost never block 443. Internet scanners and random UDP floods target these open ports. The STUN server usually sees around 20,000 invalid packets per second. During unusual invalid traffic between November 18 and 21, 2026, dashboards showed UDP burst spikes, but nothing comparable to the 2025 incident."
+        ],
+        "seniorLens": "The core lesson is about blast radius. A global rate limit protects third parties from amplification, but it lets any single noisy source cause an outage for everyone. Fairness needs per-source budgets. The choice of hook is a good example of matching the filter to scope rather than raw speed. XDP is faster per packet, but it taxes all traffic, while the socket filter only costs traffic already routed to a socket. Points the article glosses over: (1) Copying userspace allocation state into an eBPF map creates a consistency window. If the map update lags behind allocation creation, early legitimate packets may be dropped. The article does not say how ordering or map sizing is handled, or what happens when the map is full. (2) The rate limiter is described as per end user, but the key is not stated. The article itself notes that source IPs can be spoofed, and many users share an IP behind NAT. Both matter for a UDP per-source limiter. (3) Structural validation stops random noise, but not well-formed floods of valid binding requests. Those still depend on the rate limiters. (4) The evidence is a dashboard comparison rather than a controlled measurement. The traffic figures are also inconsistent: 'hundreds of thousands' of invalid packets over 72 hours is far below a stated baseline of 20,000 per second. An experienced reader would want before/after drop rates and egress-limit hit counts.",
+        "whyItMatters": "Real-time UDP services cannot add latency to inspect traffic, unlike typical HTTP services. Drop decisions must be cheap, early and scoped per source, or a single attacker can degrade service for every user.",
+        "forYou": "Two habits carry over to any rate limiting you build, such as API gateways, queues or WebSocket servers. First, avoid shared global budgets that one client can exhaust; key limits per tenant or per source. Second, reject invalid input as early and as cheaply as possible. If you want to learn eBPF, the pattern here is a good first project: validate a protocol in a socket filter and sync state from userspace through a map. Also learn STUN/TURN/NAT basics if you ever ship WebRTC features.",
+        "questions": [
+          "Why did Cloudflare use the socket filter BPF hook instead of XDP for STUN/TURN filtering?",
+          "How does the eBPF filter validate TURN traffic, given that TURN is stateful?"
+        ],
+        "tags": [
+          "ebpf",
+          "ddos",
+          "webrtc",
+          "networking"
+        ],
+        "verifyNotes": "tldr: replaced 'throttled all Realtime users' with what the source reports (throttled TURN video traffic). NAT: 'often block' -> 'some NATs block' (source says 'some'). Anycast: STUN not stated to use anycast; attributed it to turn.cloudflare.com only, and added 'at the time of writing' to the 4.2 ms figure. Incident: separated the general shared-budget flaw from what actually happened in the incident. Ports: added the reason 443 is used. Nov 2026 spike: restated as dashboard spikes 'nothing comparable', not 'did not cause an incident'. seniorLens: made the 'loosely stated' figures specific (the 72-hour total contradicts the per-second baseline). whyItMatters: removed the unsupported 'HTTP-style proxies' claim.",
+        "kind": "deep",
+        "title": "How we built UDP flood protection for Cloudflare Realtime",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/dos-protection-stun-turn/",
+        "track": "systems",
+        "publishedAt": "2026-12-22T18:28:16.000Z",
+        "minutes": 12,
+        "whySelected": "Incident-driven write-up of building custom UDP anti-DoS for a global real-time media network, covering networking trade-offs and failure modes."
+      },
+      {
+        "id": "db3041f914",
+        "tldr": "Git 2.98 skips ahead from 2.56.1 to signal that Git 3.0 is coming; for new repositories, 3.0 will default to SHA-256 object IDs and reftable refs, and it will require Rust to build from source. It also adds an opt-in incremental connectivity check that sharply cuts push cost in large repositories, and fixes three performance problems with shared object storage (alternates).",
+        "beforeYouRead": [
+          {
+            "term": "Connectivity check",
+            "explain": "Before accepting a push, and after a fetch, Git verifies that every commit, directory and file reachable from the updated refs exists. Updating a ref to point at history with missing objects would leave the repository corrupt."
+          },
+          {
+            "term": "Alternates",
+            "explain": "Listing another repository's object directory in objects/info/alternates lets a repository borrow its objects without copying them. It underpins git clone --reference and --shared, CI jobs that share one large clone, and fork storage on hosting services."
+          },
+          {
+            "term": "Loose objects vs packfiles",
+            "explain": "Git stores objects either as individual files (loose) or bundled in packfiles. Checking packs is cheap. Looking for a loose object costs a filesystem lookup (a stat() call)."
+          },
+          {
+            "term": "Reftable",
+            "explain": "A storage format for branches, tags and other references. It becomes the default for newly created repositories in Git 3.0, which may break tools that read refs directly from disk."
+          },
+          {
+            "term": "Push quarantine",
+            "explain": "A temporary directory where a server holds incoming objects until the connectivity check and pre-receive hook accept them. The repository's own object directory serves as an alternate for the quarantine."
+          }
+        ],
+        "keyIdeas": [
+          "Git 2.98 has 707 non-merge commits from 161 contributors. The plan is 2.99.0, then a bug-fix release in two flavours: v3.0.0, which includes the fixes and changes the defaults (SHA-256 and reftable for new repositories, Rust required to build), and v2.99.1, which has the same fixes without the default changes. The timing is not fixed.",
+          "The old connectivity check read the entire directory tree of the existing commits at the edge of the new history, so its cost scaled with repository size, not push size. The new incremental mode of transfer.connectivityCheck, by Kristofer Karlsson, compares each incoming commit's top-level tree with its parents' trees and descends only into entries whose object IDs differ.",
+          "auto mode uses the incremental check for up to 1,000 incoming commits (configurable with auto=<n>) and falls back to the full check otherwise. Clones, pushes into empty repositories and fetches that set a new shallow boundary always use the full check. The default is still full.",
+          "GitHub runs auto mode. On eleven large monorepos, connectivity-check CPU fell by 68% to 98%, and median push handling time on several of them dropped by 1.5 to 3.3 seconds. The 95th-percentile check time across all of GitHub fell from 147 ms to 58 ms.",
+          "A Git 2.53 storage refactor caused an extra stat() on nearly every lookup for repositories whose objects mostly live in an alternate's packs. Restoring packs-first lookup made git cat-file --batch-check --unordered 1.89 times as fast in a benchmark (95 ms vs 179 ms).",
+          "A long-standing shallow-fetch bug made the connectivity check walk an alternate's entire history. With a 7-million-object alternate in GitLab CI runners, git fetch --depth 1 spent 227 seconds on the check. The check now finishes immediately.",
+          "Other changes: in 2.56, git log --stat --follow on one file in linux.git went from about 28 seconds to 6 minutes 43 seconds; plain --follow now reverts to its old behaviour, and per-parent tracking is opt-in with --follow=merges. Reflog expiry defaults, accidentally swapped since 2.50, are back to 90 days (reachable) and 30 days (unreachable). When core.fsync includes references, reftable footers are now written before the sync; previously a crash could leave Git seeing no refs, and git gc --prune=now could then delete every object."
+        ],
+        "seniorLens": "Three patterns stand out. First, the incremental check is a classic algorithmic trade. Its cost tracks the diff rather than the repository, but it examines each commit separately, so large batches can be slower. That is why auto mode has a 1,000-commit cutoff and the default stays full. Measure on your own push profile before you opt in. Second, several fixes undo regressions introduced by refactors, mistakes or features: the 2.53 lookup order, the 2.50 reflog default swap, and 2.56's --follow change taking minutes. Behaviour changes in core tooling need performance and default-value tests, not just correctness tests. The reflog swap silently shortened retention for reachable commits to 30 days, which is a data-loss risk nobody notices until they need the entry. Third, the reftable footer bug shows how fsync ordering decides crash safety. With core.fsync covering references, a crash at the wrong moment could leave Git treating the repository as having no refs, and a later git gc --prune=now could then delete all objects. This matters more as reftable becomes the default. For Git 3.0, test any tooling that assumes SHA-1 or reads refs directly from disk. Smaller gotchas: .git-blame-ignore-revs is now read automatically, so abbreviated or invalid IDs in that file make ordinary git blame commands fail. ./refs/heads/foo no longer matches refs/heads/foo in push refspecs.",
+        "whyItMatters": "Git 3.0's default changes are breaking changes for some third-party tools, such as tools that assume SHA-1 or read refs directly from disk. The connectivity and alternates fixes cut seconds from pushes, and in one CI case minutes from shallow fetches, on large repositories.",
+        "forYou": "Test your scripts and CI against SHA-256 and reftable repositories now. If you build Git from source, make sure the build environments have a Rust toolchain. If you run self-hosted Git servers or CI with shared reference clones, upgrade and consider transfer.connectivityCheck auto. Day to day, finish conflicted merges with git merge --continue, and try the experimental git history squash. If your repo has a .git-blame-ignore-revs file, make sure it lists full commit IDs. If you are on Git 2.50 or later and rely on the default reflog expiry, upgrade to restore 90-day retention for reachable commits.",
+        "questions": [
+          "How does the incremental connectivity check avoid scaling with repository size, and when does auto mode fall back to the full check?",
+          "Which three default changes are planned for Git 3.0, and how do v3.0.0 and v2.99.1 differ?"
+        ],
+        "tags": [
+          "git",
+          "performance",
+          "version-control",
+          "devtools"
+        ],
+        "verifyNotes": "tldr: SHA-256 and reftable defaults apply to new repositories; Rust is required to build from source; the incremental check is opt-in; 'several' alternates fixes -> three. Reftable definition: removed the unsupported claim about what it replaces. Key ideas: incremental check compares top-level trees and descends on differing object IDs; old check read the edge commits' trees; noted the 3.0 timing is not fixed; 'most lookups' -> 'nearly every lookup'; added the linux.git command detail; the footer fix applies only when core.fsync includes references. whyItMatters: 'will break' -> 'are breaking changes for some tools' per source, and 'minutes' limited to the one shallow-fetch case. forYou: marked git history as experimental.",
+        "kind": "deep",
+        "title": "Highlights from Git 2.98",
+        "source": "GitHub Engineering",
+        "url": "https://blog.github.com/open-source/git/highlights-from-git-2-98/",
+        "track": "systems",
+        "publishedAt": "2026-12-21T17:30:16.000Z",
+        "minutes": 14,
+        "whySelected": "Git internals at scale: why pushes into huge repos and alternates-based object sharing are slow and how 2.98 fixes them."
+      },
+      {
+        "id": "d2eebd652e",
+        "tldr": "Meta is accelerating its move from classical-only public-key cryptography to vetted hybrid post-quantum protection and plans to complete its planned mitigations by the end of 2027, because recent AI-assisted cryptanalysis has reduced the estimated security margins of current standards. It is bringing authentication (certificates, credentials, signatures, trust anchors) forward alongside encryption, and it relies on reviewed hybrids plus crypto agility so it can replace algorithms as research changes.",
+        "beforeYouRead": [
+          {
+            "term": "Public-key cryptography",
+            "explain": "Algorithms that use a public/private key pair. In this article they do two jobs: establishing the shared secrets used to encrypt data, and verifying identities and signatures. RSA and elliptic-curve cryptography are the classical examples."
+          },
+          {
+            "term": "Store now, decrypt later (SNDL)",
+            "explain": "An attacker collects encrypted traffic today and tries to decrypt it later. Upgrading the system afterwards does not protect data that was already recorded."
+          },
+          {
+            "term": "ML-KEM / ML-DSA",
+            "explain": "NIST-standardized post-quantum algorithms. ML-KEM establishes encryption keys and ML-DSA provides digital signatures."
+          },
+          {
+            "term": "Hybrid cryptography",
+            "explain": "Combines a classical algorithm with a post-quantum one, so protection survives as long as at least one component stays secure against the attacker. For composite signatures, both components must be verified."
+          },
+          {
+            "term": "Cryptographic agility",
+            "explain": "Designing systems so algorithms can be changed without rebuilding the entire application. Shared APIs, versioned formats, compatible consumers and managed key rotation help make this possible."
+          }
+        ],
+        "keyIdeas": [
+          "Meta plans to complete its planned PQC mitigations by the end of 2027 and is focusing on critical systems and products immediately.",
+          "WhatsApp's app-to-messaging-server connection already uses hybrid post-quantum protection at the transport layer. Hybrid PQ is also rolling out in WhatsApp's end-to-end encryption, starting with one-to-one messages on mobile and web, with more surfaces and platforms to follow in the first half of 2027.",
+          "Authentication is being brought forward alongside encryption. A hybrid encrypted connection can still rely on a classical-only certificate, and a trust anchor embedded in long-lived hardware can be much harder to change than a library in a service.",
+          "A PQC inventory scans the codebase daily for new RSA and elliptic-curve usage and can turn actionable findings into migration tasks for the owning teams. Production cryptographic monitoring complements it by showing how cryptography is actually used.",
+          "New asymmetric keys for public-key encryption or signing in Meta's internal key store now default to a reviewed hybrid, so teams no longer opt in or choose an algorithm. For supported uses, teams can switch algorithms through the same workflow they use to rotate a key and can try the new key on selected callers first.",
+          "Systems that cannot adopt hybrid PQC yet (some browsers, hardware modules, partner services) are being moved from smaller curves such as P-256 to larger ones such as P-384 where it makes sense. This raises the compute cost of known classical attacks but is explicitly not considered a long-term solution.",
+          "Agility lets Meta adopt algorithms built on different mathematical foundations: HQC, a non-lattice key-establishment scheme NIST selected for ongoing standardization, and SLH-DSA, a standardized hash-based signature scheme. An independent CIRG assessment found the reported quantum attack in Anthropic's lattice research impractical at current ML-KEM and ML-DSA parameters and recommends continuing migration."
+        ],
+        "seniorLens": "The real engineering content is the migration machinery, not the algorithm choice: a daily inventory, safe-by-default key creation, algorithm swaps routed through the existing key-rotation workflow, and review tooling where AI coding agents carry PQC guidance and code reviewers flag new classical-only public-key cryptography. Together these aim to stop new debt from accumulating while old debt is paid down, which is how large migrations actually finish. The article glosses over the costs. It does not discuss performance, latency or payload-size impact of hybrids, how many systems sit in the 'can't migrate yet' bucket, or what happens with third parties and old clients that cannot negotiate hybrids. The authentication point is the subtle one: protecting the key exchange does not automatically protect the identity on the other end, so a PQ-encrypted channel to an impersonated server is still broken. Trust anchors embedded in hardware are the hardest case because they cannot be changed as easily as a library. The P-256 to P-384 move is a stopgap with a stated limit, not a solution. Hybrids hedge against an algorithm turning out weaker than expected, but they only help if agility is real; otherwise you are stuck with the hybrid you shipped. Finally, the 2027 date covers 'planned mitigations', and the article does not define what done means.",
+        "whyItMatters": "SNDL means encrypted data captured today can be exposed later, and the article argues that confidence in algorithms can drop faster than expected. Migration timelines should therefore not wait for a distant quantum milestone.",
+        "forYou": "Find where your code uses RSA/ECC for key exchange, signatures, JWTs and certificates, and route all of it through one shared crypto API with versioned formats, so changing algorithms becomes a config or rotation change rather than a rewrite. Treat long-lived signed artefacts and embedded trust (mobile app pinning, device firmware, update signing) as the slowest things to change, and plan for them first.",
+        "questions": [
+          "Why does a hybrid post-quantum encrypted connection not, on its own, protect against an attacker impersonating the other end?",
+          "What interim measure does Meta use for systems that cannot yet adopt hybrid PQC, and why is it not considered a long-term solution?"
+        ],
+        "tags": [
+          "security",
+          "cryptography",
+          "post-quantum",
+          "migration"
+        ],
+        "verifyNotes": "tldr cut from 3 to 2 sentences; 'just as urgent' softened to 'brought forward alongside encryption' and credentials added per source. SNDL: removed unsupported 'or better cryptanalysis exists' wording. Agility: 'Meta achieves this with' changed to source's 'help make this possible'. Key ideas: 'starting with' to 'focusing on ... immediately'; inventory 'can' turn findings into tasks; key-rotation switch made 'can' and limited to supported uses; P-256/P-384 framed as examples of smaller/larger curves; added CIRG recommendation to continue migration. seniorLens: clarified that agents carry guidance while reviewers flag code, and softened 'stop' to 'aim to stop'.",
+        "kind": "deep",
+        "title": "Accelerating Meta’s Migration to Post-Quantum Cryptography",
+        "source": "Meta Engineering",
+        "url": "https://engineering.fb.com/2026/12/21/security/accelerating-metas-migration-to-post-quantum-cryptography/",
+        "track": "systems",
+        "publishedAt": "2026-12-21T17:00:08.000Z",
+        "minutes": 8,
+        "whySelected": "Hyperscale post-quantum migration from Meta, a new company story covering crypto agility, rollout sequencing and threat-model updates."
+      },
+      {
+        "id": "4797b5d605",
+        "tldr": "Cloudflare's Autonomous WAF, in closed beta for Enterprise customers, analyzes a zone's traffic roughly every 10 minutes against that zone's own baseline to find agentic scanning, stateful attacks and anomalies that per-request signature rules miss. It sends alerts with a recommended WAF custom rule, but during the beta it never blocks, challenges or modifies requests itself.",
+        "beforeYouRead": [
+          {
+            "term": "WAF (Web Application Firewall)",
+            "explain": "A filter in front of an application that inspects HTTP requests. Traditionally it decides per request whether that request looks like an attack, such as SQL injection or path traversal, and blocks it before it reaches the origin."
+          },
+          {
+            "term": "Stateful detection",
+            "explain": "Following a client, or a group of clients, across many requests over time. This is needed when each individual request looks harmless and only the sequence reveals the attack."
+          },
+          {
+            "term": "TLS fingerprint (JA4)",
+            "explain": "An identifier derived from how a client sets up a TLS connection. In this article it exposes mismatches, such as a client claiming to be Chrome while its fingerprint belongs to a Windows HTTP library."
+          },
+          {
+            "term": "ASN",
+            "explain": "An identifier for a network, such as a hosting provider or ISP. Autonomous WAF uses it as a rule attribute instead of individual IP addresses."
+          },
+          {
+            "term": "Prompt injection",
+            "explain": "Attacker-controlled text that tries to manipulate an LLM's behavior. Here, fields like user agents and paths are treated strictly as untrusted data to help guard against it."
+          }
+        ],
+        "keyIdeas": [
+          "Each analysis is a three-stage chain. Heuristics find statistical outliers against the zone's history. A lightweight ML model scores each window in under a millisecond and filters out unusual but benign traffic such as marketing campaigns, new deployments or holiday shopping. Independent LLMs then vote on the highest-scoring candidates, a second ML model combines their votes with the earlier score, and for cases above the severity threshold a separate LLM writes a summary and recommended rule. Everything runs on Cloudflare's infrastructure with inference on Workers AI, using compact traffic summaries and metadata, not request bodies.",
+          "Recommended rules never target client IPs, because attackers rotate through shared residential IPs. Rules are built deterministically from attributes such as JA4, ASN, user agent, HTTP method and path, then replayed against the zone's previous seven days of traffic to check they match a large share of the attack and almost nothing from the prior week.",
+          "Example stateful attack: over a million login requests in under an hour from one residential IP to one login URL. Almost two-thirds reached the origin, real users saw more errors with the slowest responses taking five times longer than usual, almost two-thirds received a likely-human bot score, no rate limiting rule fired, and HTTP DDoS protection only challenged the flood after about 40 minutes.",
+          "On a held-out internal benchmark of labeled attack and benign traffic, about 96% of high and critical severity alerts were real attacks, but the system caught only about half of the attacks. It was tuned to avoid false alarms first and raised none across 180+ windows of quiet, normal traffic.",
+          "In the first 65 hours of beta, 17 zones were analyzed. The system raised 30 alerts, grouped into 15 detections on 4 zones. 13 alerts came with a recommended challenge rule, and for the other 17 it found no rule it could safely recommend, so it suggested none.",
+          "One beta site saw about 125,000 requests for internal documents in 15 minutes, more than 25 times normal traffic, with 98% from a single hosting network and TLS fingerprint, and none of them triggered the WAF attack score. In another zone, replaying a recommended rule showed more than 3,000 matching requests had reached the origin in one 15-minute window.",
+          "Planned closed loop: opt-in 'Review' mode (you approve each proposed temporary rule) or 'Autonomous' mode (rules deploy as soon as an attack is confirmed). Rules are zone-scoped and retire once they stop matching attack traffic. Cloudflare is also working on analyzing complete, unsampled traffic and cutting time to mitigation from around 10 minutes to two."
+        ],
+        "seniorLens": "The design is deliberately precision-first: about 96% of high and critical alerts were real attacks, but recall is roughly half, so about half of the labeled attacks in the benchmark went undetected. Treat it as an extra signal layered on Managed Rules, rate limits and your own monitoring, not as coverage. The beta numbers are very small (17 zones, 65 hours, one sustained campaign producing most alerts), and Cloudflare itself says it is too early to quote a live accuracy figure. Latency is a real gap: a roughly 10-minute analysis cycle plus human review means agentic attackers get a head start. The stateful login example shows how long existing layers can lag, with about 40 minutes before DDoS protection challenged the flood. The careful choices are worth copying: no IP-based rules against rotating residential IPs, deterministic rule generation from fixed attributes, seven-day replay as a blast-radius check, and treating attacker-controlled fields as untrusted LLM input. 17 of 30 alerts produced no safe rule, so alerts without a mitigation still require human work. Moving to Autonomous mode trades response time for the risk of blocking legitimate traffic. Baseline-relative detection also depends on the baseline being clean and representative, which the article does not discuss. Traffic alone cannot tell whether a person, script or AI agent is behind a campaign.",
+        "whyItMatters": "Agentic attackers rotate tools, IPs and fingerprints and send requests that look harmless one at a time, so per-request signatures and per-IP rate limits miss them. Detection has to look at patterns across many requests and over time.",
+        "forYou": "When you build auth, password reset or document APIs, assume abuse will come from many IPs with ordinary-looking requests. Log fields such as TLS fingerprint, ASN, user agent and path so you can group clients by these attributes, and alert on deviations from your own baseline (error rates, per-endpoint bursts, sudden traffic share). Before shipping any blocking rule, replay it against historical traffic to see who else it would catch.",
+        "questions": [
+          "Why does Autonomous WAF avoid client IP addresses in recommended rules, and which attributes does it use instead?",
+          "What are the three stages of the Autonomous WAF detection chain, and what does each stage do?"
+        ],
+        "tags": [
+          "security",
+          "waf",
+          "anomaly-detection",
+          "cloudflare"
+        ],
+        "verifyNotes": "tldr cut from 3 to 2 sentences, 'traffic' corrected to 'requests' per source. Key idea 1: 'Everything runs on Workers AI' corrected to Cloudflare infrastructure with inference on Workers AI; added metadata, new deployments and the separate LLM that writes summary and rule. Key idea 2: rule attributes marked as examples and replay criterion aligned with source. Key idea 3: slow responses attributed to real users, bot-score wording fixed. Key idea 4: benchmark described as labeled attack and benign traffic. Key idea 7: Review mode clarified as approval-based rather than auto-deploy, and roadmap items framed as 'working on'. seniorLens: 'rather than LLM-written rules' changed to 'from fixed attributes', 'half' made 'about half'.",
+        "kind": "deep",
+        "title": "Introducing Autonomous WAF: The attack is in the pattern",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/autonomous-waf/",
+        "track": "systems",
+        "publishedAt": "2026-12-22T20:50:57.000Z",
+        "minutes": 14,
+        "whySelected": "Moves WAF detection from single requests to traffic behaviour over minutes, to catch agent-driven attack campaigns."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "980d65e96f",
+        "tldr": "Ruby 4.1.0-preview2 uses 96MB on railsbench, 18.4MB less than Ruby 4.0 and the lowest of any version measured. Most of the savings come from smaller instruction sequences (13MB), with smaller contributions from finer GC slot sizes (1.5MB), hash improvements (0.25MB) and not allocating call caches for cold methods (0.2MB).",
+        "keyIdea": "Much of the waste came from fixed-size allocations that didn't fit the data, and some fixes optimize for the common case at the expense of rarer ones. The GC went from 5 slot sizes (40–640 bytes) to 12 (32–1024 bytes), so a 41-byte string now takes 64 bytes instead of 80. Small hashes (8 or fewer entries, stored as an array called an AR table) were always 160 bytes and can now be as small as 64 bytes for 2 or fewer entries; in Shopify's monolith, over 50% of hashes have 2 or fewer elements. The cost: a hash created empty and then filled to 8 entries now takes 256 bytes instead of 160, because it gets converted to a full hash table (an ST table).",
+        "whyItMatters": "In most Rails apps, instruction sequences (the internal objects that represent code) use the most memory of any object type, so shrinking them has a large impact on process memory; the hash change performs worse only in specific cases, such as hashes that grow substantially after creation.",
+        "tags": [
+          "ruby",
+          "memory",
+          "garbage-collection"
+        ],
+        "verifyNotes": "Renamed 0.25MB item to 'hash improvements' to match source; corrected small-hash claim to 'as small as 64 bytes' for 2 or fewer entries (not all ≤8-entry hashes); softened the trade-off framing; removed unsupported 'no code changes' claim; 'only bites' changed to 'only in specific cases' per source.",
+        "kind": "quick",
+        "title": "Ruby 4.1 is the most memory efficient version of Ruby",
+        "source": "Hacker News",
+        "url": "https://railsatscale.com/2026-12-19-ruby-4-1-is-the-most-memory-efficient-version-of-ruby/",
+        "track": "general",
+        "publishedAt": "2026-12-20T10:44:30.000Z",
+        "minutes": 13,
+        "whySelected": "Concrete runtime memory improvements in Ruby 4.1, useful for understanding interpreter object layout and GC trade-offs."
+      },
+      {
+        "id": "83828dbc2e",
+        "tldr": "OpenWrt 25.12.7 fixes several vulnerabilities, including a flaw in the uHTTPd web server that lets anyone who can reach the web interface run commands as root without logging in. The default firewall blocks uHTTPd from the WAN, but an attacker on the LAN, or on any other network allowed to reach the interface, can exploit it.",
+        "keyIdea": "The default firewall rule protects only against WAN access, not against anyone already on the LAN. Commenters favour upgrading everything over patching only uHTTPd: the kernel update also fixes an IPv6 firewall bypass (CVE-2026-139281), and replacing the kernel requires a reflash on most devices anyway. On squashfs + OverlayFS devices, upgrading base-image packages individually uses extra flash space. Attendedsysupgrade in 25.12 lets you request and install a custom image with all your current packages directly from LuCI, the web interface.",
+        "whyItMatters": "Unauthenticated root command execution on a router gives full control of the device to anyone who can reach its web interface, so management interfaces should be restricted to trusted networks and updated promptly; the release notes strongly recommend updating.",
+        "tags": [
+          "security",
+          "openwrt",
+          "networking"
+        ],
+        "verifyNotes": "Clarified that commenters recommend upgrading everything, with a reflash needed to replace the kernel on most devices; changed 'anyone on the local network' to 'anyone who can reach its web interface' per source; replaced 'network edge' overstatement with control of the device.",
+        "kind": "quick",
+        "title": "OpenWrt 25.12.7 fixes critical vulnerability",
+        "source": "Hacker News",
+        "url": "https://lwn.net/Articles/1115634/",
+        "track": "general",
+        "publishedAt": "2026-12-22T13:37:05.000Z",
+        "minutes": 2,
+        "whySelected": "Critical router firmware vulnerability fix, a reminder of embedded and edge-device patching risk."
+      },
+      {
+        "id": "89d0ed190e",
+        "tldr": "Spritely Goblins 0.19.0 ships the first usable federated, stateless OCapN relay network with end-to-end encryption via the Noise Protocol, plus a new goblins CLI for running relays. It also includes breaking OCapN protocol changes, and Guile and Racket Goblins cannot interoperate until the Racket version is updated.",
+        "keyIdea": "End-to-end encryption means relays in the middle cannot read or modify messages, which is stronger than the earlier 'prelay', which only encrypted traffic in transit. Because relays store no user data, unlike email or ActivityPub servers, switching to a different relay is trivial. The relays need little RAM or CPU, and the long-term plan is to use them to set up direct connections via NAT hole punching, falling back to the relay if that fails.",
+        "whyItMatters": "It shows a federated design where servers only route traffic and hold no user state, so data stays on users' computers and switching relays is easy, though the relay server is still alpha and only supports the WebSocket and Tor netlayers.",
+        "tags": [
+          "encryption",
+          "p2p",
+          "distributed-systems"
+        ],
+        "verifyNotes": "Replaced unsupported 'lock-in and data custody risk' wording with source-backed claims; specified 'netlayers'.",
+        "kind": "quick",
+        "title": "Spritely Goblins v0.19.0: End-to-end encrypted relays",
+        "source": "Lobsters",
+        "url": "https://spritely.institute/news/spritely-goblins-v0-19-0-end-to-end-encrypted-relays.html",
+        "track": "general",
+        "publishedAt": "2026-12-22T21:30:20.000Z",
+        "minutes": 7,
+        "whySelected": "End-to-end encrypted relays in an object-capability distributed programming system, a less common take on secure messaging."
+      },
+      {
+        "id": "945338bcc9",
+        "tldr": "New York Governor Kathy Hochul vetoed the Stealth Crawler Protection Act, which would have barred automated tools from gathering public web data without disclosing the identity and purpose of the people behind them. EFF and 17 other civil rights organizations had urged the governor in a letter to reject the bill.",
+        "keyIdea": "Laws aimed at AI web scraping can easily sweep in all anonymous crawling. Researchers, journalists, security professionals and privacy advocates rely on anonymous crawlers, and the bill would have let publishers veto lawful public access, blocking not just bad actors but anyone who had not paid for a license.",
+        "whyItMatters": "If you build crawlers, scrapers or security scanners, the legal treatment of anonymous automated access to public data directly affects what you can build.",
+        "tags": [
+          "policy",
+          "web-scraping",
+          "privacy"
+        ],
+        "verifyNotes": "Aligned bill description with source wording; specified that opposition was via a letter; corrected 'by anyone' to 'anyone who had not paid for a license'.",
+        "kind": "quick",
+        "title": "New York governor vetoes threat to the open web",
+        "source": "Hacker News",
+        "url": "https://www.eff.org/deeplinks/2026/12/victory-ny-gov-hochul-vetoes-threat-open-web",
+        "track": "general",
+        "publishedAt": "2026-12-21T22:11:36.000Z",
+        "minutes": 2,
+        "whySelected": "Policy story with direct consequences for how websites and platforms may operate in a major US state."
+      },
+      {
+        "id": "2b54b79156",
+        "tldr": "datasette-export-database 0.3a3, a plugin that exports a copy of a mutable SQLite database on demand, fixes a bug where exporting a database with a malicious filename could trigger code execution. Claude Opus 5.6 spotted the bug while the author was integrating the plugin into another project.",
+        "keyIdea": "A database filename is untrusted input: in this plugin, a maliciously crafted filename could lead to code execution during export.",
+        "whyItMatters": "Features that handle user-controlled names need the same care as any other untrusted data, and AI-assisted review can surface such bugs during routine integration work.",
+        "tags": [
+          "security",
+          "sqlite",
+          "datasette"
+        ],
+        "verifyNotes": "Removed speculation about the mechanism (unsanitised code paths, file paths or commands), which the source does not describe.",
+        "kind": "quick",
+        "title": "datasette-export-database 0.3a3",
+        "source": "Simon Willison",
+        "url": "https://simonwillison.net/2026/Dec/22/datasette-export-database/",
+        "track": "ai",
+        "publishedAt": "2026-12-22T23:57:20.000Z",
+        "minutes": 2,
+        "whySelected": "Small real bug where a malicious filename led to code execution, found by an AI model; a useful lesson in input handling."
+      },
+      {
+        "id": "9860aca165",
+        "tldr": "Bosch Home Comfort Group has launched a developer platform for its heat pumps, boilers and other systems, with non-commercial APIs (Open Web API, Open Local API) and commercial partner interfaces (Partner Web API, Partner Local API, KNX, Modbus RTU). It also supports EEBus for energy management and Matter for controlling air conditioners and air purifiers.",
+        "keyIdea": "Access is tiered. The remote Open Web API is a read/write REST API limited to 1,000 calls per day for non-commercial use. The Open Local API is a read-only REST API on your local network and needs no internet connection. The commercial partner interfaces are read/write with dedicated support, and the Partner Web API also offers webhooks.",
+        "whyItMatters": "An official local API, together with standard protocols for use in the home network or on site (EEBus, Matter, KNX, Modbus RTU), lets you build smart-home and energy-management integrations that do not need an internet connection.",
+        "tags": [
+          "iot",
+          "api-design",
+          "smart-home"
+        ],
+        "verifyNotes": "Removed 'free' because the source only says non-commercial. Specified that Matter covers air conditioners and air purifiers. Changed 'cloud' to 'remote'. Limited webhooks to the Partner Web API instead of all partners. Removed the unsupported 'scraping' claim.",
+        "kind": "quick",
+        "title": "Bosch launches official heat pump APIs for local and remote access",
+        "source": "Hacker News",
+        "url": "https://developer.bosch-homecomfortgroup.com/",
+        "track": "general",
+        "publishedAt": "2026-12-22T11:36:06.000Z",
+        "minutes": 2,
+        "whySelected": "Vendor shipping official local and remote APIs for IoT hardware, relevant to API design and local-first device control."
+      },
+      {
+        "id": "08328fcc73",
+        "tldr": "Schneier quotes a user who says an AI model (6.3 astra) perfectly reconstructed four documents from a cross-cut shredder in 20 minutes, working from only an overhead scan of the shreds. The model had no prior context on the documents or how many there were, and Schneier notes the technique isn't new but is now commonly available.",
+        "keyIdea": "According to this report, cross-cut shredding, which the source calls the 'secure' option, may no longer reliably protect paper documents from someone with a commonly available AI model and a scan of the pieces.",
+        "whyItMatters": "Data-destruction practices that rely on shredding sensitive paper may need revisiting now that reconstruction is commonly available rather than a specialised capability.",
+        "tags": [
+          "security",
+          "data-destruction",
+          "ai"
+        ],
+        "verifyNotes": "Attributed the experiment to the quoted user rather than presenting it as Schneier's own test. Added that the model also didn't know how many documents there were. Hedged the conclusions because they rest on a single anecdote.",
+        "kind": "quick",
+        "title": "AI Used to Recover Shredded Documents",
+        "source": "Schneier on Security",
+        "url": "https://www.schneier.com/blog/archives/2026/12/ai-used-to-recover-shredded-documents.html",
+        "track": "security",
+        "publishedAt": "2026-12-18T12:01:55.000Z",
+        "minutes": 2,
+        "whySelected": "Shows how commodity AI breaks assumptions behind physical document destruction, with threat-model implications."
+      },
+      {
+        "id": "18b9378e0e",
+        "tldr": "Troy Hunt built Pwned Rewind, a 'Wrapped'-style timeline of your data breach history on Have I Been Pwned, using GitHub Copilot on Astra 6.3. It is open source, a static site on Cloudflare Pages, and processes everything client-side.",
+        "keyIdea": "Each breach is represented as a partial hash, base64-encoded, and passed in the URL after the hash fragment (#). The list is never sent to the server, and no PII such as an email address goes to Rewind. The client fetches the full breach list from the HIBP API and matches it against the encoded list.",
+        "whyItMatters": "Putting state in the URL fragment and processing it client-side is a simple, reusable pattern for shareable links that carry user context without the server seeing it. A shared link still reveals which breaches you were in. Breaches flagged as sensitive are filtered out even if someone adds them to the URL manually.",
+        "tags": [
+          "privacy",
+          "web-security",
+          "frontend"
+        ],
+        "verifyNotes": "Minor wording fixes only. Removed 'animated' and aligned the fragment description with the source.",
+        "kind": "quick",
+        "title": "Introducing Pwned Rewind: Your Data Breach History in Review",
+        "source": "Troy Hunt",
+        "url": "https://www.troyhunt.com/introducing-pwned-rewind-your-data-breach-history-in-review/",
+        "track": "security",
+        "publishedAt": "2026-12-15T16:05:21.000Z",
+        "minutes": 2,
+        "whySelected": "Troy Hunt on presenting breach history to users, with insight into how HIBP handles breach data at scale."
+      },
+      {
+        "id": "c38f326ed6",
+        "tldr": "Blood is an early pre-alpha systems language that compiles to native code and WebAssembly, with compile-time ownership checking (no garbage collector or lifetime parameters), explicit service dependencies for testability, structured concurrency and many libraries in the same repository. Its ownership checker has known gaps and its cryptography and TLS are unaudited, so it should not be used in production.",
+        "keyIdea": "Functions list the services they use, such as the file system or the clock, and the compiler resolves service calls at compile time. Tests can swap in replacements with `provide`, such as an in-memory filesystem, deterministic tasks, or a loopback HTTP call that tests an API without opening a socket. Incremental checking handled a one-line change to a compiler function in about 0.2 seconds across Blood's own 3.6 million lines.",
+        "whyItMatters": "Making side-effect dependencies part of a function's signature turns test isolation and deterministic concurrency tests into language features rather than library discipline. Property-based testing and model checking are also built in. There is no backward compatibility before 1.0.",
+        "tags": [
+          "programming-languages",
+          "testing",
+          "webassembly"
+        ],
+        "verifyNotes": "Cut the tldr to 2 sentences. Changed 'large standard library' to 'many libraries in the same repository'. Tied 'without opening a socket' to the HTTP loopback example only. Separated property-based testing from the service-dependency claim and added model checking.",
+        "kind": "quick",
+        "title": "The Blood programming language",
+        "source": "Hacker News",
+        "url": "https://github.com/anomalyco/blood",
+        "track": "general",
+        "publishedAt": "2026-12-22T20:37:35.000Z",
+        "minutes": 6,
+        "whySelected": "New programming language that drew substantial discussion, good for breadth on language design choices."
+      },
+      {
+        "id": "828f4b96c7",
+        "tldr": "The author built a playable physical model of a violin, simulating strings, body, bow and fingers from published measurements and friction laws, with no machine learning, recorded samples or signal processing. Strings, bridge and body form a single mass-damping-stiffness system, stepped 96,000 times a second, while player movements are computed 3,000 times a second.",
+        "keyIdea": "Modelling the physics directly produced real instrument behaviour that the author's sampling and neural attempts handled poorly; the neural model fell apart on resonances and double stops. Examples include unplayed strings ringing in sympathy, the beginnings of an open wolf note, and bow stick-slip arising from a rosin friction law that computes contact heat. Known simplifications include a single-contact bow (a real bow has width and a couple hundred hairs) and no model of the player's arm or body.",
+        "whyItMatters": "It shows a first-principles model succeeding where data-driven approaches did not for the author's goals, especially unusual technique. Samples and neural models didn't allow unusual acoustic techniques, a prepared violin, overpressure or poor technique, whereas the physical model can be played both well and badly. For example, half-pressing a finger causes buzzing.",
+        "tags": [
+          "simulation",
+          "physics",
+          "audio"
+        ],
+        "verifyNotes": "Cut the tldr to 2 sentences. Specified that the neural model, not sampling, failed on resonances and double stops. Corrected the unsupported claim that samples and neural models specifically couldn't reproduce buzzing. Softened 'beat' to match the source.",
+        "kind": "quick",
+        "title": "Simulated Violin",
+        "source": "Hacker News",
+        "url": "https://www.virtu.is/p/simulated-violin",
+        "track": "general",
+        "publishedAt": "2026-12-21T10:33:00.000Z",
+        "minutes": 17,
+        "whySelected": "Physical-modelling sound synthesis project, solid breadth on simulation and DSP."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "42986ca7bf",
+        "tldr": "Google built an embedding-free topic discovery framework that uses LLMs to work directly on text, recursively abstracting queries, synthesizing a taxonomy and assigning items to it, with no vector clustering involved. It adds differential privacy (DP) at the discrete synthesis stage and powers the 'AI insights' feature in Google Merchant Center across hundreds of retail categories and millions of queries.",
+        "keyIdea": "Replace the embed-then-cluster pipeline with three recursive LLM primitives (Abstraction, Synthesis, Assignment) over discrete text. Privacy comes from private partition selection: discrete Gaussian noise is added to keyword counts and only keywords above a threshold τ are kept. Everything built on that DP output is private through post-processing, which avoids the 'utility cliff' that noisy centroids hit in DP k-means as ε tightens.",
+        "whyItMatters": "Embedding clustering loses nuance, groups emerging topics poorly and degrades under DP noise. Strict k-anonymity thresholds on raw queries filtered out a large fraction of search volume because long queries rarely repeat verbatim, and raw keyword reports cannot group related queries into intent categories. A discrete LLM-led approach addresses both while keeping formal privacy guarantees.",
+        "tags": [
+          "differential-privacy",
+          "topic-modeling",
+          "llm"
+        ],
+        "verifyNotes": "whyItMatters: corrected the k-anonymity claim. The source says the thresholds filtered a large fraction of total search volume because long queries rarely repeat, not 'much of the long-query volume'. Added the source's point that raw keyword reports cannot group related queries. Replaced the unsupported 'more usable intent analytics' wording.",
+        "kind": "ai",
+        "title": "Embedding-free topic discovery in Google Shopping",
+        "source": "Google Research",
+        "url": "https://research.google/blog/embedding-free-topic-discovery-in-google-shopping/",
+        "track": "ai",
+        "publishedAt": "2026-12-22T15:57:40.000Z",
+        "minutes": 10,
+        "whySelected": "Production ML at Google Shopping scale: discovering topics without embeddings, with trade-offs against the usual vector approach."
+      },
+      {
+        "id": "dbd5e94701",
+        "tldr": "GitHub added two offline learning loops to Qubot, its Copilot-powered analytics agent. A nightly job builds an intent-searchable library from filtered, fingerprinted, quality-scored human SQL/KQL queries, and a weekly job mines Qubot's session logs for recurring failures and opens pull requests to fix skills, instructions or the data catalog.",
+        "keyIdea": "Do the expensive learning between requests rather than at request time, and keep only artifacts that are actionable, generalizable and non-obvious. Extra context that fails those tests wastes tokens, crowds out useful knowledge and can misdirect the agent.",
+        "whyItMatters": "The query library alone raised accuracy on hard questions by about 20 percentage points with no meaningful latency increase, and the log-mining loop caught silent failures, such as stale catalog paths, that users never noticed because the agent eventually recovered.",
+        "tags": [
+          "ai-agents",
+          "data-analytics",
+          "llm"
+        ],
+        "verifyNotes": "clean",
+        "kind": "ai",
+        "title": "What if your data analytics agent can learn in between requests?",
+        "source": "GitHub Engineering",
+        "url": "https://blog.github.com/ai-and-ml/github-copilot/qubot-season-two-how-githubs-in-house-analytics-agent-learned-to-dream/",
+        "track": "systems",
+        "publishedAt": "2026-12-22T16:00:00.000Z",
+        "minutes": 6,
+        "whySelected": "Practical agent engineering from GitHub on letting an analytics agent accumulate learning between requests."
+      },
+      {
+        "id": "05b4320b4b",
+        "tldr": "Google DeepMind described a security oversight agent that inspects an autonomous agent's actual actions before they execute, defending against prompt injection. Most decisions are made in code, AI is invoked only for targeted tasks, and the agent draws on Google security tools such as Open Source Insights.",
+        "keyIdea": "Static rules struggle with open-ended tasks, and a standalone AI monitor can be fooled or lose context on long tasks, so DeepMind uses a hybrid design. It makes most decisions in code and calls AI selectively. When an adversarial agent attacked the system with an external open-source attack framework, attacks succeeded 4x less often than against a purely AI-based monitor. Nearly 99% of actions in Google's live internal workflows still pass without interruption.",
+        "whyItMatters": "Agents that run commands, read external content and access files can be tricked by hidden instructions into misusing their own permissions. Checking real actions, including tracking where files and data come from across multi-step workflows, adds a defense layer beyond checking prompts and outputs.",
+        "tags": [
+          "ai-security",
+          "prompt-injection",
+          "ai-agents"
+        ],
+        "verifyNotes": "Qualified the 4x figure to the specific adversarial-agent test using an external open-source attack framework. Changed 'at execution time' to 'before they execute' to match the source ('before it acts'). Softened 'works better than either approach alone', which the source does not state as a measured comparison. Tightened the provenance-tracking wording.",
+        "kind": "ai",
+        "title": "Bringing real-time security oversight to AI agents",
+        "source": "Google DeepMind",
+        "url": "https://deepmind.google/blog/bringing-real-time-security-oversight-to-ai-agents/",
+        "track": "ai",
+        "publishedAt": "2026-12-22T14:02:46.000Z",
+        "minutes": 5,
+        "whySelected": "Early assessment of a built-in security oversight agent supervising other agents, a concrete agent-safety architecture."
+      },
+      {
+        "id": "c0efd3bb69",
+        "tldr": "Every OpenAI research job involving inference now needs an approved safety case before it runs, enforced automatically by a central workload tracker called Control Room. Each case answers three questions on alignment, perimeter containment and monitoring, and is backed by red-teaming and evaluation evidence.",
+        "keyIdea": "Safety cases are a structured, enforced gate that has real costs. OpenAI paused agent-fleet research (about 10,000 collaborating agents) for nearly six weeks, resumed at 64 concurrent agents and then raised the limit to 2,048 under stricter monitoring, and later judged the restrictions possibly more conservative than necessary.",
+        "whyItMatters": "It shows the practical trade-off between research speed and risk control: reviews can take weeks, and gathering evidence about how well safeguards work is what lets teams decide more precisely which workloads need extra review.",
+        "tags": [
+          "ai-safety",
+          "governance",
+          "ml-infrastructure"
+        ],
+        "verifyNotes": "clean",
+        "kind": "ai",
+        "title": "An update on OpenAI’s approach to safety cases",
+        "source": "OpenAI News",
+        "url": "https://openai.com/index/openai-safety-cases-update",
+        "track": "ai",
+        "publishedAt": "2026-12-22T12:00:00.000Z",
+        "minutes": 11,
+        "whySelected": "Explains how safety cases gate training runs, covering alignment, containment and monitoring decisions."
+      },
+      {
+        "id": "cbf4bdeb47",
+        "tldr": "Kimi K3.2 Flash is a smaller model focused on speed and cost, with a 1M context window and native image and video input; its upcoming API pricing is $0.30 per million input tokens, $1.20 per million output tokens and $0.006 per million cached input tokens. It is weaker than K3.1 Pro on demanding tasks, and a performance gap remains versus other frontier models.",
+        "keyIdea": "Use Flash for high-volume or latency-sensitive work and as parallel executor subagents under K3.1 Pro as the orchestrator. Plan around its known limitations: over-explaining, overthinking at Max reasoning effort, and occasionally exploring files outside the task scope. For that last issue Kimi recommends explicit boundaries in the prompt or AGENTS.md plus sandboxing, directory permissions or approval controls.",
+        "whyItMatters": "Cached input costs 98% less than uncached input. Low latency matters for workloads like browser automation, where hundreds of sequential calls mean small per-call latency savings significantly cut total execution time.",
+        "tags": [
+          "llm",
+          "model-release",
+          "ai-agents"
+        ],
+        "verifyNotes": "tldr: noted that the pricing applies to the API, which is not yet available. Replaced 'faster and cheaper' with the source's stated focus on speed and cost efficiency. keyIdea: added the source's full scope-overreach mitigations. whyItMatters: removed the unsupported claim that cached pricing 'changes the economics' of browser automation. The source ties browser use only to latency and total execution time.",
+        "kind": "ai",
+        "title": "Kimi K3.2 Flash",
+        "source": "Hacker News",
+        "url": "https://www.kimi.ai/blog/kimi-k3-2-flash",
+        "track": "general",
+        "publishedAt": "2026-12-22T02:10:43.000Z",
+        "minutes": 5,
+        "whySelected": "New efficient open-weight model release worth tracking for cost and performance trade-offs."
+      }
+    ],
+    "concept": {
+      "track": "Frontend",
+      "title": "Inside the Browser Rendering Pipeline: Parse, Style, Layout, Paint, Composite",
+      "minutes": 12,
+      "intro": "Most frontend performance problems come from one source: the main thread is doing too much, or doing it at the wrong time. Slow first render (LCP), janky scrolling, and sluggish clicks (INP) almost always trace back to a specific stage of the rendering pipeline. You need to know which stage, what triggers it, and what it costs. A senior engineer looking at a Performance trace can tell 'render-blocking CSS' from 'forced synchronous layout' from 'too many compositor layers' within a minute. This lesson gives you that model, so you can predict what a code change will cost before you ship it.",
+      "sections": [
+        {
+          "heading": "1. From bytes to DOM: parsing is incremental, and scripts interrupt it",
+          "body": "The HTML parser works on a stream. It decodes bytes into characters, tokenizes them into tags, and builds the DOM tree while the network is still delivering the document, so you can see partial content before the HTML has finished downloading. To read a parser-blocking <script>, the parser must stop. A classic <script src> (no async, defer, or type=module) halts DOM construction until the script has downloaded and executed, because the script could call document.write or inspect the DOM built so far.\n\nTo reduce the damage, browsers run a preload scanner. It is a lightweight secondary parser that looks ahead through the raw HTML for <img>, <link rel=stylesheet>, <script src>, and similar tags, and starts fetching them early. This is why resources declared in the HTML load faster than resources injected by JavaScript: the scanner cannot see a URL that only exists after JS runs. Client-rendered SPAs give up this advantage, and that cost is why <link rel=preload> and server rendering are common fixes.\n\nScript loading options: 'defer' downloads in parallel and runs after parsing finishes, in document order. 'async' downloads in parallel and runs as soon as it arrives, in any order, pausing the parser at that point. 'type=module' scripts defer by default. Use defer for application code. Use async only for independent scripts such as analytics."
+        },
+        {
+          "heading": "2. CSSOM and why CSS is render-blocking",
+          "body": "CSS is parsed into the CSSOM, a tree of rules. Unlike HTML, the browser will not render with a partially loaded stylesheet. Painting unstyled content and then restyling it would cause a flash of unstyled content and wasted layout work. So every stylesheet in <head> that matches the current media blocks rendering until it has downloaded and parsed.\n\nCSS can also block scripts indirectly. A classic script may read computed styles (getComputedStyle, offsetWidth), so the browser will not execute a parser-blocking script until all stylesheets before it have loaded. The result is a chain: a slow CSS file delays the script, the script delays parsing, and delayed parsing delays discovery of later content. On a 4G connection with about 150 ms RTT, each extra sequential round trip, for example a CSS @import inside a CSS file, adds a noticeable amount to first render.\n\nPractical levers: keep critical CSS small (inline roughly 10–15 KB of above-the-fold CSS if first paint matters a lot), avoid @import chains, split non-critical CSS using media attributes (media=print does not block rendering), and serve CSS from the same connection as the HTML to avoid extra DNS, TCP, and TLS setup."
+        },
+        {
+          "heading": "3. Style and layout: computing what goes where",
+          "body": "Style recalculation matches every element against the CSSOM and resolves the cascade, inheritance, and relative values, producing computed styles. Its cost scales roughly with (elements affected) × (selector complexity). Browsers invalidate as little as they can. Changing a class on <body> can still force a restyle of thousands of descendants, because many selectors may depend on that ancestor.\n\nLayout, also called reflow, takes the render tree (DOM nodes that generate boxes; display:none nodes are excluded) and computes each box's geometry: position, width, height, line breaks. Layout often has non-local effects. Changing one element's width can reflow its siblings, its parent, and text wrapping elsewhere. Flexbox and grid may measure children more than once, and deeply nested flex containers can multiply that cost. On a mid-range Android phone, a full layout of a page with 3,000–5,000 nodes can take 10–30 ms. That alone uses up a frame budget. Lighthouse warns at about 800 DOM nodes and flags pages above about 1,400 as excessive. DOM size is the main multiplier for both style and layout cost.\n\nTools: 'contain: layout' or 'contain: content' tells the browser a subtree's layout cannot affect the outside, which limits invalidation. 'content-visibility: auto' skips style, layout, and paint for off-screen subtrees entirely. Pair it with 'contain-intrinsic-size' so the scrollbar does not jump. It is very effective on long feeds and documentation pages."
+        },
+        {
+          "heading": "4. Paint, raster, and composite: getting pixels on screen",
+          "body": "Paint does not produce pixels directly. It records display lists, which are ordered drawing commands such as 'draw rect', 'draw text run', 'draw image', grouped by stacking order. Rasterization turns those commands into pixels in tiles (typically about 256×256 or 512×512), usually on the GPU, on threads separate from the main thread.\n\nCompositing assembles independently rasterized layers into the final frame. In Chromium, the compositor thread can scroll and apply changes to 'transform' and 'opacity' on an already-rasterized layer without involving the main thread at all. Animating transform: translateX() can therefore stay smooth while JavaScript is busy, whereas animating 'left' or 'width' needs layout and paint on the main thread every frame.\n\nPromoting an element to its own layer (with will-change: transform, 3D transforms, video, canvas, and so on) has costs. Each layer needs GPU memory of about width × height × 4 bytes. A full-screen layer on a 1440×3120 phone display is about 18 MB. Hundreds of promoted elements, a so-called layer explosion, can exhaust GPU memory on low-end devices and make compositing itself slow. Promote elements deliberately, only while they are animating, and check the result in the DevTools Layers panel."
+        },
+        {
+          "heading": "5. The frame budget and forced synchronous layout",
+          "body": "At 60 Hz you have 16.7 ms per frame. At 120 Hz you have 8.3 ms. After browser overhead, about 10 ms (or about 4–5 ms at 120 Hz) is left for your JS, style, layout, and paint combined. A rendering opportunity in the event loop runs roughly in this order: task → microtasks → requestAnimationFrame callbacks → style → layout → paint → commit to compositor. Any task longer than 50 ms counts as a 'long task' and delays input handling. INP, Google's responsiveness metric, rates interactions under 200 ms at the 75th percentile as good.\n\nThe browser normally batches DOM writes and does style and layout once per frame. You can break this. If you read a geometric property (offsetHeight, getBoundingClientRect, scrollTop, getComputedStyle) after a write, the browser must run style and layout immediately to give you a correct answer. This is forced synchronous layout. Doing it in a loop (write, read, write, read across 200 items) is layout thrashing: 200 layouts instead of 1, which can turn 2 ms into 400 ms.\n\nThe fix is structural. Batch all reads first, then all writes. Schedule writes in requestAnimationFrame. Use ResizeObserver or IntersectionObserver instead of polling geometry. In DevTools, forced layouts appear as purple 'Layout' blocks with a red warning triangle and 'Forced reflow' attributed to your JS call stack."
+        },
+        {
+          "heading": "6. What I would do differently: a working checklist",
+          "body": "For load (LCP): make the LCP image discoverable in the HTML, with fetchpriority=high and no lazy-loading. Inline critical CSS. Defer all non-critical JS. Avoid client-only rendering for content-heavy pages. Every request the preload scanner cannot see is a lost round trip.\n\nFor runtime (INP, smoothness): animate only transform and opacity. Keep the DOM under a couple of thousand nodes, or virtualize long lists. Split work longer than 50 ms using scheduler.yield() (or setTimeout or postMessage as fallbacks) so input can be handled between chunks. Never read layout inside a loop that writes styles.\n\nFor layout stability (CLS, good below 0.1): reserve space with width and height attributes or aspect-ratio on media, and never insert content above existing content without a user action. Above all, measure on a throttled mid-range device (4× CPU slowdown in DevTools, or a real low-end Android phone). A pipeline that takes 3 ms on your M-series laptop takes 15–25 ms on the median user's phone."
+        }
+      ],
+      "diagram": "Network bytes\n   |\n   v\n[HTML parser] --(preload scanner fetches ahead)\n   |        \\\n   v         [<script> classic: PAUSE parse, wait for prior CSS]\n  DOM        \n   \\        [CSS parser] -> CSSOM  (render-blocking)\n    \\        /\n     v      v\n   [Style recalc]  computed styles\n         |\n         v\n   [Layout]        geometry (boxes, positions)    <-- width/top/left/font changes\n         |\n         v\n   [Paint]         display lists                  <-- color/background/shadow changes\n         |\n   ===== main thread ends / compositor + raster threads =====\n         v\n   [Raster]        tiles -> GPU textures\n         |\n         v\n   [Composite]     layers -> frame                <-- transform/opacity only\n         |\n         v\n      Screen  (budget: 16.7ms @60Hz, 8.3ms @120Hz)",
+      "commonMistakes": [
+        "Animating top/left/width/height or margin instead of transform and opacity, which forces layout and paint on the main thread every frame and causes jank as soon as JS gets busy.",
+        "Interleaving DOM writes and geometry reads (e.g. el.style.height = ...; then el.offsetHeight in a loop), which triggers forced synchronous layout N times instead of once per frame.",
+        "Applying will-change: transform (or translateZ(0)) to many elements 'for performance', which creates hundreds of compositor layers, uses large amounts of GPU memory, and can slow compositing on low-end devices.",
+        "Loading the LCP image or critical CSS through JavaScript or CSS @import chains, which hides them from the preload scanner and adds sequential round trips before first render."
+      ],
+      "interviewQuestions": [
+        "Walk me through what happens between receiving HTML bytes and pixels appearing on screen. Hint: parse → DOM/CSSOM → style → layout → paint → raster → composite; mention render-blocking CSS, parser-blocking scripts, and the preload scanner.",
+        "Why is animating transform smoother than animating left, and when can promoting layers backfire? Hint: transform/opacity can be handled on the compositor thread without layout or paint; each layer costs GPU memory (w×h×4 bytes), so promoting too many causes a layer explosion.",
+        "A list of 500 items janks when the user expands each row; the code sets a height and then reads offsetHeight per row. Diagnose and fix it. Hint: layout thrashing from forced synchronous layout; batch reads then writes, use rAF, or switch to CSS grid-template-rows / content-visibility / virtualization."
+      ],
+      "questions": [
+        "What is the difference between async, defer, and a classic script tag in how they affect HTML parsing and execution order?",
+        "Which pipeline stages does a change to each of these properties trigger: width, background-color, and transform?",
+        "What is forced synchronous layout, which kinds of API calls cause it, and what is the frame budget at 60 Hz and 120 Hz?"
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "fall behind",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/fɔːl bɪˈhaɪnd/",
+        "syllables": "fall be-hind",
+        "meaning": "to fail to keep up with the expected pace or schedule, so you have more work left than planned",
+        "examples": [
+          "We fell behind on the migration because two people were out sick.",
+          "If I skip the gym for a week, I fall behind and it's hard to get back into it."
+        ],
+        "synonyms": [
+          "lag",
+          "slip behind",
+          "get behind"
+        ],
+        "commonMistake": "Learners write 'fall behind of the schedule'. Say 'fall behind schedule' or 'fall behind on the work', with no 'of'.",
+        "etymology": "From 'fall' (to drop) and 'behind' (at the back), meaning to drop back from the group.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "in a nutshell",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ɪn ə ˈnʌtʃel/",
+        "syllables": "in a nut-shell",
+        "meaning": "in very few words; as a short summary",
+        "examples": [
+          "In a nutshell, the new cache cut our page load time in half.",
+          "In a nutshell, the trip was great but too short."
+        ],
+        "synonyms": [
+          "in short",
+          "in brief",
+          "to sum up"
+        ],
+        "commonMistake": "Don't say 'in the nutshell'. The phrase always uses 'a'.",
+        "etymology": "The image is of a text so short it could fit inside a nut's shell, a figure of speech used since ancient times.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "have one's hands full",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/hæv wʌnz hændz fʊl/",
+        "syllables": "have one's hands full",
+        "meaning": "to be very busy, with no free time or energy for anything else",
+        "examples": [
+          "I'd love to help with the review, but I have my hands full with the release this week.",
+          "With two kids under five, they really have their hands full."
+        ],
+        "synonyms": [
+          "be busy",
+          "be stretched",
+          "be occupied"
+        ],
+        "commonMistake": "Learners say 'my hands are full of work'. The idiom is 'I have my hands full (with something)'.",
+        "etymology": "Comes from the literal picture of holding so much that you can't pick up anything else.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "conversely",
+        "level": "intermediate",
+        "pos": "adv",
+        "ipa": "/kənˈvɜːrsli/",
+        "syllables": "con-verse-ly",
+        "meaning": "used to introduce an idea that is the opposite of, or reverses, the one just mentioned",
+        "examples": [
+          "A bigger batch size improves throughput; conversely, a smaller one improves latency.",
+          "Some people find remote work isolating. Conversely, others feel more focused at home."
+        ],
+        "synonyms": [
+          "on the other hand",
+          "in contrast",
+          "inversely"
+        ],
+        "commonMistake": "Don't use it for any simple contrast. 'Conversely' suggests a true reversal or mirror image, so 'but' or 'however' often fits better.",
+        "etymology": "From Latin 'conversus', meaning turned around.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "notably",
+        "level": "intermediate",
+        "pos": "adv",
+        "ipa": "/ˈnoʊtəbli/",
+        "syllables": "no-ta-bly",
+        "meaning": "especially; used to point out an important example or detail",
+        "examples": [
+          "Several teams adopted the new framework, notably payments and search.",
+          "The city has changed a lot, notably in the downtown area."
+        ],
+        "synonyms": [
+          "particularly",
+          "especially",
+          "in particular"
+        ],
+        "commonMistake": "Learners confuse it with 'noticeably', which means 'in a way you can see'. 'Notably' means 'especially' or 'worth mentioning'.",
+        "etymology": "From Latin 'notabilis', meaning worth noting.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "nonetheless",
+        "level": "intermediate",
+        "pos": "adv",
+        "ipa": "/ˌnʌnðəˈles/",
+        "syllables": "none-the-less",
+        "meaning": "despite what was just said; even so",
+        "examples": [
+          "The fix was risky; nonetheless, we decided to ship it before the holiday freeze.",
+          "It was raining heavily. We went for a walk nonetheless."
+        ],
+        "synonyms": [
+          "nevertheless",
+          "even so",
+          "still"
+        ],
+        "commonMistake": "Don't write it as three words ('none the less') in modern professional writing, and don't use it to join two clauses with only a comma.",
+        "etymology": "A combination of 'none', 'the' and 'less' that became one word in the 1800s.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "take on board",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/teɪk ɒn bɔːrd/",
+        "syllables": "take on board",
+        "meaning": "to listen to feedback or an idea, accept it, and consider it seriously",
+        "examples": [
+          "Thanks for the feedback on the design doc. I'll take it on board for the next revision.",
+          "She took her coach's advice on board and changed her training plan."
+        ],
+        "synonyms": [
+          "consider",
+          "accept",
+          "heed"
+        ],
+        "commonMistake": "It is not the same as 'take on', which means accepting extra work. 'Take on board' is about ideas or feedback.",
+        "etymology": "A nautical image of loading cargo onto a ship.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "dovetail",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈdʌvteɪl/",
+        "syllables": "dove-tail",
+        "meaning": "to fit together neatly or work well in combination with something else",
+        "examples": [
+          "This project dovetails nicely with the platform team's plans for next quarter.",
+          "Her new job dovetails with her interest in teaching."
+        ],
+        "synonyms": [
+          "fit together",
+          "align with",
+          "mesh"
+        ],
+        "commonMistake": "It usually takes 'with': 'X dovetails with Y'. Avoid 'dovetails to'.",
+        "etymology": "From the carpentry joint whose interlocking shape looks like a dove's tail.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "buy time",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/baɪ taɪm/",
+        "syllables": "buy time",
+        "meaning": "to delay something deliberately so you have more time to prepare or find a better solution",
+        "examples": [
+          "Adding more replicas buys us time until we redesign the database layer.",
+          "He asked a clarifying question to buy time while he thought about the answer."
+        ],
+        "synonyms": [
+          "stall",
+          "gain time",
+          "delay"
+        ],
+        "commonMistake": "Don't add an article ('buy a time' or 'buy the time'). To be specific, say 'buy some time' or 'buy us a few weeks'.",
+        "etymology": "A metaphor that treats time as something you can purchase by giving something up.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "learning curve",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈlɜːrnɪŋ kɜːrv/",
+        "syllables": "learn-ing curve",
+        "meaning": "how hard and how fast it is to learn something new",
+        "examples": [
+          "Rust has a steep learning curve, but the team got productive within a month.",
+          "Moving to a new country came with a real learning curve."
+        ],
+        "synonyms": [
+          "ramp-up",
+          "adjustment period"
+        ],
+        "commonMistake": "People argue about what 'steep' means. In everyday speech, a 'steep learning curve' means hard to learn, so use it with that meaning.",
+        "etymology": "From early 1900s psychology graphs that plotted learning progress over time.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "take a step back",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/teɪk ə step bæk/",
+        "syllables": "take a step back",
+        "meaning": "to pause and look at a situation more broadly before deciding or continuing",
+        "examples": [
+          "Before adding another patch, I took a step back and asked whether we needed this service at all.",
+          "Let's take a step back. What problem are we actually trying to solve?"
+        ],
+        "synonyms": [
+          "zoom out",
+          "reassess",
+          "pause"
+        ],
+        "commonMistake": "It does not mean 'step down' (leave a role). It means stopping to reflect.",
+        "etymology": "From physically stepping back to see the whole of something.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "cut down on",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/kʌt daʊn ɒn/",
+        "syllables": "cut down on",
+        "meaning": "to reduce the amount of something",
+        "examples": [
+          "I introduced shared test fixtures to cut down on duplicated setup code.",
+          "I'm trying to cut down on coffee after lunch."
+        ],
+        "synonyms": [
+          "reduce",
+          "decrease",
+          "curb"
+        ],
+        "commonMistake": "Don't drop 'on' before a noun: say 'cut down on meetings', not 'cut down meetings'.",
+        "etymology": "Builds on 'cut down' (to reduce by cutting), with 'on' marking the thing being reduced.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "underestimate",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˌʌndərˈestɪmeɪt/",
+        "syllables": "un-der-es-ti-mate",
+        "meaning": "to think something is smaller, easier or less important than it really is",
+        "examples": [
+          "We underestimated how much legacy data needed cleaning, so I added a buffer to later estimates.",
+          "Never underestimate how long it takes to pack for a move."
+        ],
+        "synonyms": [
+          "misjudge",
+          "lowball",
+          "undervalue"
+        ],
+        "commonMistake": "Don't confuse it with 'underrate'. 'Underestimate' is mostly about size, effort or difficulty; 'underrate' is about quality or ability.",
+        "etymology": "From 'under' (too little) and 'estimate', from Latin 'aestimare', meaning to value.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "measurably",
+        "level": "intermediate",
+        "pos": "adv",
+        "ipa": "/ˈmeʒərəbli/",
+        "syllables": "mea-sur-a-bly",
+        "meaning": "by an amount large enough to be measured and noticed",
+        "examples": [
+          "The refactor measurably reduced on-call alerts, from about 40 a week to 12.",
+          "His English has improved measurably since he started reading every day."
+        ],
+        "synonyms": [
+          "noticeably",
+          "significantly",
+          "demonstrably"
+        ],
+        "commonMistake": "Don't use it for vague claims. If you say 'measurably', be ready to give a number.",
+        "etymology": "From 'measure', via Old French 'mesure' and Latin 'mensura'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "bloated",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈbloʊtɪd/",
+        "syllables": "bloat-ed",
+        "meaning": "too large, slow or full of unnecessary parts",
+        "examples": [
+          "The bundle is bloated because we import the whole library for one function.",
+          "The meeting agenda was so bloated we never reached the important items."
+        ],
+        "synonyms": [
+          "oversized",
+          "inflated",
+          "heavy"
+        ],
+        "commonMistake": "It is negative, so don't use it to mean 'rich in features'. It also has a physical meaning (a swollen stomach), so watch the context.",
+        "etymology": "From Old Norse 'blautr', meaning soft or soaked.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "obsolete",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˌɑːbsəˈliːt/",
+        "syllables": "ob-so-lete",
+        "meaning": "no longer used or useful because something newer has replaced it",
+        "examples": [
+          "Once the new API is live, the old endpoints will be obsolete.",
+          "Fax machines are almost obsolete now."
+        ],
+        "synonyms": [
+          "outdated",
+          "defunct",
+          "out of date"
+        ],
+        "commonMistake": "Avoid 'very obsolete'. Say 'largely obsolete', 'almost obsolete' or 'now obsolete'.",
+        "etymology": "From Latin 'obsoletus', meaning worn out.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "drift",
+        "level": "intermediate",
+        "pos": "noun/verb",
+        "ipa": "/drɪft/",
+        "syllables": "drift",
+        "meaning": "a slow, often unnoticed change away from the intended or original state",
+        "examples": [
+          "Our staging config had drifted from production, which is why the bug only appeared live.",
+          "We used to talk every week, but over the years we drifted apart."
+        ],
+        "synonyms": [
+          "divergence",
+          "deviation",
+          "shift"
+        ],
+        "commonMistake": "Use it for gradual change, not sudden change. A sudden break is a 'jump' or a 'break', not 'drift'.",
+        "etymology": "From Old Norse 'drift', meaning a snowdrift or something driven along.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "sprawl",
+        "level": "intermediate",
+        "pos": "noun/verb",
+        "ipa": "/sprɔːl/",
+        "syllables": "sprawl",
+        "meaning": "uncontrolled spread over a wide area, making something hard to manage",
+        "examples": [
+          "Microservice sprawl left us with 60 services and no clear owner for half of them.",
+          "The city has sprawled into the surrounding farmland."
+        ],
+        "synonyms": [
+          "spread",
+          "proliferation",
+          "expansion"
+        ],
+        "commonMistake": "It is usually negative and suggests disorder. Don't use it for planned, healthy growth.",
+        "etymology": "From Old English 'spreawlian', meaning to move the limbs convulsively.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      }
+    ],
+    "grammar": {
+      "topic": "Present perfect vs simple past: when to use which in work updates",
+      "minutes": 6,
+      "explanation": "Use the SIMPLE PAST (worked, fixed, deployed) when the action is finished AND linked to a finished time: yesterday, last sprint, on Monday, two hours ago, in 2024, or a time the listener already knows ('When did you deploy?' 'I deployed it at 3 pm.'). Use the PRESENT PERFECT (have/has + past participle: have fixed, has merged) when the time is NOT stated or is still open (today, this week, this sprint, so far, yet, already, just, recently, since, for), or when the result matters now. Key rule: if you say a finished time word, use simple past. Never use the present perfect with 'yesterday', 'last week', or 'ago'. Typical stand-up pattern: open with present perfect for the news, then switch to simple past for the details. Examples: (1) 'I've finished the login refactor.' (news, no time, result matters now) (2) 'I finished it yesterday afternoon.' (finished time) (3) 'We've deployed three hotfixes this week.' (the week isn't over) (4) 'Have you reviewed my PR yet?' / 'Yes, I reviewed it this morning.' (this morning is over, so simple past) (5) 'I've worked on the payments service since March.' (started in the past, still true now)",
+      "commonErrors": [
+        {
+          "wrong": "I have fixed the bug yesterday.",
+          "right": "I fixed the bug yesterday.",
+          "why": "'Yesterday' is a finished time, so you must use the simple past."
+        },
+        {
+          "wrong": "Did you already merge the branch?",
+          "right": "Have you merged the branch yet? / Have you already merged the branch?",
+          "why": "With 'already' and 'yet' in questions about current status, standard (especially British) English prefers the present perfect. In American English 'Did you already merge…?' is also common and accepted, but the present perfect is the safer choice in formal updates."
+        },
+        {
+          "wrong": "I work here since 2022.",
+          "right": "I've worked here since 2022.",
+          "why": "With 'since' or 'for' for something that started in the past and continues now, use the present perfect, not the present simple."
+        },
+        {
+          "wrong": "We have released version 2.0 last month.",
+          "right": "We released version 2.0 last month.",
+          "why": "'Last month' is a finished time, so use the simple past."
+        },
+        {
+          "wrong": "I didn't finish the tests yet.",
+          "right": "I haven't finished the tests yet.",
+          "why": "'Yet' means up to now, so the present perfect is the standard form in a status update."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "I ___ (deploy) the fix to staging two hours ago.",
+          "answer": "deployed",
+          "explanation": "'Two hours ago' is a finished point in time, so use the simple past."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "So far this sprint, we ___ (close) twelve tickets.",
+          "answer": "have closed / 've closed",
+          "explanation": "'So far this sprint' is an unfinished period, so use the present perfect."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "___ you ___ (talk) to the DevOps team yet?",
+          "answer": "Have / talked",
+          "explanation": "A question with 'yet' about current status takes the present perfect."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "I have joined the company in 2023.",
+          "answer": "I joined the company in 2023.",
+          "explanation": "'In 2023' is a finished time, so use the simple past."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "We use this framework for three years.",
+          "answer": "We've used this framework for three years.",
+          "explanation": "'For three years' up to now describes an action that started in the past and continues, so use the present perfect."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "A: 'Is the database migration done?' B: 'Yes, I ___ (just / finish) it.'",
+          "answer": "have just finished / 've just finished",
+          "explanation": "'Just' plus a result that matters now takes the present perfect (American English also accepts 'just finished')."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "Give a 1–2 minute daily stand-up update. Say what you have done since yesterday's stand-up, what you did yesterday specifically, any blockers, and your plan for today.",
+        "tips": [
+          "Open with the present perfect for the overall news ('I've finished…'), then switch to the simple past for details with times ('I finished it at 4 pm').",
+          "Keep each point to one or two sentences and end with a clear next step."
+        ],
+        "usefulPhrases": [
+          "Since yesterday's stand-up, I've…",
+          "Yesterday afternoon I worked on…",
+          "I haven't been able to… yet because…"
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "Your sprint is ending and one feature is late. Explain to your manager what the team has completed, what happened that caused the delay, and what you propose now.",
+        "tips": [
+          "Separate the facts: what has been done (present perfect) and what happened (simple past).",
+          "Stay calm and solution-focused, and suggest a new realistic date."
+        ],
+        "usefulPhrases": [
+          "We've completed most of the scope, but…",
+          "The delay happened because last week we…",
+          "What I'd suggest is…"
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Answer the interview question: 'Tell me about your experience.' Cover your current role (how long you have worked there) and one key past project with a clear result.",
+        "tips": [
+          "Use 'I've worked as… for X years' for your current role, and the simple past for finished projects ('In 2024, I led…').",
+          "Give one concrete number for impact, such as latency, users, or time saved."
+        ],
+        "usefulPhrases": [
+          "I've been a backend engineer for four years.",
+          "In my previous role, I built…",
+          "As a result, we reduced… by…"
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Answer: 'Tell me about a time you fixed a difficult production bug.' Use the STAR structure (Situation, Task, Action, Result).",
+        "tips": [
+          "Tell the story in the simple past because it is finished and in a specific time.",
+          "Finish with a lesson in the present perfect: 'Since then, I've always…'"
+        ],
+        "usefulPhrases": [
+          "Last year, we noticed that…",
+          "I traced the problem to…",
+          "Since then, I've always made sure to…"
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Explain simply to a non-technical friend what an API is and give one everyday example. Then mention one app you have used recently that relies on APIs.",
+        "tips": [
+          "Use an analogy, such as a waiter taking your order to the kitchen and bringing back food.",
+          "Avoid jargon. If you use a technical word, explain it in one short sentence."
+        ],
+        "usefulPhrases": [
+          "Basically, an API is like…",
+          "Think of it this way:",
+          "For example, when you book a ride, the app…"
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "A colleague asks over coffee about your week. Talk about what you have done this week, one thing that happened on a specific day, and what you are looking forward to during the holidays.",
+        "tips": [
+          "Contrast 'This week I've been really busy' with 'On Tuesday we had…'.",
+          "Sound natural by using contractions: I've, we've, haven't."
+        ],
+        "usefulPhrases": [
+          "It's been a busy week.",
+          "On Monday, we finally…",
+          "I haven't decided yet, but I might…"
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a short end-of-week status update (5–7 sentences) for your team's Slack channel. Include what you have completed this week, one thing you did on a specific day, and anything still pending.",
+        "tip": "Use the present perfect for 'this week' and 'so far', the simple past for specific days, and 'haven't… yet' for pending items."
+      },
+      {
+        "prompt": "Write a brief incident summary email (6–8 sentences) about a service outage. Explain what happened, when, what you did to fix it, and what has changed since then.",
+        "tip": "Describe the timeline in the simple past ('At 10:15, the API started failing…'), then use the present perfect for the current state ('We've added monitoring…')."
+      }
+    ]
+  }
+}

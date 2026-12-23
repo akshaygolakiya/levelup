@@ -450,7 +450,26 @@
     "a1a890e0b6",
     "1cdcc8fd3a",
     "9dfd42f21d",
-    "35bdac8c8c"
+    "35bdac8c8c",
+    "79405cc53c",
+    "db3041f914",
+    "d2eebd652e",
+    "4797b5d605",
+    "980d65e96f",
+    "83828dbc2e",
+    "89d0ed190e",
+    "945338bcc9",
+    "2b54b79156",
+    "9860aca165",
+    "08328fcc73",
+    "18b9378e0e",
+    "c38f326ed6",
+    "828f4b96c7",
+    "42986ca7bf",
+    "dbd5e94701",
+    "05b4320b4b",
+    "c0efd3bb69",
+    "cbf4bdeb47"
   ],
   "words": [
     "nuance",
@@ -884,7 +903,25 @@
     "orchestrate",
     "stateless",
     "fan out",
-    "boilerplate"
+    "boilerplate",
+    "fall behind",
+    "in a nutshell",
+    "have one's hands full",
+    "conversely",
+    "notably",
+    "nonetheless",
+    "take on board",
+    "dovetail",
+    "buy time",
+    "learning curve",
+    "take a step back",
+    "cut down on",
+    "underestimate",
+    "measurably",
+    "bloated",
+    "obsolete",
+    "drift",
+    "sprawl"
   ],
   "seenTitles": [
     {
@@ -3141,6 +3178,101 @@
       "id": "35bdac8c8c",
       "title": "Don't cancel your subscriptions, open-source your traces",
       "date": "2026-12-22"
+    },
+    {
+      "id": "79405cc53c",
+      "title": "How we built UDP flood protection for Cloudflare Realtime",
+      "date": "2026-12-23"
+    },
+    {
+      "id": "db3041f914",
+      "title": "Highlights from Git 2.98",
+      "date": "2026-12-23"
+    },
+    {
+      "id": "d2eebd652e",
+      "title": "Accelerating Meta’s Migration to Post-Quantum Cryptography",
+      "date": "2026-12-23"
+    },
+    {
+      "id": "4797b5d605",
+      "title": "Introducing Autonomous WAF: The attack is in the pattern",
+      "date": "2026-12-23"
+    },
+    {
+      "id": "980d65e96f",
+      "title": "Ruby 4.1 is the most memory efficient version of Ruby",
+      "date": "2026-12-23"
+    },
+    {
+      "id": "83828dbc2e",
+      "title": "OpenWrt 25.12.7 fixes critical vulnerability",
+      "date": "2026-12-23"
+    },
+    {
+      "id": "89d0ed190e",
+      "title": "Spritely Goblins v0.19.0: End-to-end encrypted relays",
+      "date": "2026-12-23"
+    },
+    {
+      "id": "945338bcc9",
+      "title": "New York governor vetoes threat to the open web",
+      "date": "2026-12-23"
+    },
+    {
+      "id": "2b54b79156",
+      "title": "datasette-export-database 0.3a3",
+      "date": "2026-12-23"
+    },
+    {
+      "id": "9860aca165",
+      "title": "Bosch launches official heat pump APIs for local and remote access",
+      "date": "2026-12-23"
+    },
+    {
+      "id": "08328fcc73",
+      "title": "AI Used to Recover Shredded Documents",
+      "date": "2026-12-23"
+    },
+    {
+      "id": "18b9378e0e",
+      "title": "Introducing Pwned Rewind: Your Data Breach History in Review",
+      "date": "2026-12-23"
+    },
+    {
+      "id": "c38f326ed6",
+      "title": "The Blood programming language",
+      "date": "2026-12-23"
+    },
+    {
+      "id": "828f4b96c7",
+      "title": "Simulated Violin",
+      "date": "2026-12-23"
+    },
+    {
+      "id": "42986ca7bf",
+      "title": "Embedding-free topic discovery in Google Shopping",
+      "date": "2026-12-23"
+    },
+    {
+      "id": "dbd5e94701",
+      "title": "What if your data analytics agent can learn in between requests?",
+      "date": "2026-12-23"
+    },
+    {
+      "id": "05b4320b4b",
+      "title": "Bringing real-time security oversight to AI agents",
+      "date": "2026-12-23"
+    },
+    {
+      "id": "c0efd3bb69",
+      "title": "An update on OpenAI’s approach to safety cases",
+      "date": "2026-12-23"
+    },
+    {
+      "id": "cbf4bdeb47",
+      "title": "Kimi K3.2 Flash",
+      "date": "2026-12-23"
     }
   ]
 }
