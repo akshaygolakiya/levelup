@@ -469,7 +469,26 @@
     "dbd5e94701",
     "05b4320b4b",
     "c0efd3bb69",
-    "cbf4bdeb47"
+    "cbf4bdeb47",
+    "004b0485ea",
+    "66afeb9eb3",
+    "ba489653f8",
+    "5044073a2b",
+    "cf6d5288e3",
+    "90ff707464",
+    "e27706d9d0",
+    "e3459f7714",
+    "ba04b61c7f",
+    "d7a6767498",
+    "5bd99d3246",
+    "83de79c271",
+    "915eb601cd",
+    "d42adcb803",
+    "caf11fb467",
+    "93b81fb35a",
+    "f73cadd1f1",
+    "e8385e69b0",
+    "6a204b9f7d"
   ],
   "words": [
     "nuance",
@@ -921,7 +940,25 @@
     "bloated",
     "obsolete",
     "drift",
-    "sprawl"
+    "sprawl",
+    "count on",
+    "leave out",
+    "speak up",
+    "warrant",
+    "daunting",
+    "tedious",
+    "delegate",
+    "impasse",
+    "entail",
+    "clear-cut",
+    "culminate in",
+    "meticulous",
+    "autonomy",
+    "yield",
+    "negligible",
+    "agnostic",
+    "supersede",
+    "parity"
   ],
   "seenTitles": [
     {
@@ -3273,6 +3310,101 @@
       "id": "cbf4bdeb47",
       "title": "Kimi K3.2 Flash",
       "date": "2026-12-23"
+    },
+    {
+      "id": "004b0485ea",
+      "title": "Beyond prefill-decode: scaling open-weight multimodal LLMs with TEPD disaggregation",
+      "date": "2026-12-24"
+    },
+    {
+      "id": "66afeb9eb3",
+      "title": "Beating optimized CUDA with ordinary Rust",
+      "date": "2026-12-24"
+    },
+    {
+      "id": "ba489653f8",
+      "title": "Building partition-aware infrastructure as code for the AWS European Sovereign Cloud",
+      "date": "2026-12-24"
+    },
+    {
+      "id": "5044073a2b",
+      "title": "Shaping how AI tools save files: Building the MCP upload standard with Claude",
+      "date": "2026-12-24"
+    },
+    {
+      "id": "cf6d5288e3",
+      "title": "Lessons from the front lines: Defending against AI-powered cyber attacks",
+      "date": "2026-12-24"
+    },
+    {
+      "id": "90ff707464",
+      "title": "Using OpenTelemetry Traces in Datasette to fix slow SQL (Datasette Advent Day 22)",
+      "date": "2026-12-24"
+    },
+    {
+      "id": "e27706d9d0",
+      "title": "Using GitHub from IPv6-only hosts",
+      "date": "2026-12-24"
+    },
+    {
+      "id": "e3459f7714",
+      "title": "UTM 5 brings snapshots and disposable VMs to Apple Virtualization",
+      "date": "2026-12-24"
+    },
+    {
+      "id": "ba04b61c7f",
+      "title": "Microsoft's 1.4B Buildings",
+      "date": "2026-12-24"
+    },
+    {
+      "id": "d7a6767498",
+      "title": "C Appreciation: Curl",
+      "date": "2026-12-24"
+    },
+    {
+      "id": "5bd99d3246",
+      "title": "Shellvetica",
+      "date": "2026-12-24"
+    },
+    {
+      "id": "83de79c271",
+      "title": "Fragments: December 21",
+      "date": "2026-12-24"
+    },
+    {
+      "id": "915eb601cd",
+      "title": "Migrating off Gmail in 14 easy steps",
+      "date": "2026-12-24"
+    },
+    {
+      "id": "d42adcb803",
+      "title": "Undocumented Hacker News Features",
+      "date": "2026-12-24"
+    },
+    {
+      "id": "caf11fb467",
+      "title": "Show HN: Inferrax – Rust and Metal 4.1 LLM engine running 95B MoE in 23 GiB",
+      "date": "2026-12-24"
+    },
+    {
+      "id": "93b81fb35a",
+      "title": "“I can't give you that tokenizer”",
+      "date": "2026-12-24"
+    },
+    {
+      "id": "f73cadd1f1",
+      "title": "Independent Assessment of Anthropic’s Agent Control and Monitoring Systems",
+      "date": "2026-12-24"
+    },
+    {
+      "id": "e8385e69b0",
+      "title": "How To Make A Stronger Model By Stitching Together Multiple Models",
+      "date": "2026-12-24"
+    },
+    {
+      "id": "6a204b9f7d",
+      "title": "Claude won't finish an XSS audit on my own website without “Defense Access”",
+      "date": "2026-12-24"
     }
   ]
 }

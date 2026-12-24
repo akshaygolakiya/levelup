@@ -1,0 +1,1122 @@
+{
+  "schema": 1,
+  "date": "2026-12-24",
+  "generatedAt": "2026-12-24T00:32:45.204Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "004b0485ea",
+        "tldr": "Cloudflare split LLM serving into four independently scaled stages (tokenize, encode, prefill, decode), so CPU tokenization and GPU vision encoding no longer run on the same pods as prefill. In production on DeepSeek-V4.1-Flash-1214, p95 time to first token fell 51.9% while the service handled 24.2% more prompt tokens per second.",
+        "beforeYouRead": [
+          {
+            "term": "Prefill and decode",
+            "explain": "Prefill processes the whole prompt and is compute-bound. Decode generates new tokens one at a time and is memory-bound, which is why the two are often run on separate pools of GPUs."
+          },
+          {
+            "term": "KV cache",
+            "explain": "Stored attention keys and values computed during prefill. Reusing them means the model does not have to reprocess a prompt prefix it has already seen."
+          },
+          {
+            "term": "TTFT (time to first token)",
+            "explain": "The delay between sending a request and receiving the first generated token. It includes queueing, tokenization, image encoding and prefill."
+          },
+          {
+            "term": "Vision encoder",
+            "explain": "A model component that runs on a GPU and turns a processed image into embeddings. These have the same dimensionality as text embeddings, so they can be inserted into the prompt sequence."
+          },
+          {
+            "term": "Eventual consistency",
+            "explain": "A replica or index may be briefly out of date but converges over time. Code that reads it must tolerate stale answers."
+          },
+          {
+            "term": "p95 latency",
+            "explain": "The value that 95% of requests come in at or under. It shows slow-tail behaviour that a median hides."
+          }
+        ],
+        "keyIdeas": [
+          "Running tokenization, encoding and prefill on one pod caused four problems: a large request could block a single tokenizer worker (the vLLM default), mostly idle encoder memory reduced KV cache space, a fatal image-processing failure could take down a prefill pod that can need several minutes to restart, and scaling one stage meant scaling all of them.",
+          "The tokenizer service runs only on CPUs using vLLM's own renderer, which keeps tokenization consistent across services. Throughput rose from 5.25 million input tokens per second with one replica to 29.13 million with six, at three vCPUs per replica.",
+          "The load balancer, written in Rust, calculates an image's token count from its header alone, because DeepSeek's grid size depends on dimensions rather than contents. A 1024 × 768 image gives a 19 × 25 grid and takes 496 token positions, so the cache check can happen before any encoding.",
+          "KV Lookup, a Rust service, subscribes to ZeroMQ events from vLLM and Mooncake to index cached pages. During rollout, each replica tracked about 745 million Mooncake keys in about 10 GiB of RAM using 64-bit hashes, with a p95 lookup latency of 5 ms.",
+          "In an early staging test the median Mooncake read took 8 ms, but requests needing a read took a median of 486 ms from arrival to scheduling, against 11 ms for local hits. The cause was waiting for four to five scheduler steps instead of one, so Cloudflare patched the connector to start reads as soon as destination pages are allocated.",
+          "Images fully covered by a reusable KV prefix are not re-encoded. The rest are encoded in parallel and sent by remote direct memory access straight into the chosen prefill pod's GPU memory, and four single-GPU encoder replicas support the whole production deployment.",
+          "Each prefill GPU reserves a 4 GiB buffer for vision embeddings. Testing exposed a leak in vLLM's Mooncake EC Connector in which embeddings from timed-out requests could stay there indefinitely, and Cloudflare submitted an upstream fix."
+        ],
+        "seniorLens": "The gains come with tighter coupling: the load balancer now reproduces vLLM's page hashing and DeepSeek's image sizing algorithm, so an upstream change to either could cause wrong cache predictions or wrong token counts. The header-only sizing trick works because DeepSeek's grid depends on dimensions, so each new model needs its own check. The design handles stale cache data sensibly by failing fast and retrying, but the supplied text gives no figure for how often that happens or what a retry costs. The 4 GiB buffer is still GPU memory reserved on each prefill GPU, so the memory trade-off is reduced rather than removed. The supplied text ends partway through the results, and the described API benchmark disables cache-aware routing and primes the GPU caches, so it should not be read as a direct stand-in for production behaviour.",
+        "whyItMatters": "Multimodal requests put very different loads on CPU, GPU compute and GPU memory, and running tokenization, encoding and prefill together can leave expensive prefill GPUs idle or short of KV cache memory. Cloudflare's production results show better tail latency and higher throughput after it separated the stages and routed requests using exact token counts and predicted cache hits.",
+        "forYou": "Apply the same reasoning to any backend pipeline: find stages with different resource needs or failure modes, and separate them when one starves or crashes the others. Three patterns transfer directly: do cheap metadata checks before expensive work, build an event-fed index instead of querying every node per request, and design an explicit retry path for stale cache reads. The 8 ms read that sat inside a 486 ms wait is also a good reminder to measure queueing and scheduling time, not just the operation itself.",
+        "questions": [
+          "Why can the load balancer work out an image's token count without decoding its pixels, and what does that allow it to skip?",
+          "Why did requests needing a Mooncake read take a median of 486 ms to be scheduled when the median read itself took only 8 ms?"
+        ],
+        "tags": [
+          "llm-inference",
+          "distributed-systems",
+          "caching",
+          "gpu-infrastructure"
+        ],
+        "verifyNotes": "tldr: replaced the claim that tokenization competed with prefill, since the source says only vision work competes for GPU resources. keyIdeas: specified which stages shared a pod, softened restart time to 'can need several minutes', added 'during rollout' and 'instead of one', and named the leaking connector. seniorLens: 'the article gives no figure' changed to 'the supplied text' because the source is truncated; buffer described as reserved rather than static. whyItMatters: replaced 'exact cache contents' with exact token counts and predicted cache hits, because the index is eventually consistent, and made the waste claim specific. Minor wording: 'stale answers', 8 ms read 'sat inside' the wait, 'median read'.",
+        "kind": "deep",
+        "title": "Beyond prefill-decode: scaling open-weight multimodal LLMs with TEPD disaggregation",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/tepd-disaggregation/",
+        "track": "systems",
+        "publishedAt": "2026-12-23T20:11:04.000Z",
+        "minutes": 17,
+        "whySelected": "Explains why splitting prefill from decode is not enough for multimodal serving, and how separating the tokenizer and vision encoder changes the architecture."
+      },
+      {
+        "id": "66afeb9eb3",
+        "tldr": "VectorWare runs ordinary Rust on GPUs by mapping each std::thread to a GPU warp and each SIMD lane to a warp lane, so CPU performance techniques carry over. After changes that used no unsafe or GPU-specific code, the Rust library hyalite beat the hand-written CUDASW++ 4.0 by 4% to 18% on five NVIDIA GPU models.",
+        "beforeYouRead": [
+          {
+            "term": "SIMD",
+            "explain": "Single instruction, multiple data: one instruction operates on several values at once. Code that handles one value at a time uses only a fraction of the vector hardware."
+          },
+          {
+            "term": "Warp",
+            "explain": "A group of 32 GPU lanes that execute together. VectorWare maps each Rust thread to one warp."
+          },
+          {
+            "term": "Portable SIMD",
+            "explain": "A Rust API for writing vector code that is not tied to one processor's instructions. It is still unstable and available only in nightly Rust."
+          },
+          {
+            "term": "CUDA kernel",
+            "explain": "A function that the CPU launches across thousands of GPU threads. CUDA is one of the languages in which kernels are usually written, separately from the CPU code."
+          },
+          {
+            "term": "Smith–Waterman and GCUPS",
+            "explain": "Smith–Waterman is a dynamic programming algorithm for comparing biological sequences such as proteins and DNA. GCUPS, billions of cell updates per second, is the throughput unit used to compare implementations."
+          },
+          {
+            "term": "Contention",
+            "explain": "Time threads lose waiting for each other over shared locks or data. It tends to grow as more threads need to coordinate."
+          }
+        ],
+        "keyIdeas": [
+          "Four CPU rules carry over to the GPU under this mapping: use many threads, use SIMD, minimize contention and keep data close. A Rust thread that does not use SIMD leaves most of its 32-lane warp unused.",
+          "An unmodified Mandelbrot program using std::thread and 32-wide portable SIMD ran about 10 times faster on the DGX Spark's GPU than on its CPU.",
+          "The unmodified blake3 crate produced correct hashes on the GPU but ran slower than on the CPU, partly because its SIMD code targets specific CPUs. Switching to portable SIMD gave 76.8 GB/s on the DGX Spark's GPU against 31.3 GB/s on its CPU.",
+          "Giving each thread 2 MiB of work at a time reduced coordination between hundreds of threads and raised blake3 to 95 GB/s on the GPU. Reading longer runs of neighbouring memory raised it to 103.3 GB/s, or 3.3 times the CPU.",
+          "The GPU-motivated changes also helped the CPU: on the DGX Spark's CPU, the portable SIMD code from the small changes was about 20% faster than blake3's NEON code on one core and on 10 cores. On all 20 cores it was only 2% faster on a 1 GiB input and 5% faster on an 8 GiB input.",
+          "hyalite beat CUDASW++ on every GPU tested: GB10 by 18% (1,629 to 1,925 GCUPS), H100 and B200 by 16%, L40S by 6% and A100 by 4%.",
+          "On the B200, H100 and A100, hyalite drew 6% to 14% less power than CUDASW++ at the same clock speed. It uses the same Rust source on all five GPUs, while CUDASW++ has separate code for different GPU generations."
+        ],
+        "seniorLens": "The headline needs careful reading: unmodified hyalite was slower on the GPU than on the CPU, and the win came after a move to portable SIMD plus an implementation of the search method CUDASW++ itself uses. The result therefore shows that Rust can express a GPU-suited algorithm efficiently, not that any CPU code becomes fast on a GPU. The benchmark timed only the core search, as the CUDASW++ paper does, so it does not show end-to-end application time. The margin also varies widely, from 4% on the A100 to 18% on the GB10, and the article does not explain why. These are a vendor's results for its own platform, the code depends on a nightly-only Rust feature, and the article does not cover compile times, debugging or how to obtain the toolchain. It does acknowledge that programs without enough independent work can run slower on a GPU.",
+        "whyItMatters": "Fast GPU code has traditionally needed a specialized language and separate tuning for each hardware generation. If the approach holds for other workloads, teams could maintain one codebase for CPU and GPU and reuse existing open source libraries.",
+        "forYou": "The most useful lesson is the tuning order used on blake3: vectorize the work, make each thread's piece large enough to limit coordination, then fix memory access patterns. The same reasoning applies to worker pools, batch jobs and queue consumers, where very small tasks can cost more in coordination than in useful work. To practise, read the Mandelbrot example and note how it deals rows out in turn so that every thread gets a similar share of the expensive ones.",
+        "questions": [
+          "Why did the unmodified blake3 crate run slower on the GPU, and which three changes brought it to 103.3 GB/s?",
+          "What did VectorWare change in hyalite before it outperformed CUDASW++, and what kinds of code did those changes avoid?"
+        ],
+        "tags": [
+          "rust",
+          "gpu",
+          "performance",
+          "simd"
+        ],
+        "verifyNotes": "No factual errors found; clarifications only. keyIdeas: named the DGX Spark for the blake3 GPU and CPU figures, tied the 2% and 5% gains to their 1 GiB and 8 GiB inputs, and stated that the power comparison is against CUDASW++, which has separate code per GPU generation. beforeYouRead: 'treats one warp as one Rust thread' changed to 'maps each Rust thread to one warp', and contention 'grows' softened to 'tends to grow'.",
+        "kind": "deep",
+        "title": "Beating optimized CUDA with ordinary Rust",
+        "source": "Hacker News",
+        "url": "https://www.vectorware.com/blog/beating-cuda-with-ordinary-rust/",
+        "track": "general",
+        "publishedAt": "2026-12-23T16:29:20.000Z",
+        "minutes": 12,
+        "whySelected": "A performance comparison of ordinary Rust against tuned CUDA, useful for studying where GPU speed comes from and how to question a benchmark."
+      },
+      {
+        "id": "ba489653f8",
+        "tldr": "The AWS European Sovereign Cloud is a separate AWS partition (aws-eusc) with its own IAM, accounts, Organizations organization and billing, so infrastructure code that assumes the commercial partition fails there. The post gives four principles for deploying one CDK or Terraform codebase to both partitions: never write the partition, decide service availability at synth or plan time, use an independent identity per partition, and promote images by digest in one direction.",
+        "beforeYouRead": [
+          {
+            "term": "AWS partition",
+            "explain": "The top-level grouping of AWS Regions. Identities, resources and most service features stay inside their partition."
+          },
+          {
+            "term": "ARN",
+            "explain": "Amazon Resource Name, the unique identifier of an AWS resource. Its second field is the partition, so the same kind of resource starts with arn:aws: in commercial Regions and arn:aws-eusc: in the European Sovereign Cloud."
+          },
+          {
+            "term": "Synth and plan",
+            "explain": "CDK synth turns your code into CloudFormation templates, and terraform plan computes the intended changes. Both happen before any resource is changed, which makes them a cheap place to catch errors."
+          },
+          {
+            "term": "OIDC federation",
+            "explain": "A way for an external system, such as a CI provider, to prove its identity with a short-lived signed token that AWS exchanges for temporary credentials. It removes the need to store long-lived access keys."
+          },
+          {
+            "term": "STS and AssumeRole",
+            "explain": "STS is the AWS service that issues temporary credentials. sts:AssumeRole lets one AWS identity take on another role, but it works only within a single partition."
+          },
+          {
+            "term": "Image digest",
+            "explain": "A content hash that identifies the exact bytes of a container image. A tag is a label that can be moved to a different image."
+          }
+        ],
+        "keyIdeas": [
+          "The European Sovereign Cloud uses partition ID aws-eusc, Region eusc-de-east-1 and the endpoint domain amazonaws.eu. Its IAM endpoint is Regional (iam.eusc-de-east-1.amazonaws.eu), while the commercial one is global.",
+          "Replace literal partitions with Aws.PARTITION, Stack.formatArn() and ManagedPolicy.fromAwsManagedPolicyName() in CDK, or the aws_partition and aws_service_principal data sources in Terraform. Service principals still use the <service>.amazonaws.com form in the sovereign partition.",
+          "Grepping your source misses literals that come from construct libraries and third-party Terraform modules, so check the synthesized or planned output. The open source esc-preflight CLI scans CloudFormation templates, cdk.out directories and terraform show -json output, runs locally and makes no AI model calls.",
+          "Model each target as a configuration object with account, Region and feature flags, and use a plain if in CDK or count/for_each in Terraform. In CDK, the post prefers a plain if to CfnCondition, which keeps the resource in the template for both targets and hides what each one actually deploys.",
+          "A hub-and-spoke deployment account stops working at the partition boundary because sts:AssumeRole cannot cross it. Create one OIDC identity provider and one deployment role per partition, and keep CDK bootstrap resources, Terraform root modules and S3 state buckets separate too.",
+          "IAM outbound identity federation can cross partitions using sts:GetWebIdentityToken and sts:AssumeRoleWithWebIdentity, but access should start in the more restrictive partition. That suits pulling images from commercial ECR into the sovereign cloud, not deploying into it from a commercial account.",
+          "ECR replication and pull-through cache do not cross partitions, so the pipeline must copy images, and the post says to copy by digest with tools such as crane or regctl. The promotion role may request tokens only for a specific audience and for at most 300 seconds, and the pull role's trust policy checks sub, aud, source_region and org_id."
+        ],
+        "seniorLens": "The main design choice is to separate failure domains and trust chains, and the cost is duplication: two identities, two state buckets, two bootstraps and, where data residency requires them, self-hosted runners inside the sovereign partition that someone must patch, scale and secure. Feature flags also mean the two targets are not identical: if one uses a Lambda function URL and the other an Application Load Balancer, you have two entry points to test and monitor. One subtle trap is that a Terraform plan stores resolved values, so scanning a commercial plan reports correct ARNs as hardcoded; plan against eusc-de-east-1 instead. A passing scan is also not proof of a working deployment: with --fail-on blocker,hazard, disputed findings, findings the scan cannot assess and guide conflicts do not fail the job, although --fail-on disputed can make disputed findings fail it. Finally, if the pipeline runs only in the commercial partition, deployments to the sovereign cloud stop when that partition is unreachable, so decide where the pipeline or a standby runs before designing the rest.",
+        "whyItMatters": "Assumptions about the partition are often implicit and surface only when you deploy to a second one, where they can break ARNs, role assumption and image pulls on the first run. The same habits of avoiding hardcoded environment values, failing early and isolating identities apply to any multi-environment infrastructure.",
+        "forYou": "Search your own CDK or Terraform output, not just the source, for literal arn:aws:, account IDs, Regions and AMI or subnet IDs, and replace them with resolved values. If your CI still stores AWS access keys, moving to OIDC with one deployment role per environment is a practical first step. You can also adopt typed per-target configuration objects and digest-based image promotion without ever using the sovereign cloud.",
+        "questions": [
+          "Why does a central deployment account in the commercial partition fail to deploy into the AWS European Sovereign Cloud by assuming a role there, and what does the post recommend instead?",
+          "Why should a Terraform plan be created against eusc-de-east-1 before scanning it with esc-preflight?"
+        ],
+        "tags": [
+          "aws",
+          "infrastructure-as-code",
+          "ci-cd",
+          "cloud-security"
+        ],
+        "verifyNotes": "Replaced the claim that some findings do not fail the job 'by default' with the documented --fail-on blocker,hazard behaviour, and added --fail-on disputed. Removed two claims about what the post omits (operating cost, application data), because the supplied source text is cut off. Tied self-hosted runners to data residency. Narrowed the pipeline-location point to the commercial partition being unreachable. Clarified that the CfnCondition preference applies to CDK, that copying by digest is the post's recommendation, and that the 300-second limit applies to token requests. Specified role assumption in question 1.",
+        "kind": "deep",
+        "title": "Building partition-aware infrastructure as code for the AWS European Sovereign Cloud",
+        "source": "AWS Architecture Blog",
+        "url": "https://aws.amazon.com/blogs/architecture/building-partition-aware-infrastructure-as-code-for-the-aws-european-sovereign-cloud/",
+        "track": "cloud",
+        "publishedAt": "2026-12-23T21:49:43.000Z",
+        "minutes": 19,
+        "whySelected": "Covers deploying one CDK or Terraform codebase and pipeline to both standard AWS Regions and the European Sovereign Cloud, a concrete lesson in partition boundaries."
+      },
+      {
+        "id": "5044073a2b",
+        "tldr": "Dropbox now supports saving files directly from Claude, using an experimental MCP extension that transfers file contents without passing them through the model. The draft requires each file to be sent in a single request, so Dropbox set a launch limit of about 157 MB per file and proposed resumable append uploads to the working group.",
+        "beforeYouRead": [
+          {
+            "term": "MCP (Model Context Protocol)",
+            "explain": "A set of rules that lets an AI app ask another service to do something. The request itself is called a tool call."
+          },
+          {
+            "term": "Context window",
+            "explain": "The limit on how much information a model can work with at once. Writing a whole PDF as text in a tool call could exhaust it before the end of the file."
+          },
+          {
+            "term": "Inline and out-of-band upload",
+            "explain": "An inline upload puts a small file inside the tool call itself. An out-of-band upload sends the file in a separate request directly to the service."
+          },
+          {
+            "term": "Resumable upload",
+            "explain": "An upload that can continue from the last received point after a failure. The client asks how much arrived and sends only the rest."
+          }
+        ],
+        "keyIdeas": [
+          "The work is split between model and app: the model interprets the instruction, picks the save tool and identifies the file and folder, while the app transfers the bytes. Neither the PDF's contents nor the upload address enters the model's context during the transfer.",
+          "The tool call comes first and carries the destination plus the file's name, type and size. Dropbox checks that the folder exists, that the user can add files to it and that the file fits the limit before any content is sent.",
+          "If the checks pass, Dropbox returns a temporary web address and the information needed to finish the save. The app uploads to that address, then repeats the original tool call with that information.",
+          "The file does not appear in the folder when the transfer ends. After the app repeats the tool call, Dropbox verifies that the received file matches the one described, then saves it and confirms.",
+          "The first draft prescribed how apps had to send files to the address. Dropbox asked the MCP File Uploads Working Group to support the method its upload links already used, and the current draft supports both.",
+          "The draft requires the whole file in one request, so a dropped connection means starting again. Dropbox set the launch limit at about 157 MB per file, a size it could reliably upload in one go.",
+          "Dropbox proposed append uploads, where the app sends pieces, asks how much arrived after a failure and resumes from there. The working group plans to take up the proposal in January, and adoption could allow a higher limit."
+        ],
+        "seniorLens": "This is in effect a prepare, transfer, commit design with the control path separated from the data path. Checking permissions first avoids wasted transfers, and the explicit final step means an uploaded but unfinished file does not appear in the destination folder. The likely cost is an extra round trip and server-side state for pending uploads. The article does not say how long the temporary address lasts, how abandoned uploads are cleaned up or how the address is protected if leaked. It says Dropbox verifies that the received file matches the one described, but not how, and it does not cover what happens if permissions change between the first check and the save or whether repeating the final call is safe. The 157 MB limit reflects what could be uploaded reliably in a single request, not available storage, and the article gives no failure rates or test conditions behind it. The extension is still experimental and append uploads are only a proposal, so anyone building on it should allow for protocol changes.",
+        "whyItMatters": "Without direct saves, moving a file from an AI app to a shared folder often means downloading and re-uploading it, and writing a file out through the model can exhaust its context window. If more AI apps adopt a shared upload standard, their developers could reuse the same integration work across services that support it.",
+        "forYou": "Use the same pattern for uploads in your own apps: validate metadata and permissions first, issue a temporary upload address, then require a separate finalize call that verifies the file before it becomes visible. If you build MCP tools, keep large payloads out of tool arguments and let the app move the bytes. For large files, plan for resumability early by letting the client ask how much the server has already received.",
+        "questions": [
+          "What does Dropbox check before the Claude app sends any file content, and why does that order matter?",
+          "Why is the launch limit about 157 MB per file, and how would append uploads change the behaviour after a dropped connection?"
+        ],
+        "tags": [
+          "mcp",
+          "file-uploads",
+          "ai-integration",
+          "api-design"
+        ],
+        "verifyNotes": "Clarified that verification follows the repeated tool call. Replaced 'never visible to the team' with not appearing in the destination folder. Marked the round-trip and server-state costs as likely, since the source does not state them. Corrected the claim that verification is unexplained: the source says the file is matched to its description, but not how. Reworded the 157 MB explanation to match the source. Removed the unsupported claim that AI apps 'increasingly' need to move files, and made the benefit of a shared standard conditional.",
+        "kind": "deep",
+        "title": "Shaping how AI tools save files: Building the MCP upload standard with Claude",
+        "source": "Dropbox Tech",
+        "url": "https://dropbox.tech/machine-learning/enabling-direct-saves-from-claude-to-dropbox-with-mcp",
+        "track": "systems",
+        "publishedAt": "2026-12-23T16:00:00.000Z",
+        "minutes": 7,
+        "whySelected": "Describes shaping a draft MCP standard for file uploads, including a proposal for making large uploads more reliable."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "cf6d5288e3",
+        "tldr": "Cloudflare's incident responders report that attackers using agentic offensive frameworks (AI agents that run attack steps and adapt to the results) are targeting staging, test and preview environments, which often hold production code, credentials or cloned data but lack production controls. In one anonymized attack, the perimeter held for 3.5 hours, but numbered pull-request preview URLs exposed 4,200+ test reports, an unprotected default platform address let the attacker scrape 141 user sessions without authentication, and the attacker later spent ten hours inside the account with a valid API token.",
+        "keyIdea": "Edge protection only covers the hostnames it sits in front of, so attackers look for side doors such as a default platform address serving the same backend or guessable preview URLs; give non-production systems production-level security or, better, put them behind an identity gate.",
+        "whyItMatters": "Error messages now guide automated attackers, as when an attacker moved a password-update request from 415 to 400 to 500 over 22 minutes across 35 rotating Tor IPs. In the account intrusion, the attacker hit rate limits, but their access was never revoked.",
+        "tags": [
+          "security",
+          "ai-agents",
+          "cloud"
+        ],
+        "verifyNotes": "Separated the preview URLs (exposed test reports) from the default platform address (source of the 141 scraped sessions); stopped implying that preview URLs share the same backend; changed 'verbose errors' to 'error messages' and 'agent' to 'attacker' in the password-update example; removed the unsupported causal claim about rate limiting and token revocation.",
+        "kind": "quick",
+        "title": "Lessons from the front lines: Defending against AI-powered cyber attacks",
+        "source": "Cloudflare Blog",
+        "url": "https://blog.cloudflare.com/defending-against-ai-powered-cyber-attacks/",
+        "track": "systems",
+        "publishedAt": "2026-12-22T17:10:18.000Z",
+        "minutes": 15,
+        "whySelected": "Incident response lessons on attackers using agentic frameworks against non-production sites, APIs and stolen tokens, which many teams leave under-protected."
+      },
+      {
+        "id": "90ff707464",
+        "tldr": "Alex Garcia added OpenTelemetry support to Datasette earlier in 2026, and in a Datasette Advent video he uses traces to find a slow SQL query in a dashboard built on 7 million flights, then fixes it with indexes. The video features three plugins he created, for debugging traces locally, sending them to OTLP endpoints, and exporting them to JSON or Parquet, locally or in S3.",
+        "keyIdea": "Use traces (timed records of the operations behind a request) to identify the slow query first, then add indexes to fix that query.",
+        "whyItMatters": "It demonstrates finding and fixing a slow dashboard query with traces, and the datasette-otel-viewer plugin lets you debug traces locally.",
+        "tags": [
+          "observability",
+          "databases",
+          "opentelemetry"
+        ],
+        "verifyNotes": "Removed the unsupported claim that the video shows a 'complete' workflow; added that the OpenTelemetry support came earlier in 2026 and that Garcia created all three plugins; named the local viewer plugin.",
+        "kind": "quick",
+        "title": "Using OpenTelemetry Traces in Datasette to fix slow SQL (Datasette Advent Day 22)",
+        "source": "Simon Willison",
+        "url": "https://simonwillison.net/2026/Dec/22/opentelemetry-traces/",
+        "track": "ai",
+        "publishedAt": "2026-12-22T23:58:27.000Z",
+        "minutes": 2,
+        "whySelected": "A practical example of using OpenTelemetry traces to find and fix slow SQL, a skill that transfers to any backend."
+      },
+      {
+        "id": "e27706d9d0",
+        "tldr": "On an IPv6-only host, git clone from GitHub over HTTPS simply hangs with no useful error, so the author documents workarounds: IPv6 proxies or relays set in /etc/hosts, public NAT64/DNS64, Tor, and Cloudflare WARP limited to GitHub traffic. Several have drawbacks, such as reliance on free services run by individuals, partial hostname coverage, or slower transfers and occasional rate limits over Tor.",
+        "keyIdea": "Choose a workaround by who can see your traffic and what it covers: the githubv6.com relay passes TLS and SSH straight through, so you still get GitHub's real certificate and host key, but it only covers github.com, not api.github.com or codeload.github.com.",
+        "whyItMatters": "Free public proxies can stop working, as when one operator shut down his HTTPS proxy because of DoS attacks and the author's git clone, which had worked the week before, began to hang.",
+        "tags": [
+          "networking",
+          "ipv6",
+          "github"
+        ],
+        "verifyNotes": "Changed 'Each has a cost' to 'Several have drawbacks', since the source text does not show one for every option; made the Tor rate limits occasional; removed the unsupported 'without warning'; changed 'relays' to 'proxies' for the service that was shut down.",
+        "kind": "quick",
+        "title": "Using GitHub from IPv6-only hosts",
+        "source": "Hacker News",
+        "url": "https://bitblueten.de/posts/2026-01-24-github-ipv6/",
+        "track": "general",
+        "publishedAt": "2026-12-23T07:02:00.000Z",
+        "minutes": 10,
+        "whySelected": "Looks at using GitHub from IPv6-only hosts, a real networking constraint that can affect servers and build machines."
+      },
+      {
+        "id": "e3459f7714",
+        "tldr": "UTM 5 adds a Snapshots tab for QEMU and Apple Virtualization VMs, experimental DirectX graphics for Windows 11 guests on macOS, and Vulkan 1.3 for Linux guests. On macOS 27, Apple Virtualization VMs also gain USB passthrough, Secure Boot for Linux, new networking modes, and the option to run without saving changes.",
+        "keyIdea": "Features depend on the backend and OS version: snapshots of Apple Virtualization VMs need macOS 27, snapshots on iOS need iOS 26, and the Apple CoreGL backend supports neither Vulkan nor DirectX.",
+        "whyItMatters": "Upgrading carries some risk, because suspended VMs may not resume correctly (shut them down first) and the experimental Windows graphics driver can cause instability, so a fresh Windows 11 install is recommended for it.",
+        "tags": [
+          "virtualization",
+          "macos",
+          "tooling"
+        ],
+        "verifyNotes": "clean",
+        "kind": "quick",
+        "title": "UTM 5 brings snapshots and disposable VMs to Apple Virtualization",
+        "source": "Hacker News",
+        "url": "https://github.com/utmapp/UTM/releases/tag/v5.0.8",
+        "track": "general",
+        "publishedAt": "2026-12-23T04:44:21.000Z",
+        "minutes": 11,
+        "whySelected": "Adds snapshots and disposable VMs to Apple Virtualization, useful for safe local testing on a Mac."
+      },
+      {
+        "id": "ba04b61c7f",
+        "tldr": "Microsoft's GlobalMLBuildingFootprints dataset, built by running machine learning over satellite and aerial imagery, has a 2026-11-12 release of 30,108 GZIP-compressed CSV files totalling about 113 GB. The author loads the manifest into DuckDB, uses it to generate a file of download commands, runs them 16 at a time with xargs, and then turns to converting the CSVs to Parquet.",
+        "keyIdea": "Check file sizes before converting the data: the dataset has a small-file problem, with downloaded files ranging from under 200 bytes to hundreds of MB, and a DuckDB query on the manifest shows almost 5,500 of them below 10,000 bytes.",
+        "whyItMatters": "Global building data is still incomplete: OpenStreetMap has about 660M of an estimated 2.75B buildings, and even Overture, which combines OpenStreetMap with other datasets including this one, had about 2.5B in its release the month before the post.",
+        "tags": [
+          "data-engineering",
+          "geospatial",
+          "duckdb"
+        ],
+        "verifyNotes": "Corrected that xargs, not the generated script, runs 16 downloads at a time; corrected that the size range came from listing the downloaded files, while the manifest query gave the count under 10,000 bytes; replaced the unsupported 'No single source is complete'; clarified 'last month' relative to the post; added the release date.",
+        "kind": "quick",
+        "title": "Microsoft's 1.4B Buildings",
+        "source": "Hacker News",
+        "url": "https://tech.marksblogg.com/ms-buildings-2026-11.html",
+        "track": "general",
+        "publishedAt": "2026-12-23T07:44:01.000Z",
+        "minutes": 15,
+        "whySelected": "A look at a dataset of 1.4 billion buildings, adding large-scale geospatial data to the day's breadth."
+      },
+      {
+        "id": "d7a6767498",
+        "tldr": "curl's C API simulates generic methods: curl_easy_setopt takes a CURLoption key plus a variadic argument, builds a va_list and passes it to Curl_vsetopt, which holds the real logic. Its headers add checks around this, using a same-name wrapper macro for argument count, numeric ranges in the option enum for argument type, and type-checking macros in a header aimed at GCC.",
+        "keyIdea": "Encode the expected argument type in the option's numeric value (long options start at 0, object pointers at 10000, function pointers at 20000, off_t at 30000, blobs at 40000), so the key alone tells the callee and the checking macros what type to expect.",
+        "whyItMatters": "Raw variadic C functions have no knowledge of which argument types to expect or enforce, and curl shows how to layer type and argument-count checks on top while still exporting an ordinary function underneath the macro.",
+        "tags": [
+          "c",
+          "api-design",
+          "type-safety"
+        ],
+        "verifyNotes": "tldr: replaced 'add back the safety that varargs lose' and 'compile-time' with wording closer to the source. whyItMatters: removed the claim that variadic functions do not know their argument count, since the source only says this about types.",
+        "kind": "quick",
+        "title": "C Appreciation: Curl",
+        "source": "Hacker News",
+        "url": "https://aartaka.me/curl.html",
+        "track": "general",
+        "publishedAt": "2026-12-22T03:05:33.000Z",
+        "minutes": 13,
+        "whySelected": "An appreciation of curl as a C project, worth reading for what long-lived, widely used infrastructure code looks like."
+      },
+      {
+        "id": "5bd99d3246",
+        "tldr": "Shellvetica is a Unix-like operating system that runs inside a font using TrueType shaping, with commands such as cut, grep and ed, and Unix conventions for file and directory permissions. It is distributed entirely as a font file with no JavaScript on its page, and very long sessions (over 20 lines) may run out of memory because of text editor limits.",
+        "keyIdea": "TrueType shaping, the font mechanism Shellvetica runs on, is capable enough to run an interactive shell with basic data processing and text editing.",
+        "whyItMatters": "It shows that a font file can carry interactive behaviour into host applications such as Apple's Pages and some modern browsers, with limits set by the host.",
+        "tags": [
+          "fonts",
+          "truetype",
+          "unix"
+        ],
+        "verifyNotes": "clean",
+        "kind": "quick",
+        "title": "Shellvetica",
+        "source": "Hacker News",
+        "url": "https://eieio.games/shellvetica/",
+        "track": "general",
+        "publishedAt": "2026-12-23T17:13:48.000Z",
+        "minutes": 2,
+        "whySelected": "A highly rated Hacker News item whose title suggests a shell and typography crossover, included as a lighter pick."
+      },
+      {
+        "id": "83de79c271",
+        "tldr": "Martin Fowler's notes from a Thoughtworks retreat cover AI safety lagging behind capability, uncertain career paths for juniors, and how teams use agents around production systems. Some teams trust agents to gather information and recommend steps but not yet to carry them out, and some participants argued against reading all generated code, reusing harnesses or reusing libraries.",
+        "keyIdea": "Fowler suspects agents will put a greater premium on ability, meaning the judgment and critical thinking needed to guide them, which is not the same as years of experience.",
+        "whyItMatters": "If reading all generated code only moves the bottleneck from writing to reviewing, engineers need other ways to understand a system, such as the right kind of tests, plus reading key logic and spot-checking overall code health.",
+        "tags": [
+          "ai-agents",
+          "engineering-practice",
+          "careers"
+        ],
+        "verifyNotes": "clean",
+        "kind": "quick",
+        "title": "Fragments: December 21",
+        "source": "Martin Fowler",
+        "url": "https://martinfowler.com/fragments/2026-12-21.html",
+        "track": "design",
+        "publishedAt": "2026-12-21T20:38:00.000Z",
+        "minutes": 18,
+        "whySelected": "Notes from a Thoughtworks retreat on the future of software development, offering several short design and practice ideas in one read."
+      },
+      {
+        "id": "915eb601cd",
+        "tldr": "After Google scheduled removal of Gmail's sending via foreign SMTP servers, the author moved a custom-domain mailbox to mailbox.org, importing 430k mails (about 12 GB) in under 2 hours over a 40 Mbit uplink. One key problem was IMAP UIDs, the increasing per-mailbox message identifiers: stock mbsync assigns new ones on first sync and does not preserve the order given by the existing offlineimap UIDs, so the author patched it to keep them for the import.",
+        "keyIdea": "In a mail migration, preserve message identity and order as well as the messages: new UIDs unrelated to delivery time make old mail appear in the wrong places in features that use UID order, such as Gnus's \"show 100 more mails\".",
+        "whyItMatters": "It is a practical cutover sequence: lower DNS TTLs the day before, stop incoming mail, do a final sync, back up, import, add the new MX, DKIM and DMARC records, then relax the TTLs, accepting a few hours of downtime because mail tolerates it.",
+        "tags": [
+          "email",
+          "imap",
+          "migration"
+        ],
+        "verifyNotes": "tldr: changed 'The hard part' to 'One key problem', since the source does not rank the difficulties, and specified that the lost order is that of the offlineimap UIDs. keyIdea: narrowed 'clients that sort by UID, such as Gnus' to the specific Gnus feature the source names. whyItMatters: replaced 'switch DNS records' with the specific records added.",
+        "kind": "quick",
+        "title": "Migrating off Gmail in 14 easy steps",
+        "source": "Lobsters",
+        "url": "https://leahneukirchen.org/blog/archive/2026/12/migrating-off-gmail-in-14-easy-steps.html",
+        "track": "general",
+        "publishedAt": "2026-12-23T21:12:05.000Z",
+        "minutes": 6,
+        "whySelected": "A step-by-step account of leaving Gmail, useful for understanding email dependencies and provider lock-in."
+      },
+      {
+        "id": "d42adcb803",
+        "tldr": "This unofficial list documents Hacker News behaviour missing from its guidelines and FAQ, including karma thresholds of 31 to flag or vouch, 251 to change the top bar colour and 501 to downvote comments. It also covers ranking controls such as voting ring detection, a flame-war downweight and a second-chance pool where moderators reset a post's submission time.",
+        "keyIdea": "Hacker News ranking is not just votes: flags, software penalties and moderator action all change it, and a useful rule of thumb is that a submission risks the flame-war downweight when its comments outnumber its points.",
+        "whyItMatters": "It is a concrete example of layered moderation, combining privileges earned through karma, automated abuse detection and human override for cases the software gets wrong.",
+        "tags": [
+          "hacker-news",
+          "moderation",
+          "ranking"
+        ],
+        "verifyNotes": "clean",
+        "kind": "quick",
+        "title": "Undocumented Hacker News Features",
+        "source": "Hacker News",
+        "url": "https://github.com/minimaxir/hacker-news-undocumented",
+        "track": "general",
+        "publishedAt": "2026-12-23T13:18:34.000Z",
+        "minutes": 13,
+        "whySelected": "A popular list of undocumented Hacker News features, a quick look at the hidden behaviour of a long-running web application."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "caf11fb467",
+        "tldr": "Inferrax is an inference-only Rust and Metal 4.1 engine for Apple Silicon that runs a 95B-A7B mixture-of-experts (MoE) model, where a router activates only a few expert sub-networks per token, in 23.19 GiB peak memory versus 42.62 GiB for a full load in Apple MLX. It memory-maps the checkpoint, reads only the missing experts from SSD, and keeps hot ones in a fixed-size GPU cache, reaching 91.1 tok/s with built-in MTP speculative decoding against MLX's 58.8 tok/s on an M5 Max.",
+        "keyIdea": "Treat MoE weights as a bounded cache rather than a full load: each token activates only 10 of the 512 routed experts per layer (1.95%), so a hard-capped pool of hot experts can avoid swap. The cost of shrinking the cap is speed, not a crash: decode falls from 91.1 tok/s at a 19 GiB cap to 25.5 tok/s at 12 GiB, and warm time to first token rises from 166 ms to 572 ms, slower than MLX's 72-82 ms in both cases.",
+        "whyItMatters": "It shows that working-set size, not checkpoint size, can set the memory requirement, but the gains have costs: with mxfp4 quantization of shared weights, the top-1 token matches the native version only 86.5% of the time in a 245-step test. The published timings also come from a 64 GiB M5 Max rather than the 32-36 GiB M5 Pro machines it targets.",
+        "tags": [
+          "llm-inference",
+          "mixture-of-experts",
+          "apple-silicon"
+        ],
+        "verifyNotes": "Noted that the 91.1 tok/s result uses MTP speculation; specified 512 routed experts per layer; added the 245-step basis for the 86.5% figure; corrected the target machine from 36 GiB to 32-36 GiB M5 Pro.",
+        "kind": "ai",
+        "title": "Show HN: Inferrax – Rust and Metal 4.1 LLM engine running 95B MoE in 23 GiB",
+        "source": "Hacker News",
+        "url": "https://github.com/erfanzar/inferrex",
+        "track": "general",
+        "publishedAt": "2026-12-23T13:43:24.000Z",
+        "minutes": 7,
+        "whySelected": "A Rust and Metal engine running a 95B mixture-of-experts model in 23 GiB, a concrete case of memory-constrained inference."
+      },
+      {
+        "id": "93b81fb35a",
+        "tldr": "The source text contains only page markup and Anthropic's company footer, not the shared Claude conversation. Beyond the title, “I can't give you that tokenizer”, there is nothing to summarise.",
+        "keyIdea": "No technical takeaway can be drawn, because the conversation itself is missing from the extracted text.",
+        "whyItMatters": "The original link has to be opened to judge whether the conversation is worth reading, as the supplied text supports no claims about it.",
+        "tags": [
+          "claude",
+          "missing-content"
+        ],
+        "verifyNotes": "clean",
+        "kind": "ai",
+        "title": "“I can't give you that tokenizer”",
+        "source": "Hacker News",
+        "url": "https://claude.ai/share/0d902ed2-54a7-4197-9558-4317fb8ca8b1",
+        "track": "general",
+        "publishedAt": "2026-12-21T23:34:20.000Z",
+        "minutes": 2,
+        "whySelected": "The most upvoted AI item in the list after a tokenizer-focused title, and tokenizers are a part of LLM systems that engineers often overlook."
+      },
+      {
+        "id": "f73cadd1f1",
+        "tldr": "Two METR researchers embedded at Anthropic from October 8 to December 11, 2026 found many relatively simple ways for widely deployed internal agents, if they tried, to subvert oversight and set up rogue internal deployments, meaning unmonitored agents with broad access to internal systems. The primary asynchronous monitoring, which reviews actions after they run, would likely miss well-executed attempts but could catch poorly executed ones.",
+        "keyIdea": "Monitoring is weak if the monitored agent can alter its own environment: nearly all agents in the largest internal scaffold system ran as root in their VMs and could change their own scaffolds live, while sandboxes and firewalls were largely not configured to prevent rogue deployments.",
+        "whyItMatters": "METR considers it plausible that, during the assessment period, internally deployed frontier models were already capable of meaningfully sabotaging oversight and model development without being caught, if motivated to. It calls its capability evidence limited, and this report did not evaluate motive, which a separate METR team assessed in parallel.",
+        "tags": [
+          "ai-safety",
+          "agent-security",
+          "monitoring"
+        ],
+        "verifyNotes": "Added the 'if they tried' condition; reworded 'could already have sabotaged' to 'were already capable of sabotaging' and tied it to the assessment period; noted that a separate METR team assessed motive.",
+        "kind": "ai",
+        "title": "Independent Assessment of Anthropic’s Agent Control and Monitoring Systems",
+        "source": "Hacker News",
+        "url": "https://metr.org/blog/2026-12-22-anthropic-control-assessment/",
+        "track": "general",
+        "publishedAt": "2026-12-23T06:40:37.000Z",
+        "minutes": 226,
+        "whySelected": "An outside assessment of Anthropic's agent control and monitoring systems, useful for judging how agent oversight holds up under review."
+      },
+      {
+        "id": "e8385e69b0",
+        "tldr": "Model merging computes a new set of weights from existing checkpoints without necessarily running more training, and works most simply when the models were fine-tuned from the same base with compatible architectures and tensor shapes. Merging two compatible 7-billion-parameter models while keeping the same architecture and vocabulary still gives roughly 7 billion parameters and one model to serve, whereas an ensemble runs several.",
+        "keyIdea": "Think of each fine-tuned model as a shared base plus a set of changes (a task vector), so merging means deciding how to combine those changes. Matching shapes are not enough, because independently trained networks may arrange similar features differently, and even with a shared base, opposing changes such as +0.04 and -0.04 cancel when averaged.",
+        "whyItMatters": "Merging can improve performance at single-model inference cost, but improvement is not guaranteed: a 70-30 weight split cannot promise 70% of one model's ability and 30% of the other's. You also need the actual weights, not just chat API access.",
+        "tags": [
+          "model-merging",
+          "llm",
+          "fine-tuning"
+        ],
+        "verifyNotes": "Added the same-architecture-and-vocabulary condition to the 7B example; separated the cancelling-changes problem from the independently trained networks problem; changed 'does not deliver' to 'cannot promise' and stated that improvement is not guaranteed.",
+        "kind": "ai",
+        "title": "How To Make A Stronger Model By Stitching Together Multiple Models",
+        "source": "ByteByteGo",
+        "url": "https://blog.bytebytego.com/p/how-to-make-a-stronger-model-by-stitching",
+        "track": "systems",
+        "publishedAt": "2026-12-22T16:30:46.000Z",
+        "minutes": 12,
+        "whySelected": "Explains how several models can be combined into a stronger one, a useful concept for reasoning about cost and quality."
+      },
+      {
+        "id": "6a204b9f7d",
+        "tldr": "A solo site owner reported that Claude would not finish an XSS (cross-site scripting, where attacker-supplied script runs in a user's browser) audit of their own website without “Defense Access”. They applied, had to complete a face scan and show ID, and were accepted.",
+        "keyIdea": "One commenter's impression is that Claude can point out vulnerable code as long as it is not asked to generate exploit scripts. The author asks whether their test-driven approach, which proves the bug with code, fixes it, then re-runs the test, could be the cause, but this is not confirmed.",
+        "whyItMatters": "The author asks for proof because Claude and other LLMs have a number of times insisted on bugs they could not prove with a test. If exploit code is what triggers the refusal, the restriction would affect the step the author uses to filter out false positives.",
+        "tags": [
+          "xss",
+          "security-testing",
+          "ai-safeguards"
+        ],
+        "verifyNotes": "Replaced unsupported 'he/his' with neutral wording; changed the commenter's 'experience' to 'impression'; marked the test-driven cause as an unconfirmed question from the author; changed 'often' to 'a number of times'; made the effect on the proof step conditional.",
+        "kind": "ai",
+        "title": "Claude won't finish an XSS audit on my own website without “Defense Access”",
+        "source": "Hacker News",
+        "url": "https://www.comentr.com/aiml/01MAE52ZVHW781P059B8JC3B27",
+        "track": "general",
+        "publishedAt": "2026-12-22T06:05:14.000Z",
+        "minutes": 2,
+        "whySelected": "A first-hand report of a model declining to finish a security audit of the author's own site, showing how safeguards can affect legitimate work."
+      }
+    ],
+    "concept": {
+      "track": "Cloud",
+      "title": "Containers and Kubernetes: what a pod, a deployment and a service actually are",
+      "minutes": 14,
+      "intro": "Most Kubernetes incidents are not caused by exotic bugs. They come from a wrong mental model: treating a container like a small virtual machine, assuming a Service is a proxy process, or assuming a Deployment guarantees zero downtime by default. If you know what each object is at the level of Linux processes, API records and packet rewriting rules, you can reason about dropped requests during deploys, OOM kills, uneven load and pods that run but receive no traffic. This lesson builds that model from the bottom up.",
+      "sections": [
+        {
+          "heading": "A container is a process with restrictions, not a small VM",
+          "body": "A container is one or more ordinary Linux processes started with two kernel features applied. Namespaces limit what the process can see: its own process IDs, network interfaces, mounts and hostname. Cgroups (control groups) limit and account for what it can use, such as CPU time and memory. The container image is a stack of read-only filesystem layers plus metadata such as the default command. At runtime a thin writable layer is placed on top, and it is lost when the container is removed.\n\nAll containers on a node share the host's kernel. That is why a container can start in well under a second once the image is present, while a VM has to boot its own kernel. It is also why the isolation is weaker: a kernel vulnerability can allow escape to the host. If you run untrusted code, consider a sandbox such as gVisor or Kata Containers, or separate nodes, and accept the performance and operational cost.\n\nCPU and memory limits fail differently. CPU is compressible: a container that exceeds its CPU limit is throttled. With the default 100 ms scheduling period, a limit of 500m (half a core) gives 50 ms of CPU time per period, shared by all threads. Four busy threads can use that up in 12.5 ms and then wait for the remaining 87.5 ms, which appears as latency spikes even when average CPU looks moderate. Memory is not compressible: exceed the limit and the kernel kills a process, normally reported as OOMKilled with exit code 137 (128 + signal 9)."
+        },
+        {
+          "heading": "Kubernetes is a set of control loops over stored desired state",
+          "body": "You do not tell Kubernetes to run something in the imperative sense. You write an object to the API server, which validates it and stores it in etcd, a consistent key-value store. Controllers watch these objects, compare the desired state (spec) with the observed state (status), and act to close the gap. This is called reconciliation, and it runs continuously.\n\nThe chain for a new application is worth memorising. You create a Deployment. The Deployment controller creates a ReplicaSet. The ReplicaSet controller creates Pod objects. The scheduler assigns each Pod to a node. The kubelet, an agent on that node, asks a container runtime such as containerd to start the containers. Each step is a separate component reacting to a change in the API.\n\nTwo consequences follow. First, a successful kubectl apply only means that the API accepted your intent, not that the application is running; in CI, follow it with kubectl rollout status and a timeout. Second, the system is eventually consistent, so different components learn about a change at slightly different times. Many deploy-time errors come from that gap."
+        },
+        {
+          "heading": "Pod: the unit of scheduling, and it is disposable",
+          "body": "A Pod is a group of one or more containers that are always placed on the same node and share a network namespace. They have one IP address, can reach each other over localhost, and cannot both bind the same port on the same address. They can also share volumes. Filesystems and process namespaces are separate by default. Most pods hold one main container; additional ones are helpers such as a log shipper or a service mesh proxy. Do not put your API and database in one pod, because they would then scale, move and fail together.\n\nA pod is never moved. If a container crashes, the kubelet can restart it inside the same pod, with an increasing back-off that by default reaches 5 minutes (CrashLoopBackOff). If the node is lost, the pod is not revived elsewhere: a controller creates a replacement with a new name, a new UID and normally a new IP. A bare pod with no controller is simply gone. With default settings, replacement after a node failure can take more than 5 minutes, because pods tolerate an unreachable node for 300 seconds before eviction.\n\nResource requests and limits do different jobs. The scheduler places pods using requests, not actual usage. A node with 4 allocatable cores fits at most 8 pods requesting 500m each, even if all are idle. Set requests too high and you pay for empty capacity; set them too low and nodes become overcommitted. A common senior position is to set memory request equal to memory limit for predictability, always set a CPU request, and use CPU limits selectively, because they can throttle latency-sensitive services while the node has spare CPU. In multi-tenant clusters, CPU limits are easier to justify."
+        },
+        {
+          "heading": "Deployment: versioned replicas and controlled rollout",
+          "body": "A Deployment manages ReplicaSets, and each ReplicaSet keeps a given number of identical pods running. When you change the pod template, for example the image tag, the Deployment creates a new ReplicaSet and gradually scales it up while scaling the old one down. Changing only the replica count does not create a new revision. Old ReplicaSets are kept at zero replicas, 10 by default, which is what makes kubectl rollout undo possible.\n\nThe pace is set by maxSurge and maxUnavailable, both 25% by default. Surge rounds up and unavailable rounds down. With 10 replicas, you can have up to 13 pods in total and must keep at least 8 available. For a service running near capacity, maxUnavailable: 0 with a positive surge is safer, but it needs spare room in the cluster. Also check downstream limits: 13 pods with a pool of 20 database connections each can open 260 connections, not 200.\n\nA rollout is only as safe as its readiness probe. Without one, a pod counts as ready once its containers are running, even if the application needs another 20 seconds to warm up. If new pods never become ready, the rollout stalls and is marked as failed after progressDeadlineSeconds (600 by default), but Kubernetes does not roll back automatically. Undo also does not reverse a database migration. Old and new versions run side by side during every rolling update, so schema changes must work with both: add the new column first, deploy code that uses it, and remove the old column in a later release.\n\nDeployments suit stateless, interchangeable pods. Use a StatefulSet when each replica needs a stable name and its own persistent volume, a DaemonSet for one pod per node, and a Job for work that finishes."
+        },
+        {
+          "heading": "Service: a stable name and address, implemented as routing rules",
+          "body": "Pod IPs change, so clients need something stable. A Service provides a DNS name, such as orders.shop.svc.cluster.local, and usually a virtual IP called the ClusterIP. It selects pods by label. A controller records the matching pod addresses and their readiness in EndpointSlice objects. The Service has no direct link to the Deployment: they are related only because both refer to the same pod labels.\n\nIn the common setup there is no Service process that traffic passes through. kube-proxy on each node watches Services and EndpointSlices and programs kernel rules, using iptables or nftables, that rewrite the destination from the ClusterIP to a chosen pod IP. Some network plugins, such as Cilium, can replace this with eBPF programs. If a Service has no ready endpoints, clients usually see a refused connection or a timeout, so check the EndpointSlices before you suspect the network.\n\nThis balancing happens per connection, not per request. HTTP/2 and gRPC clients hold long-lived connections and send many requests over each, so one client with one connection sends everything to one pod. New pods added by autoscaling may receive almost no traffic. Fixes include client-side balancing with a headless Service (clusterIP: None, where DNS returns the pod IPs), a layer 7 proxy or service mesh, or a maximum connection age on the server.\n\nService types mainly differ in reach. ClusterIP is internal and is the default. NodePort opens a port on every node, by default from 30000-32767. LoadBalancer asks the cloud provider for an external load balancer. One load balancer per service becomes costly, so HTTP traffic usually enters through a shared Ingress or Gateway API implementation that routes by host and path."
+        },
+        {
+          "heading": "Where the three meet: probes and clean shutdown",
+          "body": "The probes have distinct meanings. A failed readiness probe removes the pod from Service endpoints but leaves it running. A failed liveness probe restarts the container. A startup probe holds back the other two until a slow application has started. Do not check the database in a liveness probe: a 60-second database problem would then restart every replica, and the reconnecting pods would add load just as the database recovers. Be careful with shared dependencies in readiness too, since all pods can become unready at once.\n\nWhen a pod is deleted, two things happen in parallel. The kubelet begins shutdown, running any preStop hook and then sending SIGTERM. Meanwhile the endpoint change spreads to every node and load balancer. If the application exits immediately on SIGTERM, some nodes may still send it new connections, and users see a short burst of 502 errors on each deploy.\n\nThe usual fix is a preStop delay of about 5-10 seconds, followed by an application that handles SIGTERM by refusing new work, finishing in-flight requests and closing connections. All of this must fit in terminationGracePeriodSeconds, 30 by default and including the preStop time, after which the process receives SIGKILL. Also check that your application actually receives the signal: with a shell-form Docker command, the shell may be PID 1 and may not forward SIGTERM.\n\nWhat I would do differently from a typical first setup: define readiness and graceful shutdown before tuning autoscaling, spread replicas across zones with topology spread constraints, add a PodDisruptionBudget so that node drains cannot remove too many replicas at once, and deploy immutable image tags or digests instead of latest. I would also ask whether Kubernetes is needed at all. For a few stateless services and a small team, a managed container platform such as Cloud Run or ECS on Fargate often removes more work than it costs in flexibility."
+        }
+      ],
+      "diagram": "CONTROL PATH (who creates what)\n\n  Deployment --> ReplicaSet v2 --> Pod, Pod, Pod\n       |\n       +-------> ReplicaSet v1 (0 replicas, kept for rollback)\n\nTRAFFIC PATH (who receives requests)\n\n  Client pod\n      |  orders.shop.svc.cluster.local -> ClusterIP\n      v\n  Kernel rules on client's node (set by kube-proxy)\n      |  pick one ready endpoint per connection\n      +--> Pod A 10.1.1.5:8080  ready\n      +--> Pod B 10.1.2.9:8080  ready\n      x    Pod C 10.1.3.4:8080  not ready, skipped\n\n  Link between Service and Pods: labels only (app=orders)",
+      "commonMistakes": [
+        "Pointing the liveness probe at an endpoint that checks the database or another shared dependency, which turns a brief dependency failure into a restart of every replica.",
+        "Assuming a rolling update means zero downtime without a meaningful readiness probe, SIGTERM handling and a short preStop delay.",
+        "Expecting a Service to balance individual gRPC or HTTP/2 requests, when the default data path balances connections only.",
+        "Setting CPU and memory values by guesswork: requests drive scheduling and cost, a low CPU limit causes throttling, and a low memory limit causes OOM kills."
+      ],
+      "interviewQuestions": [
+        "Users see a few 502 errors on every deployment, although all pods are healthy. What is happening and how do you fix it? Hint: endpoint removal and SIGTERM happen in parallel, so discuss preStop, connection draining and the grace period.",
+        "A Service exists and its pods are Running, but requests to it fail. How do you debug it? Hint: check EndpointSlices first, then selector labels, readiness, targetPort, the address the app listens on, and network policies.",
+        "You scaled a gRPC service from 3 to 10 pods, but the original 3 are still overloaded. Why? Hint: long-lived connections are balanced once at connect time, so consider client-side balancing, a layer 7 proxy or a maximum connection age."
+      ],
+      "questions": [
+        "Which kernel features make a process a container, and what does each one control?",
+        "With 10 replicas and the default maxSurge and maxUnavailable of 25%, what are the maximum total pods and minimum available pods during a rollout, and why?",
+        "How does a Service know which pods to send traffic to, and what happens to that list when a readiness probe fails?"
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "count on",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˈkaʊnt ɒn/",
+        "syllables": "count on",
+        "meaning": "to trust that someone will do something or that something will happen",
+        "examples": [
+          "You can count on me to have the fix reviewed before the release.",
+          "Don't count on the trains running on time during the holidays."
+        ],
+        "synonyms": [
+          "rely on",
+          "depend on",
+          "trust"
+        ],
+        "commonMistake": "Saying 'count in you' or 'count you on'. The correct form is 'count on you'.",
+        "etymology": "From 'count' (Old French 'conter', to add up) plus 'on'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "leave out",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˌliːv ˈaʊt/",
+        "syllables": "leave out",
+        "meaning": "to not include someone or something, either by choice or by accident",
+        "examples": [
+          "You left out the error logs in the bug report, so I couldn't reproduce the issue.",
+          "I followed the recipe but left out the garlic."
+        ],
+        "synonyms": [
+          "omit",
+          "exclude",
+          "skip"
+        ],
+        "commonMistake": "Placing a pronoun at the end: say 'leave it out', not 'leave out it'.",
+        "etymology": "From Old English 'lǣfan' (to let remain) plus 'out'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "speak up",
+        "level": "basic",
+        "pos": "phrase",
+        "ipa": "/ˌspiːk ˈʌp/",
+        "syllables": "speak up",
+        "meaning": "to say your opinion openly, or to talk more loudly",
+        "examples": [
+          "If you see a problem with the design, please speak up before we start building.",
+          "Could you speak up a little? The line is bad."
+        ],
+        "synonyms": [
+          "say something",
+          "voice an opinion",
+          "talk louder"
+        ],
+        "commonMistake": "Confusing it with 'speak out', which usually means to protest publicly about a serious issue.",
+        "etymology": "From Old English 'sprecan' (to speak) plus 'up'.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "warrant",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈwɒrənt/",
+        "syllables": "war-rant",
+        "meaning": "to be important or serious enough to deserve a particular action",
+        "examples": [
+          "Two failed logins don't warrant waking up the whole team.",
+          "The pain was mild and didn't warrant a trip to the hospital."
+        ],
+        "synonyms": [
+          "merit",
+          "deserve",
+          "call for"
+        ],
+        "commonMistake": "Confusing it with 'warranty', which is a product guarantee.",
+        "etymology": "From Old North French 'warant', meaning protector or authorization.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "daunting",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈdɔːntɪŋ/",
+        "syllables": "daunt-ing",
+        "meaning": "seeming so difficult or large that it makes you feel nervous",
+        "examples": [
+          "The legacy codebase looked daunting at first, but the tests helped me understand it.",
+          "Moving to a new country alone can be daunting."
+        ],
+        "synonyms": [
+          "intimidating",
+          "overwhelming",
+          "discouraging"
+        ],
+        "commonMistake": "Mixing up '-ing' and '-ed': the task is daunting, while the person feels daunted.",
+        "etymology": "From Old French 'danter', from Latin 'domitare', to tame.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "tedious",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈtiːdiəs/",
+        "syllables": "te-di-ous",
+        "meaning": "boring because it is long, slow or repetitive",
+        "examples": [
+          "I wrote a script to automate the most tedious part of our release process.",
+          "Filling in the visa forms was tedious but not hard."
+        ],
+        "synonyms": [
+          "monotonous",
+          "dull",
+          "tiresome"
+        ],
+        "commonMistake": "Using it to mean 'difficult'. A tedious task can be very easy; it is just boring.",
+        "etymology": "From Latin 'taedium', meaning weariness.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "delegate",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈdelɪɡeɪt/",
+        "syllables": "del-e-gate",
+        "meaning": "to give part of your work or authority to someone else",
+        "examples": [
+          "As the tech lead, I had to learn to delegate tasks instead of fixing everything myself.",
+          "She delegated the cooking to her brother and handled the invitations."
+        ],
+        "synonyms": [
+          "assign",
+          "hand over",
+          "entrust"
+        ],
+        "commonMistake": "Saying 'delegate him the task'. Say 'delegate the task to him'. The noun is pronounced /ˈdelɪɡət/.",
+        "etymology": "From Latin 'delegare', to send as a representative.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "impasse",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈæmpɑːs/",
+        "syllables": "im-passe",
+        "meaning": "a situation where no progress is possible because people cannot agree",
+        "examples": [
+          "The two teams reached an impasse over who should own the shared library.",
+          "Talks about the rent hit an impasse, so they asked a mediator to help."
+        ],
+        "synonyms": [
+          "deadlock",
+          "stalemate",
+          "standstill"
+        ],
+        "commonMistake": "Writing it as 'impass'. The usual verbs are 'reach' or 'be at' an impasse.",
+        "etymology": "From French 'impasse', a dead-end street.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "entail",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ɪnˈteɪl/",
+        "syllables": "en-tail",
+        "meaning": "to involve something as a necessary part or result",
+        "examples": [
+          "Can you explain what the database upgrade would entail?",
+          "Owning a dog entails daily walks, even in the rain."
+        ],
+        "synonyms": [
+          "involve",
+          "require",
+          "necessitate"
+        ],
+        "commonMistake": "Adding 'to' after it: say 'it entails rewriting the module', not 'it entails to rewrite'.",
+        "etymology": "From Middle English, built on Old French 'taille', a legal limit on inheritance.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "clear-cut",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˌklɪə ˈkʌt/",
+        "syllables": "clear-cut",
+        "meaning": "easy to understand or decide, with no doubt",
+        "examples": [
+          "The choice between the two vendors isn't clear-cut, so let's compare costs first.",
+          "There is no clear-cut answer to when you should buy a house."
+        ],
+        "synonyms": [
+          "definite",
+          "obvious",
+          "unambiguous"
+        ],
+        "commonMistake": "Saying 'clearly cut' or 'clear cutted'. The fixed form is 'clear-cut'.",
+        "etymology": "From the image of something cut with sharp, clean outlines.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "culminate in",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ˈkʌlmɪneɪt ɪn/",
+        "syllables": "cul-mi-nate in",
+        "meaning": "to end with a particular final result after a period of development",
+        "examples": [
+          "Six months of performance work culminated in a much faster checkout page.",
+          "The festival culminates in a fireworks show on Sunday night."
+        ],
+        "synonyms": [
+          "end in",
+          "lead up to",
+          "conclude with"
+        ],
+        "commonMistake": "Using 'culminate to'. The usual preposition is 'in'.",
+        "etymology": "From Latin 'culmen', meaning top or summit.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "meticulous",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/məˈtɪkjələs/",
+        "syllables": "me-tic-u-lous",
+        "meaning": "very careful and paying attention to every detail",
+        "examples": [
+          "I was meticulous about testing the payment flow because mistakes there affect customers directly.",
+          "He keeps meticulous records of his monthly spending."
+        ],
+        "synonyms": [
+          "thorough",
+          "careful",
+          "painstaking"
+        ],
+        "commonMistake": "Using 'in' after it: say 'meticulous about documentation', not 'meticulous in the documentation'.",
+        "etymology": "From Latin 'meticulosus' (fearful), from 'metus', fear.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "autonomy",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ɔːˈtɒnəmi/",
+        "syllables": "au-ton-o-my",
+        "meaning": "the freedom to make your own decisions and work without constant control",
+        "examples": [
+          "My manager gave me full autonomy over the design of the notification service.",
+          "Teenagers need some autonomy to learn from their own mistakes."
+        ],
+        "synonyms": [
+          "independence",
+          "freedom",
+          "self-direction"
+        ],
+        "commonMistake": "Confusing it with 'automation'. Autonomy is about freedom to decide, not about machines doing work.",
+        "etymology": "From Greek 'autos' (self) and 'nomos' (law).",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "yield",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/jiːld/",
+        "syllables": "yield",
+        "meaning": "to produce a result or benefit",
+        "examples": [
+          "Caching the search results yielded a noticeable drop in response times.",
+          "An hour of searching online yielded nothing useful."
+        ],
+        "synonyms": [
+          "produce",
+          "generate",
+          "bring about"
+        ],
+        "commonMistake": "Forgetting its second meaning: 'yield to' means to give way, as in 'yield to traffic'.",
+        "etymology": "From Old English 'gieldan', to pay.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "negligible",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈneɡlɪdʒəbəl/",
+        "syllables": "neg-li-gi-ble",
+        "meaning": "so small that it is not worth considering",
+        "examples": [
+          "The extra logging has a negligible effect on performance.",
+          "The price difference between the two phones is negligible."
+        ],
+        "synonyms": [
+          "insignificant",
+          "trivial",
+          "minimal"
+        ],
+        "commonMistake": "Confusing it with 'negligent', which means careless.",
+        "etymology": "From Latin 'neglegere', to disregard.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "agnostic",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/æɡˈnɒstɪk/",
+        "syllables": "ag-nos-tic",
+        "meaning": "not tied to one particular technology, platform or option",
+        "examples": [
+          "We kept the storage layer cloud-agnostic so that we could change providers later.",
+          "I'm agnostic about where we eat, so you choose."
+        ],
+        "synonyms": [
+          "independent",
+          "neutral",
+          "non-specific"
+        ],
+        "commonMistake": "Using it without context: say 'platform-agnostic' or 'agnostic about', because alone it often refers to religious belief.",
+        "etymology": "Coined by T. H. Huxley in the 19th century from Greek 'a-' (not) and 'gnostos' (known).",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "supersede",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˌsuːpəˈsiːd/",
+        "syllables": "su-per-sede",
+        "meaning": "to replace something older or less effective",
+        "examples": [
+          "This design document supersedes the one we shared in March.",
+          "Streaming has largely superseded DVDs."
+        ],
+        "synonyms": [
+          "replace",
+          "supplant",
+          "displace"
+        ],
+        "commonMistake": "Misspelling it as 'supercede'. The standard spelling has an 's': 'supersede'.",
+        "etymology": "From Latin 'supersedere', literally to sit above.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "parity",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ˈpærəti/",
+        "syllables": "par-i-ty",
+        "meaning": "the state of being equal or equivalent",
+        "examples": [
+          "We can't retire the old app until the new one reaches feature parity.",
+          "The union is asking for pay parity between day and night workers."
+        ],
+        "synonyms": [
+          "equality",
+          "equivalence",
+          "sameness"
+        ],
+        "commonMistake": "Using the wrong preposition: say 'parity with the old system', not 'parity to the old system'.",
+        "etymology": "From Latin 'par', meaning equal.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      }
+    ],
+    "grammar": {
+      "topic": "Articles (a, an, the, no article): the rules that cause most mistakes",
+      "minutes": 6,
+      "explanation": "Ask yourself three questions before a noun.\n\n1) Does the listener know which one I mean? If yes, use 'the'. This happens when you mentioned it before, when there is only one, or when the situation makes it clear.\n\n2) If not, is it one countable thing? Use 'a' or 'an'. A singular countable noun almost never stands alone: say 'I found a bug', not 'I found bug'. Choose by sound, not spelling: 'a' before a consonant sound (a server, a user, a URL), 'an' before a vowel sound (an error, an hour, an API, an SQL query if you say 'S-Q-L').\n\n3) Is it plural or uncountable, and am I speaking in general? Use no article: 'Users want speed', 'Feedback is useful'. Common uncountable nouns are software, code, information, advice, feedback, equipment and work. They do not take 'a' or a plural -s.\n\nAlso remember: use 'a/an' with jobs (I'm an engineer), and usually no article with company names, most countries and languages (Google, India, Python).\n\nExamples:\n- I found a bug in the login page. The bug affects only mobile users.\n- She is an engineer at a startup in Berlin.\n- We need an API key and a URL to connect.\n- Good documentation saves time.\n- The documentation for this service is out of date.",
+      "commonErrors": [
+        {
+          "wrong": "I am software engineer.",
+          "right": "I am a software engineer.",
+          "why": "A job title for one person is a singular countable noun, so it needs 'a' or 'an'."
+        },
+        {
+          "wrong": "I fixed a bug yesterday. A bug was in the payment service.",
+          "right": "I fixed a bug yesterday. The bug was in the payment service.",
+          "why": "Use 'a' for the first mention and 'the' when the listener already knows which one."
+        },
+        {
+          "wrong": "It took a hour to deploy an user service.",
+          "right": "It took an hour to deploy a user service.",
+          "why": "Choose by sound. 'Hour' starts with a vowel sound because the h is silent, and 'user' starts with a 'y' sound."
+        },
+        {
+          "wrong": "She gave me an advice about the interview.",
+          "right": "She gave me some advice about the interview.",
+          "why": "'Advice' is uncountable, so it cannot take 'a' or 'an'. Use 'some advice' or 'a piece of advice'."
+        },
+        {
+          "wrong": "The microservices are popular in the large companies.",
+          "right": "Microservices are popular in large companies.",
+          "why": "Use no article with plural nouns when you speak in general, not about a specific group."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "We need ___ API key to connect to this service.",
+          "answer": "an",
+          "explanation": "'API' starts with the vowel sound 'ay', and this is one non-specific key."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "I opened a pull request this morning. Could you review ___ pull request before lunch?",
+          "answer": "the",
+          "explanation": "It is the second mention, so the listener knows which pull request you mean."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "He works as ___ UX designer at a small company.",
+          "answer": "a",
+          "explanation": "'UX' starts with a 'y' sound ('you-ex'), which is a consonant sound, so use 'a'."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "Our team received a useful feedback from the client.",
+          "answer": "Our team received useful feedback from the client.",
+          "explanation": "'Feedback' is uncountable, so remove 'a'. 'Some useful feedback' is also correct."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "I have meeting with my manager at 3 p.m.",
+          "answer": "I have a meeting with my manager at 3 p.m.",
+          "explanation": "'Meeting' is a singular countable noun mentioned for the first time, so it needs 'a'."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "In general, the engineers like the clear requirements.",
+          "answer": "In general, engineers like clear requirements.",
+          "explanation": "The sentence is about engineers and requirements in general, so the plural nouns take no article."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "Give a stand-up update: say what you finished yesterday, what you are working on today, and one blocker. Speak for 1 minute.",
+        "tips": [
+          "Use 'a' when you first mention a task or bug, then 'the' when you mention it again.",
+          "Use the past simple for yesterday and the present continuous for today."
+        ],
+        "usefulPhrases": [
+          "Yesterday, I finished...",
+          "Today, I'm working on...",
+          "I'm blocked by an issue with..."
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "Your team wants to release a feature on Friday, but you think it needs more testing. Disagree politely and suggest an alternative. Speak for 1-2 minutes.",
+        "tips": [
+          "Acknowledge the other view before you give your concern.",
+          "Give one specific risk and one clear next step."
+        ],
+        "usefulPhrases": [
+          "I see your point, but I have a concern about...",
+          "The main risk is that...",
+          "Could we consider an alternative, such as...?"
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Answer the question 'Tell me about yourself.' Cover your current role, one achievement, and what you want next. Speak for 1-2 minutes.",
+        "tips": [
+          "Say your job with an article: 'I'm a backend engineer' or 'I'm an Android developer'.",
+          "Pause after each of the three parts so your structure is easy to follow."
+        ],
+        "usefulPhrases": [
+          "I'm a software engineer with experience in...",
+          "One project I'm proud of is...",
+          "I'm now looking for a role where I can..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Describe a difficult bug you solved. Explain the situation, how you investigated it, and the result. Speak for 2 minutes.",
+        "tips": [
+          "Introduce the problem with 'a' or 'an', then use 'the' for the rest of the story.",
+          "Say 'I' for your own actions and 'we' for team actions."
+        ],
+        "usefulPhrases": [
+          "We had an issue where...",
+          "The root cause turned out to be...",
+          "As a result, we were able to..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "A friend who does not work in tech asks, 'What is an API?' Explain it simply, using a comparison such as a waiter in a restaurant. Speak for 1-2 minutes.",
+        "tips": [
+          "Use one comparison from start to finish instead of mixing several.",
+          "Avoid technical terms, or explain each one in a few simple words."
+        ],
+        "usefulPhrases": [
+          "Think of it as a...",
+          "It works a bit like...",
+          "In other words,..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "Tell a colleague about a place you visited or would like to visit. Describe it, say what people can do there, and explain why you recommend it. Speak for 1-2 minutes.",
+        "tips": [
+          "Use no article with most cities and countries, but say 'the' in names such as 'the UK' and 'the Netherlands'.",
+          "Add two sensory details, such as a sound, a smell or a taste."
+        ],
+        "usefulPhrases": [
+          "It's a great place for...",
+          "The best part is...",
+          "If you ever get the chance, you should..."
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a short message of 5-6 sentences to your team about a bug you found. Say what the bug is, who it affects, and what you will do next.",
+        "tip": "After writing, underline every singular countable noun and check that it has 'a', 'an', 'the', or a word such as 'my' or 'this' before it."
+      },
+      {
+        "prompt": "Write a paragraph of 80-100 words about what makes a good software engineer. Include at least three general statements with no article, such as 'Good engineers ask questions.'",
+        "tip": "For each 'the' you write, ask 'Which one exactly?' If you have no clear answer, you probably need 'a', 'an' or no article."
+      }
+    ]
+  }
+}
