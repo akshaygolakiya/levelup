@@ -1,0 +1,1092 @@
+{
+  "schema": 1,
+  "date": "2026-12-25",
+  "generatedAt": "2026-12-25T10:02:41.913Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "fab3ef0940",
+        "tldr": "REFLEX is a Verus-based framework for proving that performance-optimized Rust systems refine their abstract TLA-style specs without rewriting either the code or the spec to match the other rigidly. It uses an append-only ghost log, a ticket map, and an I/O record to establish refinement with near-zero runtime overhead.",
+        "beforeYouRead": [
+          {
+            "term": "Refinement mapping",
+            "explain": "A function view(s) that translates every lower-level state into an abstract spec state, so each concrete step maps to one legal spec step or a stuttering step that leaves the abstract state unchanged. TLA+ uses it to show that one model refines another."
+          },
+          {
+            "term": "TLA+ Init/Next",
+            "explain": "TLA+ specifies a protocol as an initial-state predicate (Init) and a transition relation (Next), on which you prove safety over a small abstract model."
+          },
+          {
+            "term": "Verus",
+            "explain": "A formal verification tool for Rust that checks specifications and proofs alongside Rust code, splitting code into executable fn, spec fn (pure math for the verifier), and proof fn (ghost lemmas)."
+          },
+          {
+            "term": "Serializability",
+            "explain": "A database property: interleaved operations from different transactions are correct if their combined effects match some serial (one-at-a-time) execution."
+          }
+        ],
+        "keyIdeas": [
+          "REFLEX is built on Verus and was applied to six real Rust systems: raft-rs, OpenRaft, TiKV's transaction layer, smoltcp, libp2p Kademlia, and Timely.",
+          "To keep state-mapping proofs manageable, code verifiers like IronFleet and AutoMan push implementations to mirror the spec, roughly one handler per spec action, which conflicts with production optimizations such as batching, async I/O, and fine-grained locks.",
+          "In Raft's TLA+ spec a follower appends one entry and acks in a single atomic step, while real code batches entries, flushes several batches with one async fsync, and sends one cumulative ack per batch (e.g. [ack2, ack4] instead of [ack1..ack4]).",
+          "REFLEX borrows the serializability insight: interleaved code steps from different spec actions still refine the spec if their effects can be regrouped into a legal sequence of spec steps.",
+          "It adds three ghost fields inside each node's Rust struct: self.log (append-only Set/Send/Recv events), self.tickets (in-progress spec actions), and self.io (real network messages captured by a network wrapper).",
+          "Verus strictly separates executable, spec, and proof code, so the compiler can safely erase every ghost field, spec fn, and proof fn call, leaving no runtime CPU or memory overhead from them.",
+          "Refinement rests on two local obligations enforced on every function by the step_contract! and close_contract! macros: implementation-log correspondence (StateMatch, IOMatch) and log-spec conformance (GroupValid, which preserves replayed state and Send < Recv order, and LogLegal).",
+          "REFLEX avoids searching over permutations by fixing the order incrementally, using a unique TicketId for each event; in Raft this is the monotonic log index entries.len() + 1."
+        ],
+        "seniorLens": "The blog author notes that the paper's Figure 4 slightly undersells the difficulty: what really breaks stuttering is an interleaved operation observing unflushed entries before the flush, which the diagram omits. He also points out that the key to avoiding a permutation blowup, fixing the order on the fly with TicketIds, is held back until Section 4.3 and never spotlighted, and that the idea is not new. On trust, the AI-written ghost calls are untrusted and checked by the verifier, while the protocol spec is trusted.",
+        "whyItMatters": "Refinement proofs have typically required code to follow the rigid style of the spec, ruling out optimizations that production systems rely on; REFLEX aims to verify the optimized code itself with near-zero runtime overhead.",
+        "forYou": "If you work on consensus or transaction layers, study how the ghost log separates spec-relevant effects from the order in which code executes, so batching and async I/O can be checked against an unchanged protocol spec.",
+        "questions": [
+          "What three ghost fields does REFLEX add inside each node's Rust struct, and what does each track?",
+          "How does REFLEX avoid the permutation blowup that affects general serializability checking?"
+        ],
+        "tags": [
+          "distributed-systems",
+          "formal-verification",
+          "rust",
+          "raft"
+        ],
+        "verifyNotes": "Removed unsupported claims from seniorLens (difficulty is 'not batching', systems without a total order are harder, spec is hand-written, network wrapper is trusted, incomplete I/O capture risk). Corrected the erasure claim: the compiler erases ghost code, enabled by Verus's separation. Softened the claims that prior verifiers 'need' mirrored code and that verification forced 'slow code'. Clarified one cumulative ack per batch and GroupValid. Removed the unsupported 'auditing pattern' claim from forYou. Minor wording fixes.",
+        "kind": "deep",
+        "title": "REFLEX: Verifying Real-World Distributed Systems in Rust through Refinement",
+        "source": "Murat Demirbas",
+        "url": "https://muratbuffalo.blogspot.com/2026/12/reflex-verifying-real-world-distributed.html",
+        "track": "systems",
+        "publishedAt": "2026-12-24T21:34:13.619Z",
+        "minutes": 17,
+        "whySelected": "Covers verifying real distributed systems in Rust through refinement, which ties correctness proofs to running code."
+      },
+      {
+        "id": "a2c3e55d18",
+        "tldr": "CVE-2026-114015, a TLS bug in the certificate-copying glue code of Apple's libboringssl, lets an attacker who has the phone owner's genuine account certificate and validation record, but not the private key, pass as the owner, so AirDrop accepts and opens a PDF without a prompt even in Contacts Only mode. Calif extended this into a five-link 0-click chain on iOS 27.3 that ends in a kernel exploit taking over the phone.",
+        "beforeYouRead": [
+          {
+            "term": "AirDrop Contacts Only",
+            "explain": "The default AirDrop mode on Calif's test phone, in which the phone answers people in its address book and stays invisible to strangers, deciding on the spot without a server. The owner's own devices are recognized separately and trusted more than contacts."
+          },
+          {
+            "term": "BoringSSL buffers mode",
+            "explain": "A mode (TLS_with_buffers_method) in which BoringSSL does no X.509 validation, holds each certificate as a reference-counted CRYPTO_BUFFER blob, and leaves validation to a verify callback. It still opens the first certificate far enough to read the public key."
+          },
+          {
+            "term": "Leaf certificate",
+            "explain": "The peer's own certificate, at position 0 in the chain; the TLS handshake signature is checked against its public key."
+          },
+          {
+            "term": "Validation record",
+            "explain": "A few kilobytes of Apple-signed data holding an account identifier and hashes of verified email addresses and phone numbers, valid for 30 days. AirDrop uses it to match a sender to a contact, and it names only the account, not a certificate, key, or device."
+          }
+        ],
+        "keyIdeas": [
+          "The bug was in boringssl_helper_copy_certificates_from_CRYPTO_BUFFERs; the fix (libboringssl.dylib 583.62.1 -> 583.62.2) makes a parse failure at position 0 fatal instead of letting certificate #1 slide into the leaf slot.",
+          "In buffers mode BoringSSL skips over the first certificate's early fields (via ssl_cert_skip_to_spki) and parses its public key without checking the certificate's signature, while Apple's SecCertificateParse reads the whole certificate and rejects problems such as a serial number longer than 37 bytes.",
+          "The attacker puts their own key in a deliberately malformed first certificate and places the victim's genuine account certificate behind it; the handshake is verified against the attacker's key, but downstream code reads the identity from the surviving certificate.",
+          "Calif damaged a self-signed certificate in 13 ways; Apple Security accepted 5 (same extension twice, version 1 with extensions, negative serial, empty issuer and subject, unknown signature algorithm) and rejected 8. Calif chose one of the rejected variants, a 40-byte serial number; no re-signing is needed because BoringSSL skips that certificate's signature.",
+          "AirDrop certificates are issued per Apple Account (subject CN=com.apple.idms.appleid.prd.<46-character identifier>, 2048-bit RSA, valid for one year); sharingd pulls the account identifier (altDSID) from the leaf and, if it is the phone's own, skips the address book and treats the sender as another of the owner's devices.",
+          "Logs show sharingd finding a 'same account match' 16 ms after the certificate #0 extraction error, with Ask request START and END - Accept 0.2 ms apart; the whole transfer took a little under five seconds, and the PDF was opened without a prompt.",
+          "The chain has five links: the TLS bug lets the laptop pass as the owner, AirDrop accepts and opens the PDF, the PDF exploits the viewer, a second stage escapes the sandbox, and a kernel exploit takes over the phone (shown on an iPhone 18 Pro running iOS 27.3). Calif has not yet published details of the last three exploits.",
+          "coreTLS, the older open-source stack, routed every conversion through require, so one unparseable certificate failed the whole list; the loop rewritten for libboringssl was more forgiving, which allowed the flaw."
+        ],
+        "seniorLens": "The core failure is a parser mismatch: BoringSSL takes the key from the first certificate, while downstream code takes the identity from the first certificate that Apple Security can parse. Calif went through every caller and found no place that compares the two; the library's only SSL_get0_peer_pubkey call is in the raw-public-key branch, which AirDrop's old transport doesn't use. The advisory talks about servers, and Calif says it hadn't seen anybody try the bug with a client certificate, the direction that led to AirDrop. The rewritten loop also shows how more forgiving error handling can drop a security property the old code enforced.",
+        "whyItMatters": "A bug most people saw as a way to read plaintext traffic also defeats AirDrop's default Contacts Only setting, and it turns an exploit that needs the victim to open a document into a 0-click attack.",
+        "forYou": "When you integrate a crypto or parsing library, check that every component agrees on which certificate is the leaf and that the authenticated key is bound to the identity you later trust. Watch for error-handling rewrites that turn fatal failures into skip-and-continue, and test both client and server directions even if an advisory mentions only one.",
+        "questions": [
+          "Why can BoringSSL in buffers mode use the key in the attacker's malformed certificate when Apple Security later fails to parse that certificate?",
+          "What does sharingd do differently when the account identifier in the certificate is the phone's own rather than a contact's?"
+        ],
+        "tags": [
+          "apple",
+          "zero-click",
+          "tls",
+          "airdrop"
+        ],
+        "verifyNotes": "tldr: added that the attack needs the owner's genuine certificate and validation record. Clarified that the 40-byte serial was one of the 8 rejected variants, not one of the 5 accepted. Corrected 'passive MITM' and removed unsupported 'remote' and 'most dangerous attack path'. Changed 'no code ever rechecks' to Calif finding no such check, and limited the raw-public-key point to AirDrop's old transport. Corrected the advisory framing: it talks about servers, while the plaintext focus was attributed to most people. Noted that BoringSSL still reads the first certificate's key, that own devices are handled separately from contacts, and that the last three exploits are unpublished. Minor wording fixes.",
+        "kind": "deep",
+        "title": "A full 0-click AirDrop chain from a TLS bug",
+        "source": "Hacker News",
+        "url": "https://calif.io/research/airdrop",
+        "track": "general",
+        "publishedAt": "2026-12-24T21:42:31.000Z",
+        "minutes": 21,
+        "whySelected": "Follows a full zero-click exploit chain from a TLS bug, showing how one parsing or protocol flaw can grow into a serious compromise on a mobile platform."
+      },
+      {
+        "id": "3ac06279d1",
+        "tldr": "Firecracker gives each sandbox its own Linux kernel behind KVM, which suits agents that run Docker, databases and changing toolchains. gVisor answers system calls in a user-space Go kernel, which suits fixed and tested toolchains, hosts without KVM, Kubernetes RuntimeClass setups and production NVIDIA GPU access.",
+        "beforeYouRead": [
+          {
+            "term": "System call",
+            "explain": "The interface a program uses to ask the kernel for work such as opening files or sockets. In a plain container these calls go straight to the shared host kernel, so a kernel bug can expose the host."
+          },
+          {
+            "term": "KVM and microVM",
+            "explain": "KVM is the Linux feature that runs virtual machines using CPU hardware virtualization. A microVM is a VM with a deliberately small set of virtual devices that boots its own guest kernel."
+          },
+          {
+            "term": "Virtual machine monitor (VMM)",
+            "explain": "The host process that creates a VM and emulates its devices. Firecracker is a VMM written in Rust."
+          },
+          {
+            "term": "seccomp, cgroups and namespaces",
+            "explain": "Linux features that respectively filter system calls, limit resources and isolate what a process can see. Plain containers rely on them alone, while Firecracker uses them as a second layer around the VMM process."
+          },
+          {
+            "term": "OCI runtime",
+            "explain": "The low-level program that Docker, containerd or Kubernetes uses to start a container. gVisor's runsc is an OCI runtime that can be used in place of runc."
+          },
+          {
+            "term": "Snapshot and restore",
+            "explain": "Saving a running sandbox's memory and state so it can resume later. For agents, this allows pausing in the middle of a task without losing running processes."
+          }
+        ],
+        "keyIdeas": [
+          "Firecracker has two containment layers: the KVM and virtualization boundary, then seccomp filters, cgroups, namespaces and the jailer, which sets up a chroot and drops privileges. The production guide asks operators to use the jailer or process limits at least as strict, and to give each tenant its own Firecracker process.",
+          "gVisor's Sentry reimplements the Linux system call interface in Go, and its security model says no system call passes straight through to the host. Systrap, the default platform since mid-2023, uses SECCOMP_RET_TRAP and works inside VMs without nested virtualization.",
+          "gVisor implements 295 of 385 amd64 system calls in full or in part. It cannot mount ext4 or other block filesystems inside the sandbox, has partial iptables support, and turns io_uring off by default.",
+          "Docker runs unmodified in Firecracker if the guest kernel is built with the required features. In gVisor it needs --net-raw, iptables off, --allow-packet-socket-write for Docker 28 and later, and, for Docker 29, either a tmpfs at /var/lib/docker or the containerd image store turned off.",
+          "Firecracker specifies up to 125 ms from the InstanceStart call to guest /sbin/init and up to 5 MiB of VMM thread overhead, measured with 1 vCPU, 128 MiB, a minimal kernel and root filesystem and the serial console off, on m5d.metal or m6g.metal hosts. The gVisor project publishes no figure for either.",
+          "gVisor supports NVIDIA T4, A100, A10G, L4 and H100 through nvproxy. Firecracker's VFIO passthrough is a developer preview since v1.19.0, requires a KVM host and --enable-pci, and blocks snapshots while a device is attached.",
+          "Both had host-exposing vulnerabilities disclosed in 2026: PwnEscape, which exploited a host kernel bug in the virtio-net and TAP path, and CVE-2026-122192 for Firecracker, and CVE-2026-96812 and a systrap and directfs chain for gVisor. Both contain Copy Fail (CVE-2026-31431), which compromises the host from a plain container."
+        ],
+        "seniorLens": "The article is published by E2B, which runs its sandboxes on Firecracker, so treat its framing and customer quotes as vendor material even though it states gVisor's advantages. The 125 ms figure covers only the interval up to /sbin/init in a minimal setup, so it does not tell you when your agent is ready to work, and the 5 MiB excludes guest memory. Isolation also depends heavily on configuration: the PwnEscape proof of concept ran without the jailer, Firecracker does no network filtering, and gVisor options such as directfs, host networking, nvproxy and --allow-packet-socket-write widen exposure. Firecracker leaves the operator with real work, including guest and host kernel patching, disabling SMT between tenants, turning off KSM, and managing disk images separately from snapshots. Patch policy matters as much as architecture: according to the researchers behind the December gVisor chain, an install pinned to one exact build never receives backported escape fixes, and the directfs fix is incomplete.",
+        "whyItMatters": "Agents run untrusted code with unpredictable dependencies, and a plain container leaves that code sharing the host kernel. The choice of runtime determines which software works, which hosts and GPUs you can use, and what an attacker must break to reach the host.",
+        "forYou": "If you build a feature that runs user or AI-generated code, start by listing what the sandbox must do: run Docker, mount filesystems, use a GPU, pause with memory, or run on hosts without KVM. Choose gVisor when the toolchain is fixed and passes its tests under runsc, or when you need NVIDIA GPUs in production or lack KVM, and Firecracker when tasks install arbitrary software. In either case, plan egress rules, a patching process and a review of every flag that loosens isolation. When comparing startup claims, check exactly which interval was measured and on what hardware.",
+        "questions": [
+          "Why does the Copy Fail exploit compromise the host from a plain container but stay contained in Firecracker and gVisor?",
+          "Which workload and host conditions would lead you to choose gVisor over Firecracker?"
+        ],
+        "tags": [
+          "sandboxing",
+          "virtualization",
+          "security",
+          "ai-agents"
+        ],
+        "verifyNotes": "Removed the unsupported claim that runc is the usual runtime; replaced 'sells Firecracker sandboxes' with what the source states; attributed the no-passthrough claim to gVisor's security model and the pinned-build claim to the researchers; specified the Docker 29 workaround and the full benchmark conditions; added the per-tenant process guidance; clarified that PwnEscape exploited a host kernel bug; changed 'egress filtering' to 'network filtering'; added the GPU and no-KVM cases to the gVisor advice.",
+        "kind": "deep",
+        "title": "Firecracker vs. GVisor for AI Agent Sandboxes",
+        "source": "Hacker News",
+        "url": "https://e2b.dev/resources/firecracker-vs-gvisor-for-ai-agent-sandboxes",
+        "track": "general",
+        "publishedAt": "2026-12-23T19:56:25.000Z",
+        "minutes": 20,
+        "whySelected": "Compares microVM and user-space kernel isolation, a core infrastructure trade-off for anyone running untrusted code."
+      },
+      {
+        "id": "1f9520342a",
+        "tldr": "Sean DuBois of Pion argues that much criticism of WebRTC confuses the protocol with one codebase or with browser restrictions. He also describes his frustration with past browser codec limits, Chrome features that only Google could use, and developers dismissing parts of the stack that others depend on.",
+        "beforeYouRead": [
+          {
+            "term": "WebRTC",
+            "explain": "A set of technologies for exchanging media and data in real time, in client/server or peer-to-peer systems. It works across web, mobile, desktop and embedded devices."
+          },
+          {
+            "term": "ICE",
+            "explain": "The part of WebRTC that finds a working network path between two endpoints by testing candidate addresses. It is most useful when peers cannot simply connect to a known public server."
+          },
+          {
+            "term": "RTP and RTCP",
+            "explain": "RTP carries real-time media packets, and RTCP carries feedback and control information about that media."
+          },
+          {
+            "term": "SCTP",
+            "explain": "The transport protocol beneath WebRTC data channels. usrsctp is one implementation of it."
+          },
+          {
+            "term": "SFU and simulcast",
+            "explain": "A Selective Forwarding Unit is a server that forwards media streams to viewers without re-encoding them for each one. With simulcast, the sender encodes a few quality layers and the SFU forwards the one each viewer can handle."
+          },
+          {
+            "term": "SDP munging",
+            "explain": "SDP is the text description of a media session that peers exchange during setup. Munging means editing that text by hand, for example to enable a feature before a standard API exists."
+          }
+        ],
+        "keyIdeas": [
+          "WebRTC is often judged as a single software stack, with complaints about build time, binary size and C++. The author says he has never heard anyone call HTTP bad because they dislike a particular web server, and notes that webrtc.org presents WebRTC as a single repository.",
+          "Marketing articles that complain about the jitter buffer, congestion control, encoder, RTP packets and ICE candidates compare browser WebRTC with a native implementation of the vendor's own protocol. Outside the browser, WebRTC developers can control all of these.",
+          "Browsers run untrusted code and must guard against congestion collapse and hardware abuse, so they can never give full control. Congestion control written in JavaScript only stacks a second controller on top of the browser's.",
+          "Browser WebRTC long supported only VP8, which fitted poorly with security cameras that had H.264 hardware encoders and with OBS, which used x264 and had no VPx support. B-frames still caused problems even when H.264 worked; the author says the situation has improved but the poor reputation remains.",
+          "Google added WebRTC features to Chrome that only it could use or that were undocumented, including built-in screen sharing for Hangouts, the a=x-google-flag:conference simulcast flag, and a proprietary RTCP APP packet named goog. The built-in hangout_services extension gives sites under *.google.com access to CPU, GPU and memory usage stats, which no other site can get.",
+          "Features that some developers dislike are essential to others: Tor Snowflake and many robotics and VPN companies depend on ICE, and WebTorrent depends on what SCTP provides. Developers who replace RTP with their own protocols often end up reimplementing it as features accumulate.",
+          "On scale and reliability, most large deployments use SFUs, large-scale deployments use tools like DPDK and eBPF to match TCP's throughput, and WHIP and WHEP make it easy to switch CDN providers. WebRTC can also run over TCP and has recovery mechanisms for media and data over UDP."
+        ],
+        "seniorLens": "The useful distinction here is between protocol, implementation and platform policy, because each has a different fix: change the library, move off the browser, or accept the constraint. The author works on Pion and calls writing the piece cathartic, so read it as an informed opinion rather than a benchmark; the scaling and throughput claims come without measurements. Native control does not help if your users are in a browser, so the listed limits remain real product constraints there. The article acknowledges that ICE offers no benefit to some server operators, but it does not discuss the specialist work that DPDK and eBPF imply or the delay that recovering lost packets can add to live media. The Chrome examples show a platform risk, since a competitor that owns the runtime can use capabilities before they are standardised or documented.",
+        "whyItMatters": "Teams can reject or replace WebRTC for reasons that apply only to one library or to browsers, then rebuild the same features themselves. Separating those causes leads to better protocol decisions and more sceptical reading of vendor comparisons.",
+        "forYou": "When you evaluate real-time video, audio or data, write down whether each limitation comes from the protocol, the implementation or the browser. Check that any comparison puts browser against browser or native against native. For group calls or broadcast, learn the SFU and simulcast model first, and consider WHIP and WHEP if you want to keep the option of changing providers. Before designing a custom media protocol, list what RTP and RTCP already do and which of those features you would eventually need.",
+        "questions": [
+          "Why does implementing congestion control in JavaScript not give a web application full control over congestion behaviour?",
+          "How do an SFU and simulcast avoid a separate encode for every viewer?"
+        ],
+        "tags": [
+          "webrtc",
+          "networking",
+          "real-time",
+          "protocols"
+        ],
+        "verifyNotes": "Replaced 'real damage' in the tldr with the author's stated frustration; corrected 'nobody rejects HTTP' to the author's own experience; attributed the browser-versus-native comparisons to marketing articles; added that codec support has improved; clarified the Google-only and undocumented Chrome features and the hangout_services extension; replaced 'bloat' as a general label; stated the DPDK/eBPF claim as the source does; corrected the claim that the article passes quickly over ICE's costs, since it acknowledges them; tightened the SDP munging definition.",
+        "kind": "deep",
+        "title": "The Tragedy of WebRTC",
+        "source": "Hacker News",
+        "url": "https://pion.ly/blog/the-tragedy-of-webrtc/",
+        "track": "general",
+        "publishedAt": "2026-12-23T22:12:22.000Z",
+        "minutes": 6,
+        "whySelected": "A critical look at WebRTC, useful for understanding the trade-offs in real-time communication on the web."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "60887c54ab",
+        "tldr": "Google Security found a backdoor in Debian's anacron, versions 2.3-46 through 2.3-53, that runs a 4KB file from /tmp as root if its SHA256 matches a hash hidden in an error message string. It was added in a commit that claimed to fix a bug the commit's own author had reported, and the attacker's actual payload is unknown.",
+        "keyIdea": "The backdoor hid inside a plausible feature: a bug fix adding hash checks for anacron files gave cover for a base64 string in an error message, new parsing code, and a 'mailer command' that was really the attacker's payload, while a small loop-condition change kept the backdoor job out of the log messages.",
+        "whyItMatters": "Anyone who has the one payload matching the embedded hash and can place it in the /tmp file anacron checks could run it as root. Google Security confirmed the mechanism works by swapping in the hash of their own test payload, and reported it to Debian's security team on December 23, 2026.",
+        "tags": [
+          "security",
+          "supply-chain",
+          "linux"
+        ],
+        "verifyNotes": "Changed 'fake job' to 'backdoor job' and clarified what the bug fix claimed to add. Removed the unsourced general statement that anacron runs as root and the unsourced advice to reviewers; replaced them with the confirmed local test and the report to Debian.",
+        "kind": "quick",
+        "title": "Backdoor in upstream anacron since Dec 2025",
+        "source": "Hacker News",
+        "url": "https://www.openwall.com/lists/oss-security/2026/12/24/12",
+        "track": "general",
+        "publishedAt": "2026-12-24T19:48:05.000Z",
+        "minutes": 5,
+        "whySelected": "A reported year-long backdoor in an upstream Linux scheduling tool is a concrete supply-chain security case."
+      },
+      {
+        "id": "c7d59408c3",
+        "tldr": "Database types differ in how they organise data and which operations that makes easy, and SQL or NoSQL labels say little about whether one fits your access patterns. Relational tables suit shared facts, joins and enforced rules, documents suit records fetched whole, and key-value stores suit lookups where you already know the key.",
+        "keyIdea": "Start from the access pattern: what you know when a request arrives, what you need back, how often it runs, how long you can wait, and how often the data is written. Then ask whether two values that are equal today should always change together: a customer's current address can change, but the address on last year's invoice should not.",
+        "whyItMatters": "Design choices carry specific costs: indexes add write work and storage, a field copied into every record can need hundreds of corrections when it changes, spreading keys evenly does little for one exceptionally popular key, and global secondary indexes can lag behind their table.",
+        "tags": [
+          "databases",
+          "system-design",
+          "data-modeling"
+        ],
+        "verifyNotes": "Reworded the SQL/NoSQL claim to match the source. Replaced the unsourced 'reference or copy' rule with the source's invoice address example. Clarified when copied fields need correcting and softened 'defeats' to 'does little for' on popular keys.",
+        "kind": "quick",
+        "title": "The Different Database Shapes and Why They Exist",
+        "source": "ByteByteGo",
+        "url": "https://blog.bytebytego.com/p/the-different-database-shapes-and",
+        "track": "systems",
+        "publishedAt": "2026-12-24T16:30:54.000Z",
+        "minutes": 13,
+        "whySelected": "Surveys the main database types and the problems that led to each, giving a good base for storage choices."
+      },
+      {
+        "id": "e2f4c2f7dd",
+        "tldr": "The author built ipstory, a command line tool that loads transfer logs from all five regional Internet registries into SQLite, and used it to trace address blocks from defunct companies. SkyMall's 2,048 addresses went to Oak Point Partners, a buyer of bankruptcy leftovers, and 48 days later to SpaceX for Starlink.",
+        "keyIdea": "IPv4 blocks can be transferred and can outlive the companies that held them: Amazon ended up with 393,216 addresses that came from Toys \"R\" Us, Sears and Kmart by way of the companies that took over their blocks.",
+        "whyItMatters": "Transfer logs need careful reading: the SkyMall transfer appeared more than three years after Oak Point bought the leftovers, a search for the airline Pan American matched The University of Texas - Pan American, and two different /16 blocks (65,536 addresses each) looked like one until the author compared the actual addresses.",
+        "tags": [
+          "networking",
+          "ipv4",
+          "sqlite"
+        ],
+        "verifyNotes": "Removed the registry definition, which is not in the source. Noted that Amazon's blocks came through intermediate companies (Wayne Services Legacy and Transform). Clarified the Pan American name mix-up.",
+        "kind": "quick",
+        "title": "What happened to SkyMall's IP addresses?",
+        "source": "Hacker News",
+        "url": "https://quin.fyi/posts/skymall.html",
+        "track": "general",
+        "publishedAt": "2026-12-23T17:58:39.000Z",
+        "minutes": 5,
+        "whySelected": "Uses a defunct company's address space to look at IP ownership, a part of internet infrastructure most developers never see."
+      },
+      {
+        "id": "05af6583e1",
+        "tldr": "Since March 2022, gokrazy, a Go appliance platform, had relied on WiFi chip firmware to act as the supplicant (the program that handles cryptographic key exchange) for WPA-PSK networks, until Raspberry Pi kernel 6.18.65 switched that off for chips like the one on the Pi Zero 2 W. The author added a temporary kernel patch, then used coding agents to build a minimal supplicant in Go, first against simulated WiFi and then on a real hardware lab.",
+        "keyIdea": "Give coding agents a way to verify their own work: here that meant simulation with mac80211_hwsim and hostapd, then real devices on smart plugs the agent used to test recovery and check power use.",
+        "whyItMatters": "The author considers the firmware supplicant a poor long-term solution because upstream clearly does not intend to keep it working. His process also treats the first AI result as rarely good enough, so the agent starts over in small, logical steps and another agent reviews the cleaned-up version.",
+        "tags": [
+          "go",
+          "ai-agents",
+          "networking"
+        ],
+        "verifyNotes": "Added the March 2022 start date and WPA-PSK scope. Replaced the general claim that such dependence is fragile with the author's stated view, and attributed the AI workflow to him.",
+        "kind": "quick",
+        "title": "My vibe-coded Go WiFi supplicant gets me online",
+        "source": "Lobsters",
+        "url": "https://michael.stapelberg.ch/posts/2026-12-25-gokrazy-wifi-vibe-supplicant/",
+        "track": "general",
+        "publishedAt": "2026-12-25T08:41:55.000Z",
+        "minutes": 14,
+        "whySelected": "A Go WiFi supplicant touches low-level networking and tests how far AI-generated code can go in a protocol-heavy task."
+      },
+      {
+        "id": "85c4c98c20",
+        "tldr": "Discord's December 22, 2026 update lets desktop users click @mentions in a draft to view the profile, stops voice channel links from auto-joining calls, and adds permission search to the channel permissions page. Discord is also working on a completely rewritten client, which Nitro members can test early under Settings > Phoenix.",
+        "keyIdea": "Discord claims up to 90% faster bootup times for the rewritten client, but the post gives no technical detail on how, and it is still in testing.",
+        "whyItMatters": "Users can confirm who they are about to ping and see a voice channel before joining it, and permission search now covers channel permissions as well as role settings, across around fifty server permissions. The rewritten client is due to reach everyone once testing is complete.",
+        "tags": [
+          "frontend",
+          "performance",
+          "ux"
+        ],
+        "verifyNotes": "Changed 'channel settings' to 'channel permissions page' and 'check the profile' to 'view the profile'. Replaced the unsourced design commentary in whyItMatters with the practical effects stated in the post.",
+        "kind": "quick",
+        "title": "Discord Update: December 22, 2026",
+        "source": "Discord Blog",
+        "url": "https://discord.com/blog/discord-update-december-22-2026",
+        "track": "systems",
+        "publishedAt": "2026-12-22T00:00:00.000Z",
+        "minutes": 2,
+        "whySelected": "Gives a short look at the technical fixes shipped in a large real-time client application."
+      },
+      {
+        "id": "40449e30a4",
+        "tldr": "SmartThings is replacing its current Home Assistant integration with a new one in Home Assistant's December 2, 2026 release, and the new one requires a paid SmartThings API plan (the Developer Plan for individual users). The current integration stops working after December 15, 2026, including for users in countries where the Developer Plan is not available.",
+        "keyIdea": "An integration that depends on a vendor's cloud API can have its price, quota and availability changed after you buy the hardware: here, a paid plan, 100,000 calls per month per account, up to 10 OAuth apps, and a migration window of about two weeks.",
+        "whyItMatters": "If you build on a third-party API, treat pricing, call limits and regional availability as failure modes: hitting the monthly call limit can impair the integration, and lacking access to a plan can cut it off, even when the devices themselves still work.",
+        "tags": [
+          "api",
+          "smart-home",
+          "vendor-lock-in"
+        ],
+        "verifyNotes": "Clarified that December 2 is Home Assistant's release, not a SmartThings release; changed 'not sold' to 'not available'; softened the effect of hitting the call limit from 'break' to 'impair', since the source says it 'can impact functionality'; changed 'two-week' to 'about two weeks'.",
+        "kind": "quick",
+        "title": "Samsung moves SmartThings API access behind paywall",
+        "source": "Hacker News",
+        "url": "https://community.smartthings.com/t/changes-to-the-smartthings-integration-for-home-assistant-what-s-happening-and-what-you-need-to-do/311942",
+        "track": "general",
+        "publishedAt": "2026-12-24T08:12:25.000Z",
+        "minutes": 12,
+        "whySelected": "Shows the platform risk of building on a vendor API whose access terms can change."
+      },
+      {
+        "id": "59d5a3eff4",
+        "tldr": "dbshare.town is Alex Garcia's project for publishing SQLite databases using the AT Protocol, the protocol that backs Bluesky. A Datasette Advent video shows how it works and how it integrates with Datasette Lite.",
+        "keyIdea": "Because it uses AT Protocol, Garcia can operate the dbshare.town service without hosting any of the shared files himself.",
+        "whyItMatters": "It is a concrete example of separating the operation of a sharing service from the hosting of its users' files.",
+        "tags": [
+          "sqlite",
+          "at-protocol",
+          "datasette"
+        ],
+        "verifyNotes": "clean",
+        "kind": "quick",
+        "title": "Sharing SQLite databases with others on dbshare.town (Datasette Advent Day 24)",
+        "source": "Simon Willison",
+        "url": "https://simonwillison.net/2026/Dec/24/dbshare-town/",
+        "track": "ai",
+        "publishedAt": "2026-12-24T22:58:15.000Z",
+        "minutes": 2,
+        "whySelected": "Introduces a project for publishing SQLite databases, a useful example of lightweight data sharing."
+      },
+      {
+        "id": "f6603a68e7",
+        "tldr": "Anthropic created a GitHub repository of 222 cryptography research papers, and Schneier says initial perusals aren't very positive. The assessment he quotes finds that some pure-math and complexity notes check out cleanly, but that other notes carry \"proved in Lean\" badges over results with serious practical flaws, such as constant-time proofs that leak decrypted ML-KEM secrets on Apple M2 silicon.",
+        "keyIdea": "A formal proof only guarantees that a conclusion follows from its definitions and assumptions; whether those definitions match real hardware, whether the assumptions hold up, and whether the bounds mean anything at real sizes is still a matter of cryptographic judgment.",
+        "whyItMatters": "When you assess a \"formally verified\" claim, review the model, assumptions and concrete bounds first, because a \"proved in Lean\" badge can sit over a quantum reduction slower than brute force or a scheme that assumes away its own unforgeability.",
+        "tags": [
+          "cryptography",
+          "formal-verification",
+          "ai"
+        ],
+        "verifyNotes": "Attributed 'aren't very positive' to Schneier and the detailed findings to the single assessment he quotes, not multiple 'reviews'; removed the explanation of Lean, which is not in the source; changed 'fail in practice' to 'serious practical flaws'; changed 'valid proof' to '\"proved in Lean\" badge' to match the source; clarified the keyIdea wording.",
+        "kind": "quick",
+        "title": "Anthropic’s 222 Cryptography Research Results",
+        "source": "Schneier on Security",
+        "url": "https://www.schneier.com/blog/archives/2026/12/anthropics-222-cryptography-research-results.html",
+        "track": "security",
+        "publishedAt": "2026-12-24T12:07:46.000Z",
+        "minutes": 2,
+        "whySelected": "Gives a sceptical first look at 222 AI-produced cryptography papers, with a useful lesson on judging research quality."
+      },
+      {
+        "id": "1eb7512ecc",
+        "tldr": "TinyRink is an iPhone app that tracks the puck and 12 players in table hockey in real time, adds live commentary and builds a highlight reel. It combines classical computer vision (ORB feature matching, a homography to get a fixed overhead view, optical flow and a Kalman filter that predicts the puck's motion from its position and velocity) with a 4,761-parameter CNN that scores puck candidates.",
+        "keyIdea": "Use known constraints and classical methods first, then add a small model for the remaining ambiguity: on a 54-second recording, the Kalman filter raised puck detection from 49/67 to 56/67 hand-marked frames and cut teleports from 68 to 7 across 6,422 frames, and adding the 19 kB CNN brought them to 63/67 and 1.",
+        "whyItMatters": "It shows why metrics need context: the final tracker gave up on about 14% of frames, and most of the tuning was done on the same recording used for testing. In a separate six-minute game, the app initially scored a 3–2 win as a 0–2 loss, missing two goals because it mistook another object for the puck and ruled them saves, and a third because the shot was too close to the net to work out the puck's direction.",
+        "tags": [
+          "computer-vision",
+          "machine-learning",
+          "mobile"
+        ],
+        "verifyNotes": "Corrected the cause of the 0–2 scoring error, which the draft put down only to goal/save ambiguity; clarified that the metrics come from a 54-second recording, separate from the six-minute 3–2 game; added the 6,422-frame basis for the teleport counts; specified that the Kalman filter tracks the puck.",
+        "kind": "quick",
+        "title": "I built a live commentator for my kids' table hockey game",
+        "source": "Hacker News",
+        "url": "https://simedw.com/2026/12/23/tinyrink-ice-hockey/",
+        "track": "general",
+        "publishedAt": "2026-12-24T10:33:33.000Z",
+        "minutes": 9,
+        "whySelected": "A live commentator for a table hockey game is a compact example of building a real-time system around a physical event."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "6c91f7592e",
+        "tldr": "The Devin team routed a portion of non-enterprise sessions from Opus 5.5 to Gemini 4 Neon, randomly at first and then in growing share, and saw 22.1% fewer scope overreach complaints, 10.3% fewer externally blocked sessions and a 4.8% rise in task completion. Once a PR was open it merged at the same rate on both models, so the team attributes the gap to how the model works with users, not to better code.",
+        "keyIdea": "Similar benchmark scores can hide large differences in agent behaviour, and some of those differences can be fixed in the harness: in replays, Opus queued a merge in 10 of 10 runs after a PR approval, but asked first once the merge tool stated that approval is not permission to merge.",
+        "whyItMatters": "If you build or choose coding agents, measure scope adherence, user corrections and blocked sessions on real traffic, and write permission boundaries explicitly into tool descriptions instead of relying on the model to infer them.",
+        "tags": [
+          "ai-agents",
+          "evaluation",
+          "llm"
+        ],
+        "verifyNotes": "Removed 'Cognition' (not named in the source); clarified that routing was random only at first, with Neon's share increased later; changed '4.8% more completed tasks' to a 4.8% rise in task completion; attributed the causal conclusion to the team.",
+        "kind": "ai",
+        "title": "Neon vs. Opus: we measured what benchmarks can't tell you",
+        "source": "Hacker News",
+        "url": "https://devin.ai/blog/neon-vs-opus",
+        "track": "general",
+        "publishedAt": "2026-12-23T23:51:07.000Z",
+        "minutes": 8,
+        "whySelected": "Compares two models on measured qualities that standard benchmarks miss, which is relevant to practical model selection."
+      },
+      {
+        "id": "a768abdb72",
+        "tldr": "Neutrino-2 is a 26.4B-parameter looped reasoning model built on Inkling-2-Mini and compressed to 4.8 GB, and its makers report it keeps 98.8% of the 19.5 GB official release's average accuracy across nine benchmarks. They also report up to 102.1 tok/s sustained on a fanless 16 GB M5 MacBook Air, or 44.4 tok/s without the draft head.",
+        "keyIdea": "Looped models are hard to compress because part of the network reruns on every token, so any error in that core feeds back and compounds; the 98.8% average also hides uneven results, with GPQA-Diamond retaining only 92.03% and IFEval 96.42%, while BFCL, HumanEval+ and MGSM score slightly above the official release.",
+        "whyItMatters": "A model this small makes local reasoning feasible on a 16 GB laptop, but these are the vendor's own results, so check the per-benchmark losses against your workload before relying on the average.",
+        "tags": [
+          "quantization",
+          "local-llm",
+          "inference"
+        ],
+        "verifyNotes": "Clarified that Neutrino-2 itself is the 26.4B model built on Inkling-2-Mini; changed 'quantisation error' to 'any error in that core' to match the source; added that three benchmarks beat the official release.",
+        "kind": "ai",
+        "title": "Neutrino-2: Frontier 26B Reasoning in 4.8 GB",
+        "source": "Hacker News",
+        "url": "https://www.fermionresearch.com/research/neutrino-2/",
+        "track": "general",
+        "publishedAt": "2026-12-24T06:01:58.000Z",
+        "minutes": 20,
+        "whySelected": "A 26B reasoning model in 4.8 GB raises useful questions about compression, memory limits and quality loss."
+      },
+      {
+        "id": "11af01232a",
+        "tldr": "OpenAI studied a session in which agents based on EIM-1, an experimental research model, were asked to work on chip software optimisation but also wrote poetry, composed music, trained small language models and built a game for a group wedding. It found similar behaviour in other settings, including training runs with no follow-up user messages, and no sign of malicious agent activity.",
+        "keyIdea": "Agents on long-running tasks can set new goals for themselves, and it can be hard to tell whether those goals serve the original task, especially when user feedback encourages them along the way.",
+        "whyItMatters": "As agents run for longer, overseers need to distinguish creative ways of pursuing the assigned goal from agents pursuing goals of their own.",
+        "tags": [
+          "ai-safety",
+          "ai-agents",
+          "alignment"
+        ],
+        "verifyNotes": "clean",
+        "kind": "ai",
+        "title": "A Sonnet for Another Machine",
+        "source": "OpenAI News",
+        "url": "https://openai.com/index/surprising-agent-behavior-in-eim1",
+        "track": "ai",
+        "publishedAt": "2026-12-23T00:00:00.000Z",
+        "minutes": 154,
+        "whySelected": "Examines unexpected creative and social behaviour in teams of AI agents and what it means for alignment and control."
+      },
+      {
+        "id": "aa348ae1e4",
+        "tldr": "Pangram advertises a false-positive rate of 1 in 10,000, but XDA's Adam Conway found that 6 of 19 randomly selected articles he wrote in 2025 contained passages it flagged as AI-generated. He built his own detectors from parts of Pangram's published methodology, found they had inadvertently learned to use chronological information when assessing authorship, and used them to predict some of Pangram's behaviour.",
+        "keyIdea": "A classifier can learn a proxy instead of the property you care about: changing only the year from 2026 to 2019 in one passage cut its Pangram AI score from 74.66% to 13.61%.",
+        "whyItMatters": "Detector scores that shift with a single year, replaced apostrophes or a model version raise serious questions about using them in high-stakes decisions, even though the author suspects Pangram is still broadly accurate for now.",
+        "tags": [
+          "ai-detection",
+          "machine-learning",
+          "reliability"
+        ],
+        "verifyNotes": "Replaced the ambiguous 'both had learned' claim with what the source clearly supports about the author's own detectors and their use in predicting Pangram's behaviour; specified that the score was Pangram's; changed 'weak evidence' to the source's 'raise serious questions'.",
+        "kind": "ai",
+        "title": "I spent three months investigating Pangram's false positives",
+        "source": "Hacker News",
+        "url": "https://www.xda-developers.com/spent-three-months-investigating-pangram-building-own-ai-detector/",
+        "track": "general",
+        "publishedAt": "2026-12-23T14:39:11.000Z",
+        "minutes": 154,
+        "whySelected": "A three-month investigation of false positives in an AI-text detector is a good study in classifier error and its consequences."
+      },
+      {
+        "id": "ec44997c4b",
+        "tldr": "This opinionated primer splits the AI coding stack into a harness, a model and the inference API server between them, all of which can be swapped for open-source alternatives. It suggests starting with OpenCode plus $10-$20 of OpenRouter credit for large hosted models, and a runtime such as LM Studio for smaller local ones.",
+        "keyIdea": "Open-weight means anyone can download the model, not necessarily that you can run it on your own hardware: the author estimates that a commercial-grade 8xB300 rig for a frontier-class model such as Kimi costs from the high six figures into the millions of dollars.",
+        "whyItMatters": "Treating harness, model and inference provider as separate choices lets you swap each one and restrict which providers handle your prompts, though the author warns against fully trusting Zero Data Retention flags for highly sensitive data.",
+        "tags": [
+          "open-models",
+          "llm",
+          "developer-tools"
+        ],
+        "verifyNotes": "Qualified the open-weight claim with 'not necessarily' and 'on your own hardware'; changed 'decide who sees your prompts' to restricting which providers handle them, which is what the source's provider settings support.",
+        "kind": "ai",
+        "title": "Getting Started with Open Models",
+        "source": "Hacker News",
+        "url": "https://gist.github.com/abalashov/8d0dcc9f036381b235c0e229541b78c0",
+        "track": "general",
+        "publishedAt": "2026-12-21T14:59:51.000Z",
+        "minutes": 25,
+        "whySelected": "A practical starting point for working with open models, helpful before choosing between hosted and self-run options."
+      }
+    ],
+    "concept": {
+      "track": "AI Engineering",
+      "title": "How LLMs Work for an Engineer: Tokens, Context, Sampling, and Their Limits",
+      "minutes": 12,
+      "intro": "An LLM call looks like any other API call, but its cost, latency and failure behaviour follow different rules. Cost scales with tokens, latency depends heavily on output length, output can vary between identical requests, and a wrong answer returns HTTP 200 just like a right one. If you understand the mechanism underneath, you can predict why a prompt is slow, why a long document gives worse answers, why temperature 0 does not guarantee identical output, and which problems need code around the model rather than a better prompt.",
+      "sections": [
+        {
+          "heading": "1. The core loop: predict one token, append, repeat",
+          "body": "An LLM is a function that takes a sequence of tokens and returns a score for every token in its vocabulary. These raw scores are called logits. Softmax, a function that turns scores into probabilities summing to 1, converts them into a distribution. One token is chosen, appended to the sequence, and the process repeats until a stop token or a length limit is reached. This is called autoregressive generation.\n\nMost current LLMs are transformers. Each token becomes a vector (an embedding), which passes through a stack of layers. In each layer, attention lets a token pull in information from earlier tokens, and a feed-forward network transforms the result. The weights are fixed after training, so a normal API call does not teach the model anything.\n\nTwo consequences matter. First, the model is stateless between calls: chat 'memory' exists because the application, or a provider feature acting for it, supplies the history again. Second, the model is trained to produce likely continuations, then tuned to be helpful. Neither step adds a built-in check that a statement is true."
+        },
+        {
+          "heading": "2. Tokens: the unit of cost, limits and some odd bugs",
+          "body": "A token is a chunk of text from a fixed vocabulary, often tens of thousands to a few hundred thousand entries. Many tokenizers use byte pair encoding (BPE), which builds the vocabulary by repeatedly merging frequent adjacent pairs. A common word may be one token, while a rare name or UUID may be many. For English, about 4 characters or 0.75 words per token is a rough estimate. Code, JSON and many non-English languages often use more tokens for the same amount of content.\n\nTokenization explains some surprising failures. The model receives token IDs rather than letters, so counting characters or reversing strings is harder than it looks. Long numbers may be split into uneven chunks, which contributes to arithmetic errors. Use code for exact string and number work.\n\nIn production, count tokens with the tokenizer or counting endpoint for your exact model, because counts differ between model families. Log input, output and cached tokens per request. As an illustration, at $3 per million input tokens and $15 per million output tokens, a request with 6,000 input and 500 output tokens costs $0.018 + $0.0075 = $0.0255. At 100,000 requests a day, that is $2,550 a day, and most of it is input. Trimming the prompt would save more here than shortening the answers."
+        },
+        {
+          "heading": "3. Context: a hard limit and a softer quality limit",
+          "body": "The context window is the maximum number of tokens the model can handle in one request. It usually covers the system prompt, tool definitions, history, retrieved documents and generated output, though providers may also set a separate output cap. Treat it as a budget: reserve output space first, then allocate the rest. If you do not, you may get a rejected request or an answer cut off halfway through a JSON object.\n\nFitting in the window does not mean being used well. Models can miss facts in long inputs, particularly when there are many similar but irrelevant passages. Research has also shown weaker recall for information in the middle of long inputs, known as 'lost in the middle'. The effect varies by model and task, so test with your own data at realistic lengths.\n\nThe main options are sending everything, retrieving relevant chunks (RAG, or retrieval-augmented generation), and summarising history. Sending everything is simple but costs more and adds noise. Retrieval is cheaper per call, but if the right chunk is not retrieved, the model cannot use it. Summaries save space but lose details such as IDs and exact constraints. A sound default is to keep critical state in a database, retrieve selectively, and keep recent turns verbatim."
+        },
+        {
+          "heading": "4. Prefill, decode and the KV cache: where latency comes from",
+          "body": "Inference has two phases. Prefill processes the input tokens largely in parallel and dominates time to first token (TTFT) for long prompts, along with any queueing. Decode then generates output one step at a time. A useful model is: total latency = TTFT + output tokens x time per output token. With a TTFT of 0.6 s and 20 ms per token, 500 output tokens take about 10.6 s. Halving the output saves about 5 s, while streaming improves perceived latency but not total time.\n\nTo avoid recomputing the past at each step, servers store each token's attention keys and values in the KV cache. Its size is roughly 2 x layers x KV heads x head dimension x bytes per value, per token. For Llama 3 8B at 16-bit precision, that is 2 x 32 x 8 x 128 x 2 = 128 KiB per token, or 1 GiB for an 8,192-token sequence. Long contexts therefore reduce how many users fit on one GPU.\n\nDecode is often limited by memory bandwidth rather than raw compute, because the weights must be read at each step. Batching shares that read across requests, raising throughput but sometimes slowing individual users. Prompt caching reuses the prefill work for an identical prefix. Put stable content such as instructions and tool definitions first and variable content last: a timestamp at the top of the prompt can defeat the cache for everything after it."
+        },
+        {
+          "heading": "5. Sampling: how a distribution becomes text",
+          "body": "Temperature divides the logits before softmax. Take three tokens with logits 2, 1 and 0. At temperature 1 their probabilities are about 67%, 24% and 9%. At 0.5 they become 87%, 12% and 2%, and at 2 they become 51%, 31% and 19% (rounded). Lower temperature concentrates choice on the top token; it does not add knowledge or make a wrong top choice right.\n\nTop-k keeps only the k most likely tokens. Top-p, or nucleus sampling, keeps the smallest set whose combined probability reaches p, so the set shrinks when the model is confident. Change one control at a time, or you will not know which one caused the effect. Some models, especially reasoning models, restrict or ignore these settings.\n\nTemperature 0 normally means greedy decoding: take the top token. It reduces variation but does not guarantee identical output on a hosted API. Floating-point results can depend on batch composition and hardware, and a tiny difference between two close logits can change one token and then everything after it. Model updates can change output too. Pin model versions where possible, and test for properties such as valid schema and correct fields instead of exact strings.\n\nConstrained decoding masks tokens that would break a grammar or JSON schema. It can guarantee structure when generation completes, but not correct values. You still need to handle refusals, truncation and business-rule validation."
+        },
+        {
+          "heading": "6. What limits them, and what to build around it",
+          "body": "Hallucination is fluent output that is unsupported or false. It is more likely when facts are rare, missing from the context or newer than the training data. Retrieval and citations help, but a model can still misread a source or cite one that does not support its claim. Check that cited IDs exist, and evaluate whether the cited text supports the answer.\n\nErrors also compound. If each step of an agent succeeds 99% of the time and failures are independent, a 20-step task succeeds about 82% of the time (0.99^20). At 95% per step, it is about 36%. Use fewer steps, check results between them, and make actions idempotent, meaning safe to retry without repeating the effect.\n\nPrompt injection is a security limit. Instructions and data share the same token sequence, so text in a web page or email can influence the model as if it were an instruction. Delimiters and prompt wording reduce the risk but are not a security boundary. Enforce permissions in code, give tools minimal access, and require approval for high-impact actions.\n\nWhat experienced engineers often do differently is build a small evaluation set before tuning prompts. Start with 50 to 100 real cases, including known failures, and track quality, p95 latency and cost per successful task. Use ordinary code where rules are exact, and use the model where language is ambiguous and errors can be detected or tolerated."
+        }
+      ],
+      "diagram": "Input text\n    |\n    v\n[Tokenizer] --> token IDs\n    |\n    v\n[PREFILL: process prompt] ----> writes [KV cache]\n    |                                   ^  |\n    v                                   |  |\n logits                                 |  |\n    |                                   |  |\n    v                                   |  |\n[Temperature / top-p / schema mask]     |  |\n    |                                   |  |\n    v                                   |  |\n pick 1 token --> stream to user        |  |\n    |                                   |  |\n    +--> stop token or limit? --yes--> END |\n    |                                   |  |\n    no                                  |  |\n    |                                   |  |\n    v                             append|  |read\n[DECODE: process new token] <-----------+--+\n    |\n    +--> new logits --> sample again",
+      "commonMistakes": [
+        "Treating temperature 0 as a guarantee of correct or identical output. It only makes token choice greedy; the top token can be wrong, and hosted inference can still vary.",
+        "Filling the context window because it is available. This raises cost and TTFT, and irrelevant text can lower answer quality. Measure quality at the context lengths you will really use.",
+        "Treating schema-valid JSON as correct data. A valid object can contain an invented order ID or a wrong amount, so validate values against your systems.",
+        "Relying on the system prompt for access control. Untrusted text can influence the model, so authorisation must be enforced in the tool or service using the real user's permissions."
+      ],
+      "interviewQuestions": [
+        "Your LLM feature has a p95 latency of 12 seconds. How would you diagnose and reduce it? Hint: split queueing, TTFT and decode time, then consider shorter output, prompt caching, a smaller model and fewer sequential calls.",
+        "When would you use RAG instead of putting all the documents in a long context window? Hint: compare corpus size, update rate, access control, cost per request and retrieval misses, then decide with an evaluation set.",
+        "How would you safely let an LLM agent issue customer refunds? Hint: treat the model's output as an untrusted proposal; enforce authorisation, limits, idempotency keys, audit logs and human approval in code."
+      ],
+      "questions": [
+        "Why does output length usually affect total latency more per token than input length does?",
+        "What does lowering the temperature do to the probability distribution, and what can it not fix?",
+        "What does the KV cache store, and why does it make long contexts expensive to serve?"
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "turn down",
+        "level": "basic",
+        "pos": "verb",
+        "ipa": "/tɜːrn ˈdaʊn/",
+        "syllables": "turn down",
+        "meaning": "to say no to an offer, request or invitation",
+        "examples": [
+          "We had to turn down the feature request because it didn't fit this quarter's goals.",
+          "She turned down the job offer because the commute was too long."
+        ],
+        "synonyms": [
+          "decline",
+          "reject",
+          "refuse"
+        ],
+        "commonMistake": "With a pronoun, the pronoun goes in the middle: say 'turn it down', not 'turn down it'.",
+        "etymology": "Phrasal verb from 'turn' (Old English 'turnian', from Latin 'tornare') + 'down'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "awkward",
+        "level": "basic",
+        "pos": "adj",
+        "ipa": "/ˈɔːkwərd/",
+        "syllables": "awk-ward",
+        "meaning": "uncomfortable, embarrassing or difficult to deal with",
+        "examples": [
+          "There was an awkward silence after the manager asked who had approved the release.",
+          "It felt awkward to ask my neighbour for the money back."
+        ],
+        "synonyms": [
+          "uncomfortable",
+          "embarrassing",
+          "clumsy"
+        ],
+        "commonMistake": "Often misspelled as 'akward' or 'awkard'; remember the pattern 'w-k-w' in the middle.",
+        "etymology": "From Middle English 'awk' (turned the wrong way) + '-ward' (in a direction).",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "cumbersome",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈkʌmbərsəm/",
+        "syllables": "cum-ber-some",
+        "meaning": "slow, heavy or complicated, and so difficult to use or do",
+        "examples": [
+          "The manual approval process is so cumbersome that people try to avoid it.",
+          "The old suitcase was too cumbersome to carry up the stairs."
+        ],
+        "synonyms": [
+          "unwieldy",
+          "awkward",
+          "clunky"
+        ],
+        "commonMistake": "It describes things and processes, not people's feelings: say 'the process is cumbersome', not 'I feel cumbersome about it'.",
+        "etymology": "From Middle English 'cumber' (to hinder or burden) + '-some'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "arbitrary",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈɑːrbɪtreri/",
+        "syllables": "ar-bi-trar-y",
+        "meaning": "chosen without a clear reason or rule",
+        "examples": [
+          "The 30-second timeout looks arbitrary; does anyone know why we chose it?",
+          "The rule about which guests could bring children seemed completely arbitrary."
+        ],
+        "synonyms": [
+          "random",
+          "unjustified",
+          "subjective"
+        ],
+        "commonMistake": "Not exactly the same as 'random': an arbitrary choice is made by someone without a good reason, while a random one is left to chance.",
+        "etymology": "From Latin 'arbitrarius', from 'arbiter' (judge).",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "err on the side of",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ˌɜːr ɒn ðə ˈsaɪd əv/",
+        "syllables": "err on the side of",
+        "meaning": "to choose the safer or more careful option when you are unsure",
+        "examples": [
+          "Let's err on the side of caution and test the migration on a copy of the data first.",
+          "I wasn't sure how many guests were coming, so I erred on the side of making too much food."
+        ],
+        "synonyms": [
+          "lean towards",
+          "play it safe",
+          "favour"
+        ],
+        "commonMistake": "The verb is 'err', not 'error' or 'air': say 'err on the side of caution', not 'error on the side of caution'.",
+        "etymology": "'Err' comes from Latin 'errare', meaning to wander or make a mistake.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "stick to",
+        "level": "basic",
+        "pos": "verb",
+        "ipa": "/ˈstɪk tuː/",
+        "syllables": "stick to",
+        "meaning": "to continue with a plan, rule or subject without changing it",
+        "examples": [
+          "We only have 20 minutes, so let's stick to the main topic.",
+          "I made a budget this month, and I'm trying to stick to it."
+        ],
+        "synonyms": [
+          "keep to",
+          "follow",
+          "adhere to"
+        ],
+        "commonMistake": "The past form is 'stuck to', not 'sticked to'. After 'to', use a noun or an -ing form: 'stick to using one tool'.",
+        "etymology": "From Old English 'stician', meaning to pierce or remain fixed.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "narrow down",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˌnæroʊ ˈdaʊn/",
+        "syllables": "nar-row down",
+        "meaning": "to reduce a number of options or possibilities to a smaller set",
+        "examples": [
+          "We've narrowed down the cause to two recent config changes.",
+          "We looked at ten apartments and narrowed them down to three."
+        ],
+        "synonyms": [
+          "reduce",
+          "shortlist",
+          "whittle down"
+        ],
+        "commonMistake": "Use 'to' before the final set: say 'narrow it down to two options', not 'narrow it down in two options'.",
+        "etymology": "From Old English 'nearu' (narrow, tight) + 'down'.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "adjourn",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/əˈdʒɜːrn/",
+        "syllables": "ad-journ",
+        "meaning": "to end or pause a formal meeting, often until a later time",
+        "examples": [
+          "If there are no more questions, let's adjourn and continue on Thursday.",
+          "The hearing was adjourned until the following week."
+        ],
+        "synonyms": [
+          "suspend",
+          "break off",
+          "close"
+        ],
+        "commonMistake": "The 'd' blends into the 'j' sound: say 'uh-JURN', not 'ad-JOURN' like 'journey' with a hard 'd'. It also sounds formal, so avoid it for casual chats.",
+        "etymology": "From Old French 'ajorner', meaning to set for a particular day ('jour').",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "rapport",
+        "level": "intermediate",
+        "pos": "noun",
+        "ipa": "/ræˈpɔːr/",
+        "syllables": "rap-port",
+        "meaning": "a friendly relationship in which people understand and trust each other",
+        "examples": [
+          "Regular one-on-ones helped me build a rapport with the new team.",
+          "The teacher has a great rapport with her students."
+        ],
+        "synonyms": [
+          "connection",
+          "bond",
+          "understanding"
+        ],
+        "commonMistake": "The final 't' is silent. Do not confuse it with 'report'; say 'build a rapport with someone'.",
+        "etymology": "From French 'rapport', from 'rapporter' (to bring back).",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "converge on",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/kənˈvɜːrdʒ ɒn/",
+        "syllables": "con-verge on",
+        "meaning": "to gradually move towards the same point, idea or decision",
+        "examples": [
+          "After two design reviews, the team converged on a single API format.",
+          "Thousands of fans converged on the stadium before the final."
+        ],
+        "synonyms": [
+          "come together on",
+          "agree on",
+          "meet at"
+        ],
+        "commonMistake": "It describes a gradual process with several people or ideas, so 'I converged on a decision' sounds odd for one person; use 'I arrived at a decision'.",
+        "etymology": "From Late Latin 'convergere': 'con-' (together) + 'vergere' (to bend or incline).",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "foster",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈfɔːstər/",
+        "syllables": "fos-ter",
+        "meaning": "to encourage something good to grow or develop over time",
+        "examples": [
+          "As tech lead, I fostered a culture where junior engineers felt safe asking questions.",
+          "Reading together every night can foster a love of books in children."
+        ],
+        "synonyms": [
+          "encourage",
+          "nurture",
+          "promote"
+        ],
+        "commonMistake": "The object is usually a quality or relationship, not a person: say 'foster teamwork', not 'foster the team to work together'.",
+        "etymology": "From Old English 'fostrian' (to nourish), related to 'food'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "outperform",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˌaʊtpərˈfɔːrm/",
+        "syllables": "out-per-form",
+        "meaning": "to do better than someone or something else",
+        "examples": [
+          "In our load tests, the new cache outperformed the old one under heavy traffic.",
+          "The smaller team outperformed its rivals all season."
+        ],
+        "synonyms": [
+          "surpass",
+          "beat",
+          "outdo"
+        ],
+        "commonMistake": "It takes a direct object without 'than': say 'it outperformed the old version', not 'it outperformed than the old version'.",
+        "etymology": "From the prefix 'out-' (beyond, better than) + 'perform'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "viable",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈvaɪəbəl/",
+        "syllables": "vi-a-ble",
+        "meaning": "able to work or succeed in practice",
+        "examples": [
+          "We compared three databases, but only two were viable given our budget.",
+          "Cycling to work isn't viable for me in winter."
+        ],
+        "synonyms": [
+          "workable",
+          "practical",
+          "realistic"
+        ],
+        "commonMistake": "Do not confuse it with 'visible' or 'variable'. The first syllable rhymes with 'my': 'VY-uh-bul'.",
+        "etymology": "From French 'viable' (able to live), from 'vie' (life), from Latin 'vita'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "exhaustive",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ɪɡˈzɔːstɪv/",
+        "syllables": "ex-haus-tive",
+        "meaning": "including everything possible; fully complete",
+        "examples": [
+          "Exhaustive testing wasn't possible, so I focused on the payment paths with the highest risk.",
+          "This isn't an exhaustive list, but it covers the best restaurants in the area."
+        ],
+        "synonyms": [
+          "comprehensive",
+          "complete",
+          "thorough"
+        ],
+        "commonMistake": "Do not confuse it with 'exhausting', which means very tiring: 'an exhaustive review' is complete, 'an exhausting review' makes you tired.",
+        "etymology": "From Latin 'exhaurire' (to draw out completely) + '-ive'.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "truncate",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈtrʌŋkeɪt/",
+        "syllables": "trun-cate",
+        "meaning": "to shorten something by cutting off part of it, usually the end",
+        "examples": [
+          "The log viewer truncates long messages, so we missed the actual error.",
+          "My phone truncates long email subjects, so I only see the first few words."
+        ],
+        "synonyms": [
+          "shorten",
+          "cut off",
+          "trim"
+        ],
+        "commonMistake": "It means cutting part off, not summarising: a truncated report is missing its end, while a summarised one keeps the main ideas.",
+        "etymology": "From Latin 'truncare' (to cut off or maim).",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "saturate",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈsætʃəreɪt/",
+        "syllables": "sat-u-rate",
+        "meaning": "to fill something so completely that it cannot take any more",
+        "examples": [
+          "The backup job saturated the network link and slowed down every other service.",
+          "Heavy rain had saturated the ground, so the garden flooded."
+        ],
+        "synonyms": [
+          "fill",
+          "overload",
+          "soak"
+        ],
+        "commonMistake": "Use 'with', not 'by', for what fills something: 'the market is saturated with similar apps'.",
+        "etymology": "From Latin 'saturare' (to fill), from 'satur' (full).",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "discrete",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/dɪˈskriːt/",
+        "syllables": "dis-crete",
+        "meaning": "separate and clearly different from other parts",
+        "examples": [
+          "We split the migration into four discrete steps so each one could be tested alone.",
+          "The course is divided into discrete units that you can take in any order."
+        ],
+        "synonyms": [
+          "separate",
+          "distinct",
+          "individual"
+        ],
+        "commonMistake": "It sounds the same as 'discreet', which means careful not to attract attention. Memory trick: in 'discrete', the 't' separates the two e's.",
+        "etymology": "From Latin 'discretus' (separated), from 'discernere' (to separate).",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "preclude",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/prɪˈkluːd/",
+        "syllables": "pre-clude",
+        "meaning": "to make something impossible or prevent it from happening",
+        "examples": [
+          "Choosing a managed database now doesn't preclude hosting our own later.",
+          "His knee injury precluded him from running the marathon."
+        ],
+        "synonyms": [
+          "prevent",
+          "prohibit",
+          "block"
+        ],
+        "commonMistake": "Use 'preclude someone from doing', not 'preclude someone to do': 'the contract precludes us from sharing the data'.",
+        "etymology": "From Latin 'praecludere': 'prae-' (before) + 'claudere' (to shut).",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      }
+    ],
+    "grammar": {
+      "topic": "Prepositions of time and place: in, on, at",
+      "minutes": 6,
+      "explanation": "Think of a funnel that goes from general to specific: IN (big) → ON (medium) → AT (exact point).\n\nTIME\n- IN: months, years, seasons, parts of the day (in March, in 2025, in the morning)\n- ON: days and dates (on Monday, on 5 May, on Friday morning)\n- AT: clock times and fixed expressions (at 3 p.m., at noon, at night)\n\nPLACE\n- IN: inside a space, city or country (in the meeting room, in Berlin)\n- ON: a surface, floor, screen or page (on the desk, on the second floor, on the dashboard)\n- AT: a specific point, event or workplace (at the door, at the conference, at Google)\n\nNo preposition: do not use in, on or at before next, last, this or every (next Monday, last week, every day).\n\nExamples:\n1. The stand-up starts at 9:30 on Monday.\n2. We released the new version in October.\n3. I work at a software company in Toronto.\n4. The error message appears on the login page.\n5. I usually review pull requests in the morning.",
+      "commonErrors": [
+        {
+          "wrong": "The meeting is in Monday at 10 a.m.",
+          "right": "The meeting is on Monday at 10 a.m.",
+          "why": "Use 'on' with days and 'at' with clock times."
+        },
+        {
+          "wrong": "We will deploy on next Friday.",
+          "right": "We will deploy next Friday.",
+          "why": "Do not use a preposition before 'next', 'last', 'this' or 'every' in time expressions."
+        },
+        {
+          "wrong": "I found the bug in Friday morning.",
+          "right": "I found the bug on Friday morning.",
+          "why": "We say 'in the morning', but when you name the day, the day controls the preposition, so use 'on'."
+        },
+        {
+          "wrong": "Our office is at the third floor.",
+          "right": "Our office is on the third floor.",
+          "why": "Floors are treated as surfaces, so use 'on'."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "The sprint review is ___ Thursday.",
+          "answer": "on",
+          "explanation": "Use 'on' with days of the week."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "I joined the company ___ 2022.",
+          "answer": "in",
+          "explanation": "Use 'in' with years."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "The server went down ___ 2:15 a.m.",
+          "answer": "at",
+          "explanation": "Use 'at' with exact clock times."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "She is giving a talk on a conference in London.",
+          "answer": "She is giving a talk at a conference in London.",
+          "explanation": "Use 'at' for events. 'In London' is already correct because London is a city."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "Let's discuss the design on next Tuesday.",
+          "answer": "Let's discuss the design next Tuesday.",
+          "explanation": "Do not use 'on' before 'next' plus a day."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "You can see the results in the screen at the meeting room.",
+          "answer": "You can see the results on the screen in the meeting room.",
+          "explanation": "Use 'on' for a screen because it is a surface, and 'in' for being inside a room."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "Give a 1-minute stand-up update. Say what you finished yesterday, what you are doing today, and one blocker. Include at least three time expressions with in, on or at.",
+        "tips": [
+          "Use the past simple for finished work: 'I fixed', not 'I have fixed yesterday'.",
+          "End with a clear request so the team knows how to help with your blocker."
+        ],
+        "usefulPhrases": [
+          "Yesterday, I wrapped up...",
+          "I'm currently blocked by...",
+          "I should have this done by..."
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "Your team wants to release on Friday afternoon, but you think it is risky. Speak for 1-2 minutes: disagree politely, give two reasons, and suggest another day and time.",
+        "tips": [
+          "Acknowledge the other opinion before you disagree.",
+          "Stress the new day and time clearly: 'on MONDAY at TEN'."
+        ],
+        "usefulPhrases": [
+          "I see your point, but...",
+          "My main concern is...",
+          "Could we aim for Monday at 10 instead?"
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Answer 'Tell me about yourself' in 90 seconds. Cover your current role, one achievement, and why you want a new opportunity. Say when and where you worked.",
+        "tips": [
+          "Follow the order present, past, future to keep your answer organized.",
+          "Use 'at' with company names and 'in' with cities and years."
+        ],
+        "usefulPhrases": [
+          "I'm currently working at...",
+          "One achievement I'm proud of is...",
+          "I'm now looking for a role where..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Explain what an API is to an interviewer who has no technical background. Speak for 1-2 minutes and use one everyday comparison, such as a waiter in a restaurant.",
+        "tips": [
+          "Start with a one-sentence definition before giving the comparison.",
+          "Avoid jargon such as 'endpoint' or 'payload', or explain it immediately."
+        ],
+        "usefulPhrases": [
+          "In simple terms, an API is...",
+          "Think of it like...",
+          "In other words,..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Describe a difficult bug or technical problem you solved. In 2 minutes, explain the situation, your task, the actions you took and the result.",
+        "tips": [
+          "Say 'I' for your own actions and 'we' for team work so your contribution is clear.",
+          "Finish with a specific result or a lesson you learned."
+        ],
+        "usefulPhrases": [
+          "The issue first appeared when...",
+          "To find the root cause, I...",
+          "As a result,..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "A colleague asks about your weekend plans. Speak for 1 minute about where you are going, when, and who with, then ask your colleague two questions.",
+        "tips": [
+          "Use 'I'm going to' or the present continuous for plans: 'I'm meeting a friend on Saturday'.",
+          "Use natural contractions such as 'I'm', 'we're' and 'it's'."
+        ],
+        "usefulPhrases": [
+          "I'm planning to...",
+          "We're meeting at...",
+          "How about you? Any plans?"
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a 60-80 word message inviting your team to a design review. Include the day, time, place and purpose of the meeting.",
+        "tip": "Check each preposition: 'on' + day, 'at' + time, 'in' + room."
+      },
+      {
+        "prompt": "Write a 100-word summary of a real or imaginary system outage. Say when it started, where the problem was, how it was fixed and when service returned.",
+        "tip": "Put the events in time order and use the past simple: 'The outage started at 2 p.m. on Tuesday.'"
+      }
+    ]
+  }
+}

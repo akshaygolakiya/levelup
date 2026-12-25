@@ -488,7 +488,25 @@
     "93b81fb35a",
     "f73cadd1f1",
     "e8385e69b0",
-    "6a204b9f7d"
+    "6a204b9f7d",
+    "fab3ef0940",
+    "a2c3e55d18",
+    "3ac06279d1",
+    "1f9520342a",
+    "60887c54ab",
+    "c7d59408c3",
+    "e2f4c2f7dd",
+    "05af6583e1",
+    "85c4c98c20",
+    "40449e30a4",
+    "59d5a3eff4",
+    "f6603a68e7",
+    "1eb7512ecc",
+    "6c91f7592e",
+    "a768abdb72",
+    "11af01232a",
+    "aa348ae1e4",
+    "ec44997c4b"
   ],
   "words": [
     "nuance",
@@ -958,7 +976,25 @@
     "negligible",
     "agnostic",
     "supersede",
-    "parity"
+    "parity",
+    "turn down",
+    "awkward",
+    "cumbersome",
+    "arbitrary",
+    "err on the side of",
+    "stick to",
+    "narrow down",
+    "adjourn",
+    "rapport",
+    "converge on",
+    "foster",
+    "outperform",
+    "viable",
+    "exhaustive",
+    "truncate",
+    "saturate",
+    "discrete",
+    "preclude"
   ],
   "seenTitles": [
     {
@@ -3405,6 +3441,96 @@
       "id": "6a204b9f7d",
       "title": "Claude won't finish an XSS audit on my own website without “Defense Access”",
       "date": "2026-12-24"
+    },
+    {
+      "id": "fab3ef0940",
+      "title": "REFLEX: Verifying Real-World Distributed Systems in Rust through Refinement",
+      "date": "2026-12-25"
+    },
+    {
+      "id": "a2c3e55d18",
+      "title": "A full 0-click AirDrop chain from a TLS bug",
+      "date": "2026-12-25"
+    },
+    {
+      "id": "3ac06279d1",
+      "title": "Firecracker vs. GVisor for AI Agent Sandboxes",
+      "date": "2026-12-25"
+    },
+    {
+      "id": "1f9520342a",
+      "title": "The Tragedy of WebRTC",
+      "date": "2026-12-25"
+    },
+    {
+      "id": "60887c54ab",
+      "title": "Backdoor in upstream anacron since Dec 2025",
+      "date": "2026-12-25"
+    },
+    {
+      "id": "c7d59408c3",
+      "title": "The Different Database Shapes and Why They Exist",
+      "date": "2026-12-25"
+    },
+    {
+      "id": "e2f4c2f7dd",
+      "title": "What happened to SkyMall's IP addresses?",
+      "date": "2026-12-25"
+    },
+    {
+      "id": "05af6583e1",
+      "title": "My vibe-coded Go WiFi supplicant gets me online",
+      "date": "2026-12-25"
+    },
+    {
+      "id": "85c4c98c20",
+      "title": "Discord Update: December 22, 2026",
+      "date": "2026-12-25"
+    },
+    {
+      "id": "40449e30a4",
+      "title": "Samsung moves SmartThings API access behind paywall",
+      "date": "2026-12-25"
+    },
+    {
+      "id": "59d5a3eff4",
+      "title": "Sharing SQLite databases with others on dbshare.town (Datasette Advent Day 24)",
+      "date": "2026-12-25"
+    },
+    {
+      "id": "f6603a68e7",
+      "title": "Anthropic’s 222 Cryptography Research Results",
+      "date": "2026-12-25"
+    },
+    {
+      "id": "1eb7512ecc",
+      "title": "I built a live commentator for my kids' table hockey game",
+      "date": "2026-12-25"
+    },
+    {
+      "id": "6c91f7592e",
+      "title": "Neon vs. Opus: we measured what benchmarks can't tell you",
+      "date": "2026-12-25"
+    },
+    {
+      "id": "a768abdb72",
+      "title": "Neutrino-2: Frontier 26B Reasoning in 4.8 GB",
+      "date": "2026-12-25"
+    },
+    {
+      "id": "11af01232a",
+      "title": "A Sonnet for Another Machine",
+      "date": "2026-12-25"
+    },
+    {
+      "id": "aa348ae1e4",
+      "title": "I spent three months investigating Pangram's false positives",
+      "date": "2026-12-25"
+    },
+    {
+      "id": "ec44997c4b",
+      "title": "Getting Started with Open Models",
+      "date": "2026-12-25"
     }
   ]
 }
