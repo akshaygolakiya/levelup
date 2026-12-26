@@ -506,7 +506,26 @@
     "a768abdb72",
     "11af01232a",
     "aa348ae1e4",
-    "ec44997c4b"
+    "ec44997c4b",
+    "32346b4cda",
+    "536452d52a",
+    "e1e925027e",
+    "34fd9f9404",
+    "ff7027e924",
+    "10b88bd0c7",
+    "e816618dfe",
+    "5ee45df49d",
+    "ed83923066",
+    "bedfa8202d",
+    "23e2f727d0",
+    "3ee0e208a5",
+    "06640b6151",
+    "f825cde975",
+    "2681d5c6d9",
+    "fecfc1088e",
+    "bf066db5df",
+    "d7185ea5b9",
+    "a32d39abb7"
   ],
   "words": [
     "nuance",
@@ -994,7 +1013,25 @@
     "truncate",
     "saturate",
     "discrete",
-    "preclude"
+    "preclude",
+    "show up",
+    "mind",
+    "mention",
+    "reassure",
+    "hesitant",
+    "in passing",
+    "second-guess",
+    "chair",
+    "interject",
+    "digress",
+    "convene",
+    "exemplify",
+    "adept",
+    "entrust",
+    "surpass",
+    "replicate",
+    "tamper with",
+    "synonymous with"
   ],
   "seenTitles": [
     {
@@ -3531,6 +3568,101 @@
       "id": "ec44997c4b",
       "title": "Getting Started with Open Models",
       "date": "2026-12-25"
+    },
+    {
+      "id": "32346b4cda",
+      "title": "Freenet 1.0",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "536452d52a",
+      "title": "An Arm Hackintosh with a Metal driver for AMD RDNA3 GPUs",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "e1e925027e",
+      "title": "What makes a Quantum Programming Language?",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "34fd9f9404",
+      "title": "A Penny for Your Bots",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "ff7027e924",
+      "title": "The Grug Brained Developer (2022)",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "10b88bd0c7",
+      "title": "France suspends online fine payments after ANSSI confirms compromise",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "e816618dfe",
+      "title": "How QyrusAI lowered mobile testing costs by 79% with Amazon Bedrock AgentCore",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "5ee45df49d",
+      "title": "These are the Copilot skills GitHub employees use every day",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "ed83923066",
+      "title": "How I build and release Datasette plugins (Datasette Advent Day 25)",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "bedfa8202d",
+      "title": "Fragments: December 15",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "23e2f727d0",
+      "title": "The App Store and the end of software scarcity",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "3ee0e208a5",
+      "title": "Weekly Update 534: Live from Vienna, all the week’s data breaches",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "06640b6151",
+      "title": "The Pragmatic Engineer essay challenge: category winners and essays worth reading (Part 2)",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "f825cde975",
+      "title": "The Pragmatic Engineer in 2026",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "2681d5c6d9",
+      "title": "New Inkling Interaction Model",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "fecfc1088e",
+      "title": "10 Essential AI Evaluation Concepts Explained, Simply",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "bf066db5df",
+      "title": "Transforming raw NMR spectra into precise molecular structures",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "d7185ea5b9",
+      "title": "From Prompt to Action: Agentic Control of Microduck in Isaac Sim and Jetson Orin Nano",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "a32d39abb7",
+      "title": "The Death of Human Code Review? — Greptile CEO Daksh Gupta",
+      "date": "2026-12-26"
     }
   ]
 }

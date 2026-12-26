@@ -1,0 +1,1119 @@
+{
+  "schema": 1,
+  "date": "2026-12-26",
+  "generatedAt": "2026-12-26T00:32:46.974Z",
+  "promptsVersion": "1.0.0",
+  "tech": {
+    "deepReads": [
+      {
+        "id": "32346b4cda",
+        "tldr": "Freenet 1.0 is a decentralized platform for real-time apps that are hosted by users' own nodes instead of servers someone owns. The 1.0 release is a commitment to backwards compatibility for applications, though the author says Freenet is still experimental in many respects.",
+        "beforeYouRead": [
+          {
+            "term": "Node / peer",
+            "explain": "A computer running the network's software. In Freenet, each node contributes some bandwidth, storage and processing power, and together the nodes host every app."
+          },
+          {
+            "term": "Gateway",
+            "explain": "A bridge that lets a client use a network without running its own node. Freenet hosts one so people can try the network from a browser."
+          },
+          {
+            "term": "Contracts and delegates",
+            "explain": "The two developer-facing interfaces the article names. It does not define them, so read the whitepaper or Manual before designing around them."
+          },
+          {
+            "term": "Backwards compatibility",
+            "explain": "A guarantee that software built against an older version of an interface keeps working as the interface evolves."
+          },
+          {
+            "term": "Routing and synchronization",
+            "explain": "In a peer-to-peer system, routing is how a request finds a peer holding the data, and synchronization is how copies on different peers are brought into agreement."
+          }
+        ],
+        "keyIdeas": [
+          "Freenet describes itself as a decentralized replacement for the World Wide Web, where neither the app's creator nor anyone else has inherent control over its users.",
+          "Users reach apps through a web browser or through native apps that talk to Freenet's API; developers publish an app to the network and people load it from there.",
+          "As an app gains users, more peers hold and serve its data, so the project says capacity grows with demand.",
+          "The network has been running for a year, which the project spent fixing bugs, improving performance and learning how routing and synchronization behave under real-world conditions.",
+          "1.0 commits to evolving the contract and delegate interfaces in ways that stay compatible with contracts already deployed on the network.",
+          "Atlas, a discovery directory built on Freenet, lists over 180 projects; examples of what people are building include River (group chat), Fora (forums and imageboards), FreeChess, FreeHole (encrypted file transfer) and Freebird (microblogging).",
+          "Ian Clarke says a larger audience is needed because some things about a decentralized network cannot be learned until enough people use it."
+        ],
+        "seniorLens": "Separate API stability from operational maturity: 1.0 promises the first, while the post openly says there are open problems and undoubtedly plenty of undiscovered bugs. The compatibility promise is also a real constraint on the project, because changes to the contract and delegate interfaces must not break contracts already deployed. 'Capacity grows with demand' describes apps that are gaining users; the post does not say what happens to the availability of rarely used data or when peers leave. It also gives no latency, throughput, node count, consistency model or durability figures, and does not discuss abuse handling, moderation or a security model. The hosted gateway is convenient, but anyone using it depends on a gateway the project hosts, so running your own node is the closer match to the decentralization goal.",
+        "whyItMatters": "It offers a different model for hosting real-time apps, with no servers for the developer to own or pay for and no inherent control over users for anyone, including the app's creator. The compatibility commitment makes it more reasonable to start building on it.",
+        "forYou": "Try Freenet through the hosted gateway, then work through the Quickstart and Tutorial and build something small and non-critical. As you go, list what your usual server does (authentication, validation, ordering of writes, backups, moderation, schema migration) and check whether the whitepaper and Manual explain where each responsibility goes. That exercise teaches distributed system design even if you never ship on Freenet.",
+        "questions": [
+          "What exactly does the 1.0 release commit to for developers, and what does the post admit about the network's maturity?",
+          "Why does the project say an app's capacity grows with demand, and why does it say it needs a larger audience?"
+        ],
+        "tags": [
+          "decentralization",
+          "peer-to-peer",
+          "distributed-systems",
+          "web-platform"
+        ],
+        "verifyNotes": "Removed 'mainly' from the 1.0 description and matched it to the stated commitment to applications; replaced 'community projects' with 'projects'; changed 'built-in operator control' to 'inherent control'; reworded the interface constraint to match the stated promise; narrowed 'security' to 'a security model' because encrypted file transfer is mentioned; stopped implying that the gateway was confirmed for River or that the docs cover every listed responsibility.",
+        "kind": "deep",
+        "title": "Freenet 1.0",
+        "source": "Hacker News",
+        "url": "https://freenet.org/about/news/freenet-1-0/",
+        "track": "general",
+        "publishedAt": "2026-12-25T18:01:56.000Z",
+        "minutes": 2,
+        "whySelected": "A 1.0 release of a long-running peer-to-peer network is a good basis for studying decentralised system design and its trade-offs."
+      },
+      {
+        "id": "536452d52a",
+        "tldr": "Jeff Geerling shows macOS booting on a 128-core Ampere Altra Max workstation (running macOS 27 natively) and a Raspberry Pi 5, and vibecoded Windfall, an Arm Metal driver for discrete AMD GPUs. It performs well on highly parallel CPU work and some GPU compute, but it is unsupported by Apple, needs SIP turned off, and still has UI and app gaps.",
+        "beforeYouRead": [
+          {
+            "term": "Hackintosh",
+            "explain": "A non-Apple computer running macOS. Here that means Apple's XNU kernel running bare metal on Arm systems without Apple Silicon."
+          },
+          {
+            "term": "Metal",
+            "explain": "Apple's API for GPU graphics and compute. A GPU needs a Metal driver before macOS can use it for accelerated UI rendering or Metal compute such as LLM inference."
+          },
+          {
+            "term": "PCIe lanes and generations",
+            "explain": "PCIe is the bus connecting GPUs, SSDs and network cards to the CPU. Bandwidth depends on the speed per lane (generation) and the number of lanes (x1, x4, x16)."
+          },
+          {
+            "term": "SIP (System Integrity Protection)",
+            "explain": "A macOS security feature that stops even privileged processes from modifying protected parts of the system. Turning it off removes that protection."
+          },
+          {
+            "term": "FP64 and HPL",
+            "explain": "FP64 is 64-bit floating-point arithmetic. HPL is a benchmark that solves a large system of linear equations and reports floating-point operations per second."
+          },
+          {
+            "term": "BMC (Baseboard Management Controller)",
+            "explain": "A small controller on a server that runs independently of the main system, allowing remote management even when the operating system is down."
+          }
+        ],
+        "keyIdeas": [
+          "The Thelio Astra has a socketed 128-core Ampere Altra Max, 512 GB of DDR4 ECC RAM, dual 25 Gbps SFP28 Ethernet (not yet tested on macOS) and 128 lanes of PCIe Gen 4.",
+          "macOS has a hardcoded limit of 64 cores; after some XNU kernel hacking, 126 cores reached 1.6 Tflops FP64 in HPL, on par with all 128 cores in Linux and above the up to 1.3 Tflops he measured on an M3 Ultra.",
+          "Individual cores are only slightly faster than the Pi 5's A76 cores and most apps launch slowly, but 64-126 Neoverse N1 cores are neck and neck with 32-36 of the fastest Apple Silicon cores on highly parallel work.",
+          "Each PCIe Gen 4 x16 slot hits 252 Gbps, while Thunderbolt 5 PCIe tunneling tops out at 64 Gbps (Gen 4 x4), which limits any Thunderbolt eGPU dock.",
+          "An RX 580 on the Pi beats the base M4 Mac mini in token generation on smaller LLMs such as Llama 3.2 3B, and an RX 6700 XT in the Astra beats an M4 Pro in Metal compute; the M3 Ultra still trounces the tested cards in prompt processing and wins text generation by a smaller margin.",
+          "The Pi's single PCIe Gen 3 x1 lane cripples certain LLM layouts when the model does not fit entirely in the GPU's VRAM.",
+          "Windfall was 'vibecoded', works with either Pectin or Project Malum, and covers Polaris (any card, at least in theory), RDNA2 and some RDNA3 GPUs; fixing just a few Metal driver bugs raised the Geekbench score by an order of magnitude, and UI rendering bugs took much more time than the few tweaks needed for accelerated compute."
+        ],
+        "seniorLens": "The main lesson is to find the actual bottleneck: core count helps HPL but not app launch, and fast VRAM helps inference much less once data has to cross a narrow bus. The order-of-magnitude Geekbench gain suggests that early benchmarks of a new driver may measure its bugs more than the hardware. The headline wins are selective, since the RX 580 result applies to smaller models and there are no M5 Ultra measurements. The article notes that SIP must be off but does not discuss the risk of combining that with a vibecoded GPU driver, which matters if the machine handles signing keys or private source code. It also does not address licensing, how macOS updates will affect the setup, power draw comparisons or long-term stability. 'Almost every app works flawlessly' should be read alongside the stated Safari acceleration bugs, apps without Metal speedups, Rosetta working only 'somewhat', and Apple TV, Messages and Apple Music not running. I would treat it as an isolated lab machine and keep production builds on supported hardware.",
+        "whyItMatters": "It shows macOS can run on Arm hardware Apple does not sell, including with RDNA3 GPUs that Apple never supported. It also gives concrete evidence of how core speed, core count, bus bandwidth and VRAM each limit different workloads.",
+        "forYou": "When sizing machines for builds or LLM inference, check single-core speed, parallelism, VRAM fit and bus bandwidth separately, then benchmark your own workload. The author suggests an 8GB Pi 5 (now $175; he paid $80) as a slow, hardware-isolated macOS runner for tiny CI jobs; given the caveats, keep that to experiments. The remote-access design he uses for the Pi is worth copying for any lab: separate paths for console (UART), network (SSH), screen (KVM) and power (smart outlet), plus an explicit list of what you still cannot control remotely, which in his case was the boot media (he has a possible fix to test).",
+        "questions": [
+          "Why does the same GPU perform a bit worse on the Raspberry Pi 5 than on the Thelio Astra, and when does this hurt LLM inference most?",
+          "What limit did macOS place on CPU cores, and what result did the author get after working around it?"
+        ],
+        "tags": [
+          "hardware",
+          "gpu-drivers",
+          "macos",
+          "llm-inference"
+        ],
+        "verifyNotes": "Tied macOS 27 to the Thelio Astra only, since the source gives no version for the Pi; changed 'wrote' to 'vibecoded'; added 'up to' for the M3 Ultra figure; removed the claimed direct cause of slow app launches; limited the dock claim to Thunderbolt eGPU docks; changed 'narrowly wins' to 'a smaller margin'; added Pectin/Project Malum and the 'in theory' caveat for Polaris; compared UI bugs with accelerated-compute tweaks; softened the VRAM and Geekbench inferences; stated that the driver/SIP risk is not discussed; clarified Pi pricing, the CI scope and the pending boot-media fix.",
+        "kind": "deep",
+        "title": "An Arm Hackintosh with a Metal driver for AMD RDNA3 GPUs",
+        "source": "Hacker News",
+        "url": "https://www.jeffgeerling.com/blog/2026/thelio-astra-hackintosh-with-amd-gpu/",
+        "track": "general",
+        "publishedAt": "2026-12-24T15:42:51.000Z",
+        "minutes": 9,
+        "whySelected": "Writing a Metal driver for AMD RDNA3 GPUs on an Arm Hackintosh covers the low-level driver and graphics layers that full-stack work rarely reaches."
+      },
+      {
+        "id": "e1e925027e",
+        "tldr": "The author, who has worked on the Qwerty language, asks what separates a real quantum programming language (QPL) from a quantum circuit library, given that so many QPLs are embedded in Python. He argues Qiskit is a library, is on the fence about Qrisp, and concludes that the line is probably blurry and that useful abstractions matter more than the label.",
+        "beforeYouRead": [
+          {
+            "term": "eDSL (embedded domain-specific language)",
+            "explain": "A small language for one problem area that lives inside a general-purpose host language instead of being self-contained. The article's examples are hosted in Python, C++ and Haskell."
+          },
+          {
+            "term": "AST (abstract syntax tree)",
+            "explain": "The tree structure a parser produces from source code. A Python decorator can obtain a function's source, parse it to an AST and give it a different meaning from normal Python."
+          },
+          {
+            "term": "Quantum circuit and unitary",
+            "explain": "A quantum circuit is a sequence of operations applied to qubits. A unitary is a reversible linear operation on quantum state; standard quantum gates are unitaries, while measurement is not."
+          },
+          {
+            "term": "Hybrid quantum-classical computation",
+            "explain": "A program where ordinary code prepares inputs, decides what to run, repeats steps and processes results, while quantum routines do part of the work."
+          },
+          {
+            "term": "Shor's algorithm and QPE",
+            "explain": "Shor's algorithm factors integers. It uses quantum order finding, built on quantum phase estimation (QPE, which estimates a phase associated with a unitary), as a subroutine."
+          }
+        ],
+        "keyIdeas": [
+          "The author attributes much of the confusion to so many QPLs being Python eDSLs. A decorator can capture a function and parse its Python AST for the language's own purposes, which he calls appealing and relatively ergonomic. He has done this twice, most notably on Qwerty, which he helped Austin Adams with at Georgia Tech.",
+          "The Qwerty example implements Grover's algorithm using inner functions decorated with @qpu[[N]]. It uses pipes, the expression 'p'**N >> -'p'**N, and measure**N, so it looks only partially like Python.",
+          "Quantum programs need classical scaffolding: applying unitaries conditionally, preparing classical data as quantum state, and repeating circuits until success. Shor's algorithm is the key example, a classical randomised program that repeats quantum order finding until it finds a nontrivial factor.",
+          "That hybrid structure makes embedding a sensible design, with the host handling classical pre- and post-processing. Python is a natural choice, and CUDA-Q Logical (C++) and Quipper (Haskell) are other notable examples.",
+          "The author says Qiskit is not a QPL. It has a compiler and layers of abstraction, but its concrete interface is a set of APIs (Primitives, Functions, QuantumCircuit objects) wrapped and chained within Python.",
+          "Qrisp is a borderline case. Its QuantumFloat type lets you write a * b with values 3 and 4 and get {12: 1.0}, but to the author it feels more like importing a higher-level abstraction for arithmetic circuits than writing in a new language.",
+          "He offers two candidate tests without settling on either: whether the library meaningfully changes the semantics of host-language features, or whether its ergonomics and usage are shaped more like a language than a library. He names Q# as a self-contained, unembedded language, in contrast to the eDSLs."
+        ],
+        "seniorLens": "The semantic test is arguably the more useful of the two because it has engineering consequences. Once a decorator reinterprets the AST, code that looks like Python may no longer follow Python's rules, so linters, type checkers, debuggers and the reader's intuition may all mislead. A plain library keeps host semantics and is often easier to debug and compose, but it can only express what the host syntax and operator overloading allow. Qrisp's a * b suggests how far ordinary-looking host syntax can go. The article does not discuss these tooling costs, error reporting, or what a compiler gains from seeing whole functions instead of a chain of API calls. It is also an opinion piece: the author admits bias towards Qwerty, says he is not sure whether formalised notions of what counts as an eDSL exist, and offers no benchmarks or user evidence.",
+        "whyItMatters": "The choice between library and embedded language can affect what users can express, what a compiler can see and how surprising the code is to read. The author says the classification itself does not really matter; what matters is continuing to create useful abstractions that make things easier for applications people.",
+        "forYou": "Apply the semantic test to tools you already use: does this API run under the host language's normal rules, or does it capture code and reinterpret it? When designing an internal API, start with a plain library, and move to an eDSL only when host semantics block something you need, because you then take on the job of explaining and debugging a second language. As an exercise, write a small Python decorator that parses a function's AST and changes the meaning of one operator, then note what breaks in your editor and stack traces.",
+        "questions": [
+          "Why does the author say Qiskit is not a quantum programming language even though it has a compiler and layers of abstraction?",
+          "What makes Shor's algorithm a hybrid computation, and how does that support embedding a quantum language in a classical host?"
+        ],
+        "tags": [
+          "quantum-computing",
+          "programming-languages",
+          "edsl",
+          "api-design"
+        ],
+        "verifyNotes": "Corrected 'the natural choice' to 'a natural choice' for Python; removed the term 'basis translation', which is not in the source; replaced the claim that Q# 'avoids the question' with the source's description of it as self-contained; fixed wording that implied measurement is a gate; reworded the eDSL definition to match the source's embedded/self-contained contrast; restated the author's uncertainty about formal eDSL definitions; removed the claim that Qrisp relies on overloading alone; softened overconfident analysis; added the author's remark that the classification does not really matter.",
+        "kind": "deep",
+        "title": "What makes a Quantum Programming Language?",
+        "source": "Lobsters",
+        "url": "https://abhamra.com/blog/what-makes-a-quantum-pl/",
+        "track": "general",
+        "publishedAt": "2026-12-25T17:32:22.000Z",
+        "minutes": 4,
+        "whySelected": "Asks what defines a quantum programming language, a solid backup for language design and unfamiliar computation models."
+      },
+      {
+        "id": "34fd9f9404",
+        "tldr": "Fly.io works through example bills for Sprites, its per-agent or per-user computers that sleep when idle and generally charge for resources used instead of reserved. Examples include $1.03 for a six-hour agent upgrade, $6 a month to keep 30 projects asleep and about 17 cents per C++ build-and-test run.",
+        "beforeYouRead": [
+          {
+            "term": "Sprite",
+            "explain": "Fly.io's computer intended to be given one per agent, per user or even per uploaded file. It sleeps when idle and keeps its files; a standard one has 8 CPUs and 8 GB of memory."
+          },
+          {
+            "term": "Usage-based vs reserved billing",
+            "explain": "Reserved billing charges for the size you asked for, whether or not you use it. Usage-based billing charges for what was consumed, such as CPU time used and memory held."
+          },
+          {
+            "term": "CPU-hour and GB-hour",
+            "explain": "One CPU busy for one hour is a CPU-hour, and 1 GB of memory held for one hour is a GB-hour. Two busy CPUs for six hours is 12 CPU-hours."
+          },
+          {
+            "term": "Checkpoint",
+            "explain": "A saved state of the machine that you can restore later. It provides an undo when an agent does something destructive."
+          },
+          {
+            "term": "Object storage",
+            "explain": "Storage accessed through requests such as writes and listings, instead of as a local disk. Sprites are charged for these requests at $1 per 200,000."
+          }
+        ],
+        "keyIdeas": [
+          "There are four main rates: CPU at $0.0385 per CPU-hour used, memory at $0.021875 per GB-hour held, awake disk at $0.50 per GB-month and sleeping disk at $0.02 per GB-month. Storage requests are charged separately.",
+          "A standard Sprite has 8 CPUs and 8 GB, and can go up to 16 CPUs and 32 GB. Above 16 GB, memory is billed on what you requested, not on what you use.",
+          "While an agent waits on a model, idle CPU costs nothing but held memory is still billed.",
+          "A six-hour framework upgrade, assumed to use 2 busy CPUs, 4 GB held and 10 GB of disk, costs $1.03, against $2.94 with all 8 CPUs and 8 GB fully used. In the scenario, the agent drops the development database around hour two, and the user restores a checkpoint and the agent starts over.",
+          "Thirty sleeping projects of about 10 GB each cost $6.00 a month (300 GB at $0.02). Having one awake for three hours at full CPU and memory costs $1.47, including its disk.",
+          "A dozen 20-minute C++ build-and-test runs a day, using 8 cores for four hours in total, costs $2.00 or about 17 cents each. The agent builds where it edits, so nothing waits for a CI runner.",
+          "An overnight port of 400 test files uses ten agents plus an orchestrator, each assumed to use 2 CPUs and 4 GB for eight hours, and costs $15.08. Each Sprite has a cap set with `fly sprites spend-limit set` and stops when it reaches it."
+        ],
+        "seniorLens": "Memory is the line to watch. In the $1.03 upgrade it costs more than CPU ($0.53 against $0.46), and it keeps accruing while an agent waits on a model. At the listed rate, 4 GB held for 24 hours is about $2.10 before any CPU, so the savings depend partly on the Sprite actually going to sleep. Awake disk costs 25 times the sleeping rate, which matters for large datasets on long-running machines. Storage requests are left out of the bills: at 200,000 per dollar, a million cost $5, so write-heavy work needs measuring. The itemised bills also show no model usage costs. A spend limit contains cost, but stopping an agent mid-task can leave partial work, so jobs should commit progress and be resumable. This is a vendor's post about its own product: the workloads are illustrative with assumed utilisation, and the supplied text has no comparison with other providers and gives no wake-up latency. The article promises six use cases, but the supplied text cuts off during the fourth, the overnight example, so the remaining two are not covered here.",
+        "whyItMatters": "Agents can spend time waiting on models and projects can sit dormant, so billing on use instead of reservation can change whether one isolated computer per agent, user or project is affordable. The worked bills also give you a method for estimating your own costs.",
+        "forYou": "Build a small cost model for one of your own workloads: busy CPUs x hours, GB held x hours, awake disk, sleeping disk and storage requests. Include both a realistic and a fully used case, as the article does for the upgrade example, then replace the assumptions with measured CPU and memory. Where your platform supports them, the same operating habits are useful: checkpoint before letting an agent make risky changes, give each agent its own clone and machine, set a hard spend limit, and keep agents away from any database you cannot restore.",
+        "questions": [
+          "When an agent is idle waiting for a model response, which resource is still billed and which costs nothing?",
+          "How does memory billing change above 16 GB, and why does that weaken the 'pay only for what you use' model?"
+        ],
+        "tags": [
+          "cloud-costs",
+          "ai-agents",
+          "infrastructure",
+          "pricing"
+        ],
+        "verifyNotes": "Changed 'per task' to 'per uploaded file' for Sprites; qualified use-based charging because memory above 16 GB is billed on the amount requested; clarified that the 17 cents covers build and tests; replaced a general claim about storage providers with the source's request pricing; noted that the agent starts over after the checkpoint restore and that usage figures are assumed; removed the claim that the vendor admits 'marking its own homework' about the bills, since that remark was about finding Sprites fun; limited the realistic-versus-full comparison to the upgrade example; specified that two of six use cases are missing from the supplied text; softened the unsupported claim that agent workloads are bursty and the claim that the habits apply on any platform. Rates and totals checked.",
+        "kind": "deep",
+        "title": "A Penny for Your Bots",
+        "source": "Fly.io Blog",
+        "url": "https://fly.io/blog/a-penny-for-your-bots/",
+        "track": "cloud",
+        "publishedAt": "2026-12-23T00:00:00.000Z",
+        "minutes": 17,
+        "whySelected": "Fly.io describes running its own company on bots and Sprites, a backup with first-hand platform experience despite some product focus."
+      }
+    ],
+    "quickReads": [
+      {
+        "id": "ff7027e924",
+        "tldr": "Complexity is the main threat to a codebase, and the best defence is saying \"no\" to features and abstractions, or building an 80/20 version when you have to compromise. Do not factor too early: wait for good cut points to emerge, prototype early, and write most tests after the prototype phase, once the code has begun to firm up.",
+        "keyIdea": "A good cut point has a narrow interface with the rest of the system, a small number of functions or abstractions that hide complexity inside, and it emerges over time as the codebase takes shape.",
+        "whyItMatters": "Factoring too early can produce the wrong abstractions, and complexity that gets into a codebase shows up as changes in one place breaking unrelated things elsewhere.",
+        "tags": [
+          "complexity",
+          "software-design",
+          "testing"
+        ],
+        "verifyNotes": "Changed 'often wrong' to 'can produce the wrong abstractions' (source says 'sometimes'); changed 'prototype first' to 'prototype early'; reworded the cut-point timing to match the source; tied the 80/20 version to compromise and test timing to the prototype phase.",
+        "kind": "quick",
+        "title": "The Grug Brained Developer (2022)",
+        "source": "Hacker News",
+        "url": "https://grugbrain.dev/",
+        "track": "general",
+        "publishedAt": "2026-12-25T13:35:44.000Z",
+        "minutes": 23,
+        "whySelected": "A widely read essay on resisting complexity, with direct relevance to everyday design and refactoring decisions."
+      },
+      {
+        "id": "10b88bd0c7",
+        "tldr": "France suspended online fine payments on Amendes.gouv.fr on December 24, 2026, as a 6.31 GB archive was posted online, and prosecutors said ANSSI had confirmed a compromise of the fine payment system. Breach tracker FrenchBreaches counted 2,731,067 distinct fine references and 1,126,119 records with partial card numbers; the ministry says the data sat with an unnamed payment provider, not on ANTAI's own systems.",
+        "keyIdea": "FrenchBreaches found no full card numbers in the fields it inspected, so this dump alone does not allow direct card-not-present payments, but valid fine references, exact amounts and payment dates make phishing messages harder to spot.",
+        "whyItMatters": "A compromise involving a third-party provider can still take your service offline and expose your users' data, even when there is no evidence that your internal systems were accessed.",
+        "tags": [
+          "security",
+          "data-breach",
+          "third-party-risk"
+        ],
+        "verifyNotes": "Changed 'after' to 'as' for the archive posting, since the source does not say the posting came first; attributed the counts to FrenchBreaches; limited the card-number claim to the inspected fields; changed 'much harder' to 'harder'; clarified that the compromise, not the data itself, takes a service offline.",
+        "kind": "quick",
+        "title": "France suspends online fine payments after ANSSI confirms compromise",
+        "source": "Hacker News",
+        "url": "https://hol.org/blog/france-antai-amendes-fine-payment-suspended",
+        "track": "general",
+        "publishedAt": "2026-12-25T12:52:34.000Z",
+        "minutes": 6,
+        "whySelected": "A confirmed compromise that took a government payment service offline shows the availability cost of a security incident."
+      },
+      {
+        "id": "e816618dfe",
+        "tldr": "QyrusAI built AI Session, which turns natural-language test objectives into agent-run journeys on real Android and iOS devices, and estimates it lowers mobile testing costs by 79%. Amazon ECS triggers the agent on AgentCore runtime, ElastiCache stores run IDs and live run state, Bedrock serves the models, and AWS Device Farm provides the devices.",
+        "keyIdea": "Natural language lowers the barrier to authoring a test, but the objective still needs clear boundaries, suitable test data and an observable expected result.",
+        "whyItMatters": "A production mobile session can run more than 200 steps over 60 to 85 minutes, so the agent needs long, isolated execution, which AgentCore runtime provides with a dedicated microVM per session for up to eight hours.",
+        "tags": [
+          "ai-agents",
+          "mobile-testing",
+          "aws"
+        ],
+        "verifyNotes": "Removed reviewer evidence from the list of what an objective needs (the source describes evidence as an output of AI Session); changed 'cost of authoring' to 'barrier to authoring'; specified AgentCore runtime.",
+        "kind": "quick",
+        "title": "How QyrusAI lowered mobile testing costs by 79% with Amazon Bedrock AgentCore",
+        "source": "AWS Architecture Blog",
+        "url": "https://aws.amazon.com/blogs/architecture/how-qyrusai-lowered-mobile-testing-costs-by-79-with-amazon-bedrock-agentcore/",
+        "track": "cloud",
+        "publishedAt": "2026-12-22T21:07:23.000Z",
+        "minutes": 16,
+        "whySelected": "An AWS case study on mobile testing with real devices, worth reading critically because the 79% saving is the vendor's own estimate."
+      },
+      {
+        "id": "5ee45df49d",
+        "tldr": "A Copilot agent skill is a folder with a SKILL.md file that tells Copilot when and how to do a task, and it can be shared and reviewed through pull requests. GitHub employees use skills to find affected docs pages, check contract summaries against source text, place captions, track replies and compare SLOs with guidelines.",
+        "keyIdea": "Hand the setup work to the agent and keep the judgment: the skill gathers evidence or drafts, and a person reviews and decides.",
+        "whyItMatters": "Skill instructions do not grant or restrict permissions, so you must limit what a skill can do through the permission settings in your tools.",
+        "tags": [
+          "ai-agents",
+          "github-copilot",
+          "developer-workflow"
+        ],
+        "verifyNotes": "clean",
+        "kind": "quick",
+        "title": "These are the Copilot skills GitHub employees use every day",
+        "source": "GitHub Engineering",
+        "url": "https://blog.github.com/ai-and-ml/github-copilot/these-are-the-copilot-skills-github-employees-use-every-day/",
+        "track": "systems",
+        "publishedAt": "2026-12-21T16:00:00.000Z",
+        "minutes": 6,
+        "whySelected": "Five GitHub employees describe what they automate, giving practical patterns for building your own skills."
+      },
+      {
+        "id": "ed83923066",
+        "tldr": "Simon Willison shares a video of his full process for building and shipping a new Datasette plugin, using the datasette-plugin cookiecutter template, GitHub Actions and a little help from Claude Code. The example, datasette-sparklines, turns JSON arrays of numbers into small inline charts and is available on PyPI.",
+        "keyIdea": "The process combines a cookiecutter template, GitHub Actions and a little AI assistance to take a plugin from build to release.",
+        "whyItMatters": "It covers the full process from building a plugin to shipping it, with a published result you can try in Datasette Lite.",
+        "tags": [
+          "datasette",
+          "plugins",
+          "github-actions"
+        ],
+        "verifyNotes": "Removed the explanation of what cookiecutter does (not in the source); removed 'small' as a description of the plugin; changed 'some help' to 'a little help' to match the source.",
+        "kind": "quick",
+        "title": "How I build and release Datasette plugins (Datasette Advent Day 25)",
+        "source": "Simon Willison",
+        "url": "https://simonwillison.net/2026/Dec/25/building-datasette-plugins/",
+        "track": "ai",
+        "publishedAt": "2026-12-25T11:31:54.000Z",
+        "minutes": 2,
+        "whySelected": "A full build-and-release process for a plugin is directly reusable for packaging and shipping small libraries."
+      },
+      {
+        "id": "bedfa8202d",
+        "tldr": "Martin Fowler's notes from a Thoughtworks Future of Software Development Retreat in Rishikesh, India, describe a common pattern for gathering information from unstructured data: extract as much as possible with computational techniques, then layer inferential tools on top. Agents give flexible access to data and systems but lack the accuracy of computational tools and don't always report provenance, so abstractions such as a context layer are, if anything, more important now.",
+        "keyIdea": "Do as much work as possible with computational tools because they are faster and cheaper, and layer inference on top. For unstructured documents, Fowler favors a discrete step that extracts structured information, then integrating with that extracted data.",
+        "whyItMatters": "AI-backed chatbots take around ten seconds to respond versus about one second for less intelligent ones, due to both model turns and guardrails, which can easily involve a dozen or more calls per query. Separately, one participant who measured integration problems for six years at a large enterprise found 60% of cycle time was due to integration issues.",
+        "tags": [
+          "ai-agents",
+          "integration",
+          "architecture"
+        ],
+        "verifyNotes": "Corrected the retreat name and topic; removed the unsupported 'deterministic' and 'model-based' glosses; removed the claim that data contracts and build/buy decisions matter more now; qualified the provenance claim; attributed the slower chatbot responses to model turns as well as guardrails; attributed the structured-data advice to Fowler; added the six-year measurement period.",
+        "kind": "quick",
+        "title": "Fragments: December 15",
+        "source": "Martin Fowler",
+        "url": "https://martinfowler.com/fragments/2026-12-15.html",
+        "track": "design",
+        "publishedAt": "2026-12-15T14:29:00.000Z",
+        "minutes": 14,
+        "whySelected": "Martin Fowler's notes from a Thoughtworks retreat on the future of software development give a short view of current practice debates."
+      },
+      {
+        "id": "23e2f727d0",
+        "tldr": "Manton Reece argues that as the cost of creating most software approaches $0, more apps will become free or inexpensive, shrinking the revenue Apple can take a percentage of. He expects more software to be cross-platform by default, most of it to be good enough in quality, and developers to turn increasingly to subscription services.",
+        "keyIdea": "Backend infrastructure and entire ecosystems built around apps will be harder for competitors to replicate cheaply, which will shift even more revenue away from the App Store.",
+        "whyItMatters": "Apple could win some of its battles over the App Store commission only to find that the business model it was trying to protect has become obsolete.",
+        "tags": [
+          "app-store",
+          "mobile",
+          "software-economics"
+        ],
+        "verifyNotes": "Changed 'average cost' to the cost of creating most software; corrected 'by default', which the source applies to cross-platform software, not quality; replaced the unsupported 'app code is cheap to replicate' framing with the source's point about infrastructure, ecosystems and revenue shift; aligned the commission wording with the source.",
+        "kind": "quick",
+        "title": "The App Store and the end of software scarcity",
+        "source": "Hacker News",
+        "url": "https://www.manton.org/2026/12/24/the-app-store-and-the.html",
+        "track": "general",
+        "publishedAt": "2026-12-24T17:56:56.000Z",
+        "minutes": 2,
+        "whySelected": "Examines how app distribution changes when software is no longer scarce, which matters to anyone shipping mobile products."
+      },
+      {
+        "id": "3ee0e208a5",
+        "tldr": "Troy Hunt says data breaches are occurring at a rate not seen before, with Australia hit hardest, and attributes them predominantly to AI playing a much bigger role in offensive security. His best guess is that elevated activity will continue into next month before equilibrium returns.",
+        "keyIdea": "The breaches are not planned in any coordinated fashion; attackers are using AI to become more efficient, just as defenders are.",
+        "whyItMatters": "Hunt expects sites and services to either get breached or hardened, with a new normal then prevailing. He notes that greater reporting explains some of the pattern but says breach volume has still increased massively.",
+        "tags": [
+          "security",
+          "data-breaches",
+          "ai"
+        ],
+        "verifyNotes": "Removed the implication that attackers gain the 'same' efficiency as defenders; reworded the coordination claim to match the source; corrected the breached-or-hardened sequence; added Hunt's caveat about increased reporting.",
+        "kind": "quick",
+        "title": "Weekly Update 534: Live from Vienna, all the week’s data breaches",
+        "source": "Troy Hunt",
+        "url": "https://www.troyhunt.com/weekly-update-534/",
+        "track": "security",
+        "publishedAt": "2026-12-15T13:15:56.000Z",
+        "minutes": 2,
+        "whySelected": "Troy Hunt's weekly breach round-up is a reliable security backup, with context on the current rate of incidents."
+      },
+      {
+        "id": "06640b6151",
+        "tldr": "Part 2 of The Pragmatic Engineer essay challenge covers software factories, organizational change and veteran engineers' reflections, including Twill CTO Cate Huston's winning account of building a software factory. Huston argues that the real challenge is turning increased output into business value, and that around a third of output should be guardrails, which she defines as ways to prevent problems.",
+        "keyIdea": "After fixing a bug and adding a regression test, ask how to guard against the whole class of problem, because AI will make the same mistake endlessly.",
+        "whyItMatters": "Meta's data, as cited in Huston's essay, shows code changes to internal platforms and infrastructure up 220% but changes reaching users up only 36%, with major incidents up 40% and time spent firefighting them up 70%.",
+        "tags": [
+          "software-factory",
+          "guardrails",
+          "ai-agents"
+        ],
+        "verifyNotes": "No factual errors found; clarified vague references by naming The Pragmatic Engineer, identifying Huston's essay as a category winner and the source of the Meta figures, and specifying that firefighting time refers to major incidents.",
+        "kind": "quick",
+        "title": "The Pragmatic Engineer essay challenge: category winners and essays worth reading (Part 2)",
+        "source": "The Pragmatic Engineer",
+        "url": "https://newsletter.pragmaticengineer.com/p/essay-challenge-part-2",
+        "track": "career",
+        "publishedAt": "2026-12-22T15:35:03.000Z",
+        "minutes": 28,
+        "whySelected": "Winning essays by practising engineers on software factories and organisational change offer varied first-hand perspectives."
+      },
+      {
+        "id": "f825cde975",
+        "tldr": "Gergely Orosz reviews 2026 through his most popular articles, personal favorites and podcast episodes, naming agents that proved more capable than many predicted as the year's biggest development. He also covers AI spending, a cloud CPU shortage, AWS permanently losing data, and regressions and outages early in the year that might have been related to over-eager AI usage.",
+        "keyIdea": "Orosz says many people realized at the start of 2026 that AI agents had become as good as or better than human professionals at writing code, yet a year on, human engineering still seems important.",
+        "whyItMatters": "Code review seems to be fading across the industry because humans can't keep up with the volume of AI-generated code, which raises the questions of why reviews were done and whether their benefits can be achieved without them.",
+        "tags": [
+          "ai-agents",
+          "software-engineering",
+          "industry-trends"
+        ],
+        "verifyNotes": "Added personal favorites to the article's scope; specified that the regressions and outages occurred early in the year; attributed the claim about agents' coding ability to Orosz instead of stating it as fact; tightened the code review wording to match the source.",
+        "kind": "quick",
+        "title": "The Pragmatic Engineer in 2026",
+        "source": "The Pragmatic Engineer",
+        "url": "https://newsletter.pragmaticengineer.com/p/the-pragmatic-engineer-in-2026",
+        "track": "career",
+        "publishedAt": "2026-12-23T13:02:41.000Z",
+        "minutes": 15,
+        "whySelected": "A year-end index of the most popular articles and episodes is a quick way to find longer pieces worth reading."
+      }
+    ],
+    "aiNews": [
+      {
+        "id": "2681d5c6d9",
+        "tldr": "Inkling Interaction is a real-time multimodal model (~410B total, ~11.6B active parameters) that listens, speaks, watches video and calls tools in time-aligned micro-turns, and forks separate streams for agentic tasks whose results merge back into the main stream. It can be tried in a playground, while the Interaction API is open to a group of design partners, with a waitlist for other developers and a wider opening planned soon; MCP access will be available through the API, not the playground, for security reasons.",
+        "keyIdea": "Interactivity should be part of the model itself rather than external scaffolding: the team developed separate scaling laws for real-time intelligence and interactivity, splitting the pretraining loss into one term for what the model says and one for when it says it, to help guide pretraining decisions.",
+        "whyItMatters": "It shows concrete real-time design choices, such as halving the audio token rate from 20Hz to 10Hz for cheaper inference and ~1.5x more training audio per token budget with a reported negligible loss in audio quality. It also notes that hallucinations in content and timing (e.g., reacting to something before it could be observed) are much harder to detect and correct in real-time data than in turn-based data.",
+        "tags": [
+          "ai",
+          "real-time",
+          "multimodal"
+        ],
+        "verifyNotes": "Changed '200ms frames' to 'micro-turns', the source's term for where these actions happen; clarified API access and added the planned wider opening; removed the unsupported claim that the loss split makes the model learn timing directly; replaced 'hard failure mode' with the source's claim about detection and correction difficulty, covering content as well as timing.",
+        "kind": "ai",
+        "title": "New Inkling Interaction Model",
+        "source": "Hacker News",
+        "url": "https://thinkingmachines.ai/news/inkling-interaction/",
+        "track": "general",
+        "publishedAt": "2026-12-22T19:03:56.000Z",
+        "minutes": 18,
+        "whySelected": "A new interaction model adds breadth on how AI systems are moving beyond plain text chat."
+      },
+      {
+        "id": "fecfc1088e",
+        "tldr": "Evals are structured tests for AI systems, made of a dataset of inputs, a grading method and a comparable score; they are more complex than unit tests because LLM outputs are non-deterministic and often have no single correct answer. Some tasks with a ground truth (a known-correct answer) can use simple programmatic graders, while open-ended outputs can be scored with a rubric, meaning a list of scoring criteria.",
+        "keyIdea": "Public benchmarks become less effective at testing model capability as they leak into training data and newer models score very highly on them, and they test general capabilities rather than something very specific, such as how often a healthcare chatbot sticks to local hospital guidelines.",
+        "whyItMatters": "High benchmark scores may say little about differences in capability: MedQA is described as saturated because almost all recent frontier models score above 95%, and OpenAI stopped reporting SWE-bench Verified scores in February 2026 after finding that frontier models had seen some of its problems and solutions during training.",
+        "tags": [
+          "ai",
+          "evaluation",
+          "testing"
+        ],
+        "verifyNotes": "Changed 'harder' to 'more complex' to match the source; limited programmatic grading to 'some tasks'; softened 'need a rubric'; removed the unstated conclusion that benchmarks cannot replace product-specific evals and used the source's general-versus-specific contrast; reworded 'can mislead'.",
+        "kind": "ai",
+        "title": "10 Essential AI Evaluation Concepts Explained, Simply",
+        "source": "Neo Kim System Design",
+        "url": "https://newsletter.systemdesign.one/p/10-ai-evaluation-concepts",
+        "track": "systems",
+        "publishedAt": "2026-12-22T12:30:51.000Z",
+        "minutes": 18,
+        "whySelected": "Explains rubrics, LLM judges and RAG metrics, the core vocabulary needed to test LLM features properly."
+      },
+      {
+        "id": "bf066db5df",
+        "tldr": "Google Research built a multi-agent system that works out molecular structures from raw NMR spectra (measurements of how atomic nuclei absorb and re-emit radiofrequency energy in a magnetic field) by proposing candidates, simulating their spectra and scoring the match against experimental data. It solved 95% of a 20-problem benchmark, nearly double the single-agent baseline, with half the problems selected from a subset that proved difficult for that single agent and half randomly sampled from the remainder.",
+        "keyIdea": "Replace one-shot prediction with a loop of testing, critiquing and refining candidates, where strict chemistry rules prevent invalid configurations and adversarial critic agents flag mismatches, make targeted fixes and send candidates back for re-testing.",
+        "whyItMatters": "One-shot models struggle on the hardest problems because close isomers (molecules with the same formula but different structures) can look nearly identical, and small spectral differences are easily masked by prediction errors or overlapping signals. A single misaligned bond or inverted stereocenter can make a therapeutic candidate inactive.",
+        "tags": [
+          "ai",
+          "multi-agent",
+          "chemistry"
+        ],
+        "verifyNotes": "Removed the editorial remark that the set is small and added that the other half was randomly sampled; corrected the critics' role, since they make the fixes themselves before re-testing; changed 'reject invalid candidates' to 'prevent invalid configurations'; limited the one-shot weakness to the hardest problems.",
+        "kind": "ai",
+        "title": "Transforming raw NMR spectra into precise molecular structures",
+        "source": "Google Research",
+        "url": "https://research.google/blog/transforming-raw-nmr-spectra-into-precise-molecular-structures/",
+        "track": "ai",
+        "publishedAt": "2026-12-23T15:21:10.000Z",
+        "minutes": 10,
+        "whySelected": "Google Research applies AI to turning raw NMR spectra into molecular structures, a scientific use well outside chat and coding."
+      },
+      {
+        "id": "d7185ea5b9",
+        "tldr": "NVIDIA Isaac Sim now supports the Microduck robot's native APIs, so developers can use the same application interface with a simulated or a physical robot. In this hardware-in-the-loop setup, a Jetson Orin Nano runs the agent application, local models and Pollen's robot controller, while a GPU workstation simulates the robot's body, sensors and environment.",
+        "keyIdea": "Isaac Sim takes the place of the physical robot beneath the controller: robotd sends joint targets and receives joint positions and IMU (motion sensor) readings, and from its perspective this is identical for a real or simulated robot.",
+        "whyItMatters": "Developers can evaluate the application on its target Jetson hardware and repeat tasks under controlled conditions; physical deployment is described as planned, with the same app connecting through the shared WebRTC interface.",
+        "tags": [
+          "robotics",
+          "simulation",
+          "edge-ai"
+        ],
+        "verifyNotes": "Removed the unsupported statement that application and control code need not know whether the robot is real, keeping the source's claim about robotd; removed 'rather than demonstrated' and stated the planned deployment as the source does; attributed the controller to Pollen.",
+        "kind": "ai",
+        "title": "From Prompt to Action: Agentic Control of Microduck in Isaac Sim and Jetson Orin Nano",
+        "source": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/nvidia/from-prompt-to-action-agentic-control-of-microduck",
+        "track": "ai",
+        "publishedAt": "2026-12-21T17:08:49.000Z",
+        "minutes": 10,
+        "whySelected": "Covers agentic robot control across Isaac Sim simulation and Jetson Orin Nano edge hardware, a rarely covered part of the AI stack."
+      },
+      {
+        "id": "a32d39abb7",
+        "tldr": "Greptile cofounder and CEO Daksh Gupta discusses AI code review, including that customers let the bot merge pull requests before Greptile itself did, and which changes he would let through today, which depends a lot on whether the diff touches billing. Customers also wired the reviewer into their coding agents so that it flags a bug, the agent pushes a fix and it checks again, a loop Greptile later shipped as Grep Loop.",
+        "keyIdea": "Bad comments have a different cost when an agent consumes them: a human can ignore a nitpick, but an agent might rewrite working code, which changes how you would score a reviewer on precision, recall and independence (whether a second agent catches the first one's mistake).",
+        "whyItMatters": "It raises the question of which bugs slip through when reduced reasoning takes an $8 review down to 50 cents. Separately, after the recording Greptile released v6 and reported that, on its own Validation Bench, the $1 Base review caught 69.8% of severe and critical bugs.",
+        "tags": [
+          "code-review",
+          "ai-agents",
+          "developer-tools"
+        ],
+        "verifyNotes": "Named the CEO and his cofounder role; replaced 'false positives cost more' with the source's narrower point; defined independence as the source frames it; removed the assertion that cost trades against missed bugs, which the source only poses as a question; clarified that the 69.8% figure is for v6, released after the recording.",
+        "kind": "ai",
+        "title": "The Death of Human Code Review? — Greptile CEO Daksh Gupta",
+        "source": "Latent Space",
+        "url": "https://latent.space/p/greptile/",
+        "track": "ai",
+        "publishedAt": "2026-12-24T19:22:22.000Z",
+        "minutes": 2,
+        "whySelected": "Discusses letting a review bot merge pull requests, a useful backup on where human oversight still matters."
+      }
+    ],
+    "concept": {
+      "track": "AI Engineering",
+      "title": "RAG: Chunking, Embeddings, Retrieval and Why It Fails",
+      "minutes": 14,
+      "intro": "A language model only knows its training data and whatever you put in the prompt. Retrieval-augmented generation (RAG) means searching your own data at request time and placing the best matches in the prompt, so the model can answer from private or recent information. A demo takes an afternoon. The production version is harder because RAG is a search system with a language model attached, and most wrong answers trace back to the search half: the right text was never indexed, was split badly, was ranked too low, or was out of date. If you can tell those cases apart, you can fix them. If you cannot, you will spend weeks editing prompts for a problem the prompt did not cause.",
+      "sections": [
+        {
+          "heading": "The pipeline and the error budget",
+          "body": "RAG has two paths. The offline path parses documents, splits them into chunks, converts each chunk to a vector and stores it with metadata. The online path takes a query, retrieves candidate chunks, optionally reranks them, builds a prompt and generates an answer. The two paths fail differently: offline bugs silently affect every query, while online bugs usually show up per request.\n\nErrors compound across stages. Suppose the needed text is parsed correctly 95% of the time, retrieved into the candidate set 85% of the time, kept after reranking 95% of the time, and used correctly by the model 95% of the time. If these were independent, end-to-end success would be about 0.95 x 0.85 x 0.95 x 0.95 = 73%. Improving the prompt can only move the last factor.\n\nBefore building any of this, check whether you need it. If the whole corpus is a few tens of thousands of tokens, putting all of it in the prompt, with prompt caching if your provider supports it, is simpler and removes retrieval errors entirely. If the question is really a structured query, such as 'how many orders shipped late in March', use SQL. Vector search returns similar text; it does not count, sum or join."
+        },
+        {
+          "heading": "Chunking: deciding what can be found",
+          "body": "A chunk is the unit you retrieve. A token is the unit models read, roughly three quarters of an English word. Small chunks (100-200 tokens) give precise matches but often lose the context needed to interpret them. Large chunks (1,000+ tokens) keep context, but one vector now has to represent several topics, so it matches each of them weakly. A reasonable starting point for prose is 300-500 tokens with 10-15% overlap, then adjust using measurements on your own queries.\n\nSplit on structure before size. Use headings, paragraphs, list boundaries, or functions and classes for code, and fall back to a token limit only when a section is too long. Fixed-size splitting produces chunks such as 'It does not apply to contracts signed before 2023', where 'it' was defined in the previous chunk. Tables are a common casualty: once the header row is separated from the data, the numbers have no meaning. Repeat the header in each chunk.\n\nTwo techniques help with lost context. The first is to prepend the document title and section path to each chunk before embedding, for example 'Refund Policy > Enterprise > Exceptions'. The second is parent-child retrieval: embed small chunks for precise matching, but send the larger parent section to the model. The cost is more prompt tokens and an extra lookup.\n\nInspect parser output before tuning any of this. PDFs with two columns, scanned pages, footers and embedded tables often come out scrambled, and no chunk size repairs scrambled text. Reading 50 random chunks by hand is one of the most useful checks you can do."
+        },
+        {
+          "heading": "Embeddings: what similarity does and does not mean",
+          "body": "An embedding model maps text to a fixed-length vector, commonly 384 to 3,072 numbers, so that texts used in similar ways land close together. Closeness is usually measured by cosine similarity, which compares the angle between two vectors. If vectors are normalised to length 1, the dot product gives the same ranking and is cheaper to compute.\n\nSimilar does not mean relevant or correct. 'The API supports pagination' and 'The API does not support pagination' are typically very close, because they share topic and wording. Embeddings are also weak on exact identifiers such as error code E1047, SKUs, version numbers and internal project names the model has never seen. Scores are not calibrated either: 0.78 may be a strong match in one model and noise in another, so a threshold must be set per model from labelled data.\n\nStorage is easy to estimate. One million chunks at 1,536 dimensions in 32-bit floats is 1,000,000 x 1,536 x 4 bytes, or about 6.1 GB, before index overhead and the text itself. Quantising to 8-bit integers cuts the vectors to about 1.5 GB, usually with a small recall loss that you should measure.\n\nVectors from different models are not comparable, even when the dimensions match. Changing the model means re-embedding the whole corpus. Store the model name and version with every vector, build the new index beside the old one, evaluate it, then switch traffic. Also check whether your model expects different prefixes or modes for queries and documents; omitting them lowers quality without raising an error."
+        },
+        {
+          "heading": "Retrieval: hybrid search, filters and reranking",
+          "body": "Exact nearest-neighbour search compares the query with every vector. That is fine for tens of thousands of chunks and often acceptable beyond that. Larger collections use approximate nearest neighbour (ANN) indexes such as HNSW, a layered graph that is walked towards closer vectors. ANN trades recall for speed: it may miss some true neighbours. In HNSW, raising the search parameter ef_search improves recall and increases latency.\n\nVector search alone is rarely the best default. BM25 is a keyword ranking function that rewards rare matching terms and adjusts for document length, so it handles the identifiers that embeddings miss. Hybrid search runs both and merges the results. Reciprocal rank fusion is a simple merge: each document scores the sum of 1 / (k + rank) across the lists, with k often set to 60. It uses ranks only, which avoids comparing BM25 scores with cosine scores.\n\nA reranker then improves the order. Embedding models encode the query and document separately, which is fast but coarse. A cross-encoder reads the query and one chunk together and scores the pair, which is more accurate but too slow to run on the whole corpus. A common pattern is to retrieve 50-100 candidates and rerank down to 5-10. A reranker cannot recover a chunk that was not among the candidates, so measure candidate recall first.\n\nFilters need care. If you fetch the top 10 and then remove chunks the user may not see, you can end up with none. Apply tenant and permission filters inside the search query, and test recall with selective filters, because some ANN indexes degrade badly there. Permissions must be enforced in retrieval, never by asking the model to withhold text it has already been given."
+        },
+        {
+          "heading": "Why it fails, and how to locate the fault",
+          "body": "For each wrong answer, ask four questions in order. Is the answer in the corpus? Is it intact in a single chunk or a retrievable set of chunks? Was it in the candidate set? Was it in the final prompt? If all four are yes, you have a generation problem. Otherwise it is a data, chunking, retrieval or ranking problem, and prompt edits will not fix it. This only works if you log the query, any rewritten query, chunk IDs, scores, index version and final prompt for each request, with suitable access controls because those logs contain user data.\n\nSome failures are predictable. Follow-up questions such as 'what about for enterprise?' retrieve badly unless they are rewritten into standalone queries. Multi-hop questions need facts from several documents, so one search is not enough; decompose the question or let the model search repeatedly, accepting higher latency and cost. Stale chunks survive when a document is updated but its old chunks are not deleted. Contradictory versions both get retrieved, and the model picks one. When nothing relevant exists, top-k search still returns k results, and the model may build an answer from them.\n\nMore context is not a free fix. Extra chunks add cost, latency and distractors, and models can miss facts buried in the middle of long prompts. Retrieved text is also untrusted input: a document can contain instructions aimed at the model, which is called indirect prompt injection. Delimiting retrieved text helps but is not a complete defence, so limit which tools and data the model can reach while handling it."
+        },
+        {
+          "heading": "Evaluation, and what I would do differently",
+          "body": "Evaluate retrieval and generation separately. For retrieval, collect 50-200 real questions and label the chunks or passages that answer each one. Recall@k is the share of relevant items that appear in the top k. Mean reciprocal rank (MRR) averages 1 / rank of the first relevant result, so it shows whether good results are near the top. Label source passages rather than chunk IDs, otherwise every chunking change invalidates your labels.\n\nFor generation, check faithfulness (is each claim supported by the supplied text?), correctness (does it match the reference answer?) and refusal (does it say it does not know when the corpus has no answer?). A model acting as judge can scale this, but compare it with human labels on a sample first. Include unanswerable questions in the set; many teams leave them out and then discover the problem in production.\n\nStarting again, I would work in this order: write the evaluation set, inspect the parsed text, build a BM25 baseline, add vectors and fusion, then add a reranker, keeping each step only if the numbers improve. If you already run Postgres, pgvector with its built-in full-text search is a sensible first store, since data, permissions and vectors stay in one transactional system. Note that Postgres's built-in text ranking is not BM25; that needs an extension or a separate search engine. Move to a dedicated vector database when measured scale, filtering or latency requires it."
+        }
+      ],
+      "diagram": "OFFLINE\n docs -> parse -> chunk + metadata -> embed -> vector index\n                        |\n                        +-------------------> keyword index\n\nONLINE\n query -> rewrite -+-> vector search  --+\n                   |   (ACL filter)     +-> fuse -> rerank -> prompt -> LLM\n                   +-> keyword search --+   (50-100)  (5-10)\n                       (ACL filter)\n\nDEBUG ORDER\n in corpus? -> intact chunk? -> in candidates? -> in prompt? -> generation",
+      "commonMistakes": [
+        "Editing the prompt when the correct chunk was never retrieved. Check the candidate set and the final prompt before touching the wording.",
+        "Using vector search alone on a corpus full of error codes, SKUs or product names, where keyword search would find the exact match.",
+        "Applying permission filters after top-k retrieval, or relying on the model to hide restricted text. The first loses results and the second leaks data.",
+        "Updating documents without deleting their old chunks, so outdated and current versions are both retrieved and the answer varies between requests."
+      ],
+      "interviewQuestions": [
+        "Your RAG assistant gives wrong answers for 30% of questions. How do you find the cause? Hint: split retrieval from generation, trace each failure through the four checks, and count failures by category before fixing anything.",
+        "How would you design RAG for a multi-tenant product with per-document permissions? Hint: filter inside the search query, propagate permission changes to the index quickly, test recall under selective filters, and consider per-tenant partitions.",
+        "How would you move 20 million chunks to a new embedding model without downtime? Hint: build a second versioned index, dual-write new changes during the backfill, compare on the evaluation set, switch gradually and keep a rollback path."
+      ],
+      "questions": [
+        "Why can a reranker improve the order of results but not fix low candidate recall?",
+        "What is the trade-off between small and large chunks, and how does parent-child retrieval address it?",
+        "Why might two sentences with opposite meanings have a high cosine similarity, and what does that imply for using similarity as a measure of correctness?"
+      ]
+    }
+  },
+  "english": {
+    "words": [
+      {
+        "word": "show up",
+        "level": "basic",
+        "pos": "phrasal verb",
+        "ipa": "/ʃoʊ ʌp/",
+        "syllables": "show up",
+        "meaning": "to arrive somewhere, or to appear so that people can see it",
+        "examples": [
+          "The error only shows up in production, so we need better logs there.",
+          "He showed up ten minutes after the film had started."
+        ],
+        "synonyms": [
+          "appear",
+          "arrive",
+          "turn up"
+        ],
+        "commonMistake": "Don't confuse it with 'show off', which means to try to impress people.",
+        "etymology": "From Old English 'sceawian' (to look at) plus 'up'.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "mind",
+        "level": "basic",
+        "pos": "verb",
+        "ipa": "/maɪnd/",
+        "syllables": "mind",
+        "meaning": "to be bothered by something; often used in polite requests",
+        "examples": [
+          "Would you mind sharing your screen so we can all see the logs?",
+          "I don't mind waiting if the restaurant is busy."
+        ],
+        "synonyms": [
+          "object to",
+          "care",
+          "be bothered by"
+        ],
+        "commonMistake": "Use the -ing form after it: say 'Would you mind sharing?', not 'Would you mind to share?'",
+        "etymology": "From Old English 'gemynd', meaning memory or thought.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "mention",
+        "level": "basic",
+        "pos": "verb",
+        "ipa": "/ˈmenʃən/",
+        "syllables": "men-tion",
+        "meaning": "to say something briefly, without giving much detail",
+        "examples": [
+          "As I mentioned earlier, the API change will affect mobile users.",
+          "She mentioned that she was moving to a new flat."
+        ],
+        "synonyms": [
+          "refer to",
+          "note",
+          "bring up"
+        ],
+        "commonMistake": "Don't add 'about': say 'He mentioned the bug', not 'He mentioned about the bug'.",
+        "etymology": "From Latin 'mentio', meaning a calling to mind.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "reassure",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˌriːəˈʃʊr/",
+        "syllables": "re-as-sure",
+        "meaning": "to say or do something that makes someone less worried",
+        "examples": [
+          "I reassured the client that no data had been lost during the incident.",
+          "The doctor reassured him that the pain was nothing serious."
+        ],
+        "synonyms": [
+          "comfort",
+          "put at ease",
+          "encourage"
+        ],
+        "commonMistake": "It needs a person as its object: say 'I reassured her that it was safe', not 'I reassured that it was safe'.",
+        "etymology": "From 're-' (again) plus 'assure', from Latin 'securus' (safe).",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "hesitant",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/ˈhezɪtənt/",
+        "syllables": "hes-i-tant",
+        "meaning": "slow to act or speak because you feel unsure",
+        "examples": [
+          "I'm hesitant to merge this before the load tests finish.",
+          "She was hesitant about lending him her car."
+        ],
+        "synonyms": [
+          "unsure",
+          "cautious",
+          "uncertain"
+        ],
+        "commonMistake": "Use 'hesitant to do' or 'hesitant about doing', not 'hesitant for doing'.",
+        "etymology": "From Latin 'haesitare', meaning to stick or be undecided.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "in passing",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/ɪn ˈpæsɪŋ/",
+        "syllables": "in pass-ing",
+        "meaning": "briefly, while talking about or doing something else",
+        "examples": [
+          "The manager mentioned the reorganisation in passing, but gave no details.",
+          "He told me in passing that he used to play the violin."
+        ],
+        "synonyms": [
+          "briefly",
+          "incidentally",
+          "by the way"
+        ],
+        "commonMistake": "Don't say 'by passing' or 'in the passing'; the fixed phrase is 'in passing'.",
+        "etymology": "From 'pass', which comes from Latin 'passus' (step).",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "second-guess",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˌsekənd ˈɡes/",
+        "syllables": "sec-ond-guess",
+        "meaning": "to doubt or criticise a decision after it has been made",
+        "examples": [
+          "We chose Postgres for good reasons, so let's not second-guess it now.",
+          "I kept second-guessing my answer after the exam."
+        ],
+        "synonyms": [
+          "doubt",
+          "question",
+          "criticise afterwards"
+        ],
+        "commonMistake": "It does not mean to guess a second time; it means to doubt a decision.",
+        "etymology": "American English, from 'second-guesser', a term linked to baseball fans who criticised decisions afterwards.",
+        "tier": "everyday words an educated speaker uses but learners often miss"
+      },
+      {
+        "word": "chair",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/tʃer/",
+        "syllables": "chair",
+        "meaning": "to lead a meeting and guide its discussion",
+        "examples": [
+          "Priya will chair the architecture review while I'm on leave.",
+          "He chairs the residents' committee in his building."
+        ],
+        "synonyms": [
+          "lead",
+          "run",
+          "preside over"
+        ],
+        "commonMistake": "Don't add 'on' or 'over': say 'chair a meeting', not 'chair over a meeting'.",
+        "etymology": "From Greek 'kathedra' (seat), through Latin and Old French.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "interject",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˌɪntərˈdʒekt/",
+        "syllables": "in-ter-ject",
+        "meaning": "to say something suddenly while someone else is speaking",
+        "examples": [
+          "Sorry to interject, but that endpoint was removed last month.",
+          "\"That's not what happened,\" she interjected."
+        ],
+        "synonyms": [
+          "interrupt",
+          "cut in",
+          "break in"
+        ],
+        "commonMistake": "You interject a comment, not a person: say 'I interrupted him', not 'I interjected him'.",
+        "etymology": "From Latin 'inter' (between) and 'jacere' (to throw).",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "digress",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/daɪˈɡres/",
+        "syllables": "di-gress",
+        "meaning": "to move away from the main subject when speaking or writing",
+        "examples": [
+          "I digress; let's return to the release plan.",
+          "Our history teacher often digressed into stories about his travels."
+        ],
+        "synonyms": [
+          "go off topic",
+          "stray",
+          "wander"
+        ],
+        "commonMistake": "Don't confuse it with 'regress', which means to return to a worse or earlier state.",
+        "etymology": "From Latin 'digredi', meaning to step away.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "convene",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/kənˈviːn/",
+        "syllables": "con-vene",
+        "meaning": "to come together, or bring people together, for a formal meeting",
+        "examples": [
+          "Let's convene a small group to review the security findings.",
+          "The school board convenes on the first Monday of each month."
+        ],
+        "synonyms": [
+          "assemble",
+          "gather",
+          "call together"
+        ],
+        "commonMistake": "It sounds formal, so use 'meet' or 'get together' for casual plans with friends.",
+        "etymology": "From Latin 'convenire', meaning to come together.",
+        "tier": "workplace and meeting language"
+      },
+      {
+        "word": "exemplify",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ɪɡˈzemplɪfaɪ/",
+        "syllables": "ex-em-pli-fy",
+        "meaning": "to be or give a typical example of something",
+        "examples": [
+          "This project exemplifies how I work with design and product teams.",
+          "The old library exemplifies the style of that period."
+        ],
+        "synonyms": [
+          "illustrate",
+          "typify",
+          "demonstrate"
+        ],
+        "commonMistake": "Don't add 'of': say 'This exemplifies the problem', not 'This exemplifies of the problem'.",
+        "etymology": "From Latin 'exemplum', meaning example.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "adept",
+        "level": "intermediate",
+        "pos": "adj",
+        "ipa": "/əˈdept/",
+        "syllables": "a-dept",
+        "meaning": "very skilled at doing something",
+        "examples": [
+          "I've become adept at explaining technical risks to non-engineers.",
+          "She is adept at calming nervous children."
+        ],
+        "synonyms": [
+          "skilled",
+          "proficient",
+          "capable"
+        ],
+        "commonMistake": "Don't confuse it with 'adapt' (to change) or 'adopt' (to start using); the usual pattern is 'adept at'.",
+        "etymology": "From Latin 'adeptus', meaning having attained.",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "entrust",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ɪnˈtrʌst/",
+        "syllables": "en-trust",
+        "meaning": "to give someone responsibility for something important",
+        "examples": [
+          "After six months, I was entrusted with the payments service.",
+          "They entrusted their house keys to a neighbour."
+        ],
+        "synonyms": [
+          "assign",
+          "hand over",
+          "charge with"
+        ],
+        "commonMistake": "Use 'entrust someone with something' or 'entrust something to someone', not 'entrust someone for something'.",
+        "etymology": "From the prefix 'en-' plus 'trust', a word related to Old Norse 'traust' (confidence).",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "surpass",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/sərˈpæs/",
+        "syllables": "sur-pass",
+        "meaning": "to do better than, or be greater than, something or someone",
+        "examples": [
+          "Sign-ups surpassed our target in the first month after launch.",
+          "The view from the top surpassed all my expectations."
+        ],
+        "synonyms": [
+          "beat",
+          "top",
+          "go beyond"
+        ],
+        "commonMistake": "Don't confuse it with 'bypass', which means to go around something.",
+        "etymology": "From French 'surpasser': 'sur' (over) plus 'passer' (to pass).",
+        "tier": "interview language: describing impact, trade-offs and ownership"
+      },
+      {
+        "word": "replicate",
+        "level": "intermediate",
+        "pos": "verb",
+        "ipa": "/ˈreplɪkeɪt/",
+        "syllables": "rep-li-cate",
+        "meaning": "to copy something exactly, or make the same result happen again",
+        "examples": [
+          "I couldn't replicate the bug on my machine, so I tested it in staging.",
+          "I tried to replicate my grandmother's soup, but it tasted different."
+        ],
+        "synonyms": [
+          "reproduce",
+          "duplicate",
+          "copy"
+        ],
+        "commonMistake": "Don't say 'replicate again' unless you mean one more time; 're-' already carries the idea of repeating.",
+        "etymology": "From Latin 'replicare', meaning to fold back or repeat.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "tamper with",
+        "level": "intermediate",
+        "pos": "phrasal verb",
+        "ipa": "/ˈtæmpər wɪð/",
+        "syllables": "tam-per with",
+        "meaning": "to change or touch something without permission, often causing harm",
+        "examples": [
+          "We sign each token so that nobody can tamper with its contents.",
+          "Someone had tampered with the lock on my bike."
+        ],
+        "synonyms": [
+          "interfere with",
+          "meddle with",
+          "alter"
+        ],
+        "commonMistake": "It suggests something improper, so don't use it for normal, approved changes; use 'modify' or 'adjust'.",
+        "etymology": "A variant of 'temper', originally used of working or mixing clay.",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      },
+      {
+        "word": "synonymous with",
+        "level": "intermediate",
+        "pos": "phrase",
+        "ipa": "/sɪˈnɑːnɪməs wɪð/",
+        "syllables": "syn-on-y-mous with",
+        "meaning": "having the same meaning as something, or very closely linked to it",
+        "examples": [
+          "In our codebase, \"account\" is not synonymous with \"user\", so please name them carefully.",
+          "For many people, summer is synonymous with long trips to the beach."
+        ],
+        "synonyms": [
+          "equivalent to",
+          "the same as",
+          "closely associated with"
+        ],
+        "commonMistake": "Use 'with', not 'to': say 'synonymous with quality', not 'synonymous to quality'.",
+        "etymology": "From Greek 'syn' (together) and 'onyma' (name).",
+        "tier": "tech-adjacent English: words used when explaining systems and decisions"
+      }
+    ],
+    "grammar": {
+      "topic": "Subject-verb agreement with tricky subjects",
+      "minutes": 6,
+      "explanation": "The verb must agree with the real subject, not with the nearest noun. Find the main noun, ignore the extra words around it, then choose a singular or plural verb.\n\nKey rules:\n1. Ignore phrases between the subject and the verb, such as 'of the servers', 'along with' or 'as well as'. Example: 'The list of open bugs is on the board.' (The subject is 'list'.)\n2. 'Each', 'every', 'everyone', 'nobody' and 'one of the...' take a singular verb. Example: 'One of the tests keeps failing.'\n3. With 'either...or' and 'neither...nor', the verb agrees with the nearer subject. Example: 'Neither the manager nor the developers were in the call.'\n4. 'The number of' is singular, but 'a number of' is plural. Example: 'The number of users is growing, and a number of them are asking for a mobile app.'\n5. Uncountable nouns such as 'information', 'feedback', 'software' and 'equipment' take a singular verb. Example: 'The feedback was very useful.'",
+      "commonErrors": [
+        {
+          "wrong": "One of the servers are down.",
+          "right": "One of the servers is down.",
+          "why": "The subject is 'one', not 'servers', so the verb is singular."
+        },
+        {
+          "wrong": "The number of errors have increased.",
+          "right": "The number of errors has increased.",
+          "why": "'The number of' refers to a single figure, so it takes a singular verb."
+        },
+        {
+          "wrong": "Everyone on the team agree with the plan.",
+          "right": "Everyone on the team agrees with the plan.",
+          "why": "'Everyone' refers to many people but is grammatically singular."
+        },
+        {
+          "wrong": "The informations are in the document.",
+          "right": "The information is in the document.",
+          "why": "'Information' is uncountable, so it has no plural form and takes a singular verb."
+        },
+        {
+          "wrong": "The API, along with two other services, need an update.",
+          "right": "The API, along with two other services, needs an update.",
+          "why": "'Along with' adds extra detail but does not make the subject plural. The subject is still 'the API'."
+        }
+      ],
+      "exercises": [
+        {
+          "type": "fill-blank",
+          "prompt": "One of my colleagues ___ (work) from Berlin.",
+          "answer": "works",
+          "explanation": "The subject is 'one', so the verb is singular."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "A number of customers ___ (have) reported the same problem.",
+          "answer": "have",
+          "explanation": "'A number of' means 'several', so it takes a plural verb."
+        },
+        {
+          "type": "fill-blank",
+          "prompt": "Neither the designer nor the engineers ___ (be) available right now.",
+          "answer": "are",
+          "explanation": "With 'neither...nor', the verb agrees with the nearer subject, 'engineers', which is plural."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "The results of the performance test was surprising.",
+          "answer": "The results of the performance test were surprising.",
+          "explanation": "The subject is 'results', which is plural. Ignore 'of the performance test'."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "Each of the pull requests need two approvals.",
+          "answer": "Each of the pull requests needs two approvals.",
+          "explanation": "'Each' is singular, even when a plural noun follows it."
+        },
+        {
+          "type": "correct-the-sentence",
+          "prompt": "The software on these laptops are out of date.",
+          "answer": "The software on these laptops is out of date.",
+          "explanation": "'Software' is uncountable and takes a singular verb. 'Laptops' is not the subject."
+        }
+      ]
+    },
+    "speaking": [
+      {
+        "context": "meeting",
+        "prompt": "Give a 1-2 minute status update on a project. Say what is finished, what is still in progress and what is blocking the team.",
+        "tips": [
+          "Use at least two tricky subjects, such as 'one of the tasks is...' and 'the number of open bugs has...'.",
+          "Organise your update in three parts: done, in progress, blocked."
+        ],
+        "usefulPhrases": [
+          "One of the main tasks is now complete.",
+          "The number of open issues has gone down.",
+          "The only thing blocking us is..."
+        ]
+      },
+      {
+        "context": "meeting",
+        "prompt": "Your team wants to release a new feature on Friday, but you think testing is not complete. Speak for 1-2 minutes to disagree politely and suggest another plan.",
+        "tips": [
+          "Acknowledge the team's goal before you explain your concern.",
+          "Finish with one clear proposal that includes a new date or a next step."
+        ],
+        "usefulPhrases": [
+          "I see the benefit of releasing early, but...",
+          "One of my concerns is...",
+          "Would it make sense to...?"
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "Answer this question in 1-2 minutes: 'Tell me about a difficult bug you solved.' Describe the situation, your actions and the result.",
+        "tips": [
+          "Use the past simple for completed actions: 'I checked', 'I found', 'I fixed'.",
+          "Spend most of your time on your own actions, and say 'I' rather than only 'we'."
+        ],
+        "usefulPhrases": [
+          "One of the hardest bugs I have worked on was...",
+          "The root cause turned out to be...",
+          "As a result, ..."
+        ]
+      },
+      {
+        "context": "interview",
+        "prompt": "The interviewer says: 'Explain what an API is to someone with no technical background.' Speak for 1-2 minutes and use an everyday comparison, such as a waiter in a restaurant.",
+        "tips": [
+          "Start with a one-sentence definition, then give your comparison.",
+          "Avoid technical words such as 'endpoint', or explain them immediately in plain English."
+        ],
+        "usefulPhrases": [
+          "Put simply, an API is...",
+          "Think of it like a waiter who...",
+          "In other words, ..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "A friend asks about your weekend. Talk for 1-2 minutes about what you did, who you were with and what you enjoyed most.",
+        "tips": [
+          "Use 'everyone', 'nobody' or 'each of us' at least once with the correct singular verb.",
+          "Link your ideas with 'first', 'after that' and 'in the end'."
+        ],
+        "usefulPhrases": [
+          "One of the best parts was...",
+          "Everyone was in a good mood.",
+          "In the end, we decided to..."
+        ]
+      },
+      {
+        "context": "daily",
+        "prompt": "You bought headphones online and one side does not work. Role-play a 1-2 minute call to customer support: explain the problem and ask for a replacement or a refund.",
+        "tips": [
+          "Remember that 'headphones' is plural: 'the headphones are', but 'one of the speakers is'.",
+          "State the problem first, then say clearly what you want."
+        ],
+        "usefulPhrases": [
+          "I'm calling about an order I received recently.",
+          "One of the speakers doesn't work.",
+          "Could you send me a replacement, please?"
+        ]
+      }
+    ],
+    "writing": [
+      {
+        "prompt": "Write a 5-6 sentence message to your team about a service outage. Include 'one of the', 'the number of' and 'neither...nor'.",
+        "tip": "After writing, underline the real subject of each sentence and check that its verb agrees with it."
+      },
+      {
+        "prompt": "Write a short paragraph of 80-100 words describing your team and how it works. Use 'everyone', 'each of' and 'a number of' at least once.",
+        "tip": "Remember that 'everyone' and 'each of' take a singular verb, while 'a number of' takes a plural verb."
+      }
+    ]
+  }
+}
